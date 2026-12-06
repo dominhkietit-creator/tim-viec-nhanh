@@ -1,0 +1,23 @@
+# Frontend - Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.env*
+!frontend/.env.example
+
+# Backend - Java / Maven
+**/target/
+**/.idea/
+**/*.iml
+
+# Environment variables
+.env
+**/.env
+
+# Uploaded files
+uploads/
+storage/
+
+# Operating system
+.DS_Store
+Thumbs.db
