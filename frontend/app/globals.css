@@ -1,26 +1,109 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Core 3-Color Palette from User Spec */
+  --brand-blue: #329DD2;
+  --brand-blue-hover: #2587B8;
+  --brand-blue-dark: #1A658C;
+  --brand-blue-soft: #EBF6FC;
+  --brand-blue-border: #C4E5F6;
+
+  --surface-canvas: #F8FAFC;
+  --surface-card: #FFFFFF;
+  --surface-muted: #F1F5F9;
+
+  --brand-red: #EB2F33;
+  --brand-red-hover: #D02024;
+  --brand-red-dark: #A9171B;
+  --brand-red-soft: #FEF2F2;
+  --brand-red-border: #FECACA;
+
+  /* Crisp Neutral Ink & Borders harmonized with #F8FAFC */
+  --ink-primary: #0F172A;
+  --ink-secondary: #475569;
+  --ink-muted: #64748B;
+  --border-subtle: #E2E8F0;
+  --border-strong: #CBD5E1;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-brand-blue: var(--brand-blue);
+  --color-brand-blue-hover: var(--brand-blue-hover);
+  --color-brand-blue-dark: var(--brand-blue-dark);
+  --color-brand-blue-soft: var(--brand-blue-soft);
+  --color-brand-blue-border: var(--brand-blue-border);
+
+  --color-canvas: var(--surface-canvas);
+  --color-surface: var(--surface-card);
+  --color-surface-muted: var(--surface-muted);
+
+  --color-brand-red: var(--brand-red);
+  --color-brand-red-hover: var(--brand-red-hover);
+  --color-brand-red-dark: var(--brand-red-dark);
+  --color-brand-red-soft: var(--brand-red-soft);
+  --color-brand-red-border: var(--brand-red-border);
+
+  --color-ink: var(--ink-primary);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--border-subtle);
+  --color-line-strong: var(--border-strong);
+
+  --font-sans: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
+  background-color: var(--surface-canvas);
+  color: var(--ink-primary);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--surface-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Subtle architectural grid pattern for hero & accent banners */
+.bg-hero-grid {
+  background-color: #F8FAFC;
+  background-image:
+    radial-gradient(circle at 12% 18%, rgba(50, 157, 210, 0.14), transparent 42%),
+    radial-gradient(circle at 88% 12%, rgba(235, 47, 51, 0.08), transparent 36%),
+    linear-gradient(to right, rgba(50, 157, 210, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(50, 157, 210, 0.06) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+}
+
+/* Refined elevation & hover lift */
+.card-surface {
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.card-surface-hover:hover {
+  transform: translateY(-2px);
+  border-color: #C4E5F6;
+  box-shadow: 0 10px 24px -8px rgba(50, 157, 210, 0.16), 0 4px 10px -4px rgba(15, 23, 42, 0.04);
+}
+
+/* Custom scrollbar harmonized with #F8FAFC & #329DD2 */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #F8FAFC;
+}
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #329DD2;
 }
