@@ -1,0 +1,28 @@
+package com.timviecnhanh.subscription.subscription.service;
+
+import com.timviecnhanh.subscription.common.security.UserRole;
+import com.timviecnhanh.subscription.subscription.dto.response.CvAccessDTO;
+import com.timviecnhanh.subscription.subscription.dto.response.MySubscriptionResponse;
+import com.timviecnhanh.subscription.subscription.dto.response.QuotaDTO;
+
+/**
+ * Giao diện nghiệp vụ tra cứu gói hiện tại, hạn mức tính năng và quyền dùng mẫu CV.
+ */
+public interface SubscriptionService {
+
+    /**
+     * Lấy thông tin gói dịch vụ đang có hiệu lực của người dùng hiện tại;
+     * nếu chưa mua gói thì tự động áp quyền lợi mặc định theo vai trò (FR-09).
+     */
+    MySubscriptionResponse getMySubscription(Long userId, UserRole role);
+
+    /**
+     * Tra cứu hạn mức tính năng tổng hợp cho các microservice nội bộ ({@code ai-service}, {@code job-recruitment-service}).
+     */
+    QuotaDTO getUserQuota(Long userId, UserRole fallbackRole);
+
+    /**
+     * Tra cứu quyền sử dụng mẫu CV cao cấp cho {@code cv-service}.
+     */
+    CvAccessDTO getCvAccess(Long userId);
+}

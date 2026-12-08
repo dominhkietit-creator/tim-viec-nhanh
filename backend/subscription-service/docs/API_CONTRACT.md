@@ -60,6 +60,19 @@ Tài liệu này mô tả các API Public (đi qua API Gateway `/api/**`) và In
 }
 ```
 
-## 3. Internal API (đang cập nhật theo từng chức năng)
+## 3. Gói hiện tại & Internal API (Bước A4)
 
-*(Sẽ bổ sung ở bước A4 và A7.)*
+### 3.1. Public / Authenticated API
+
+| Method | Endpoint | Quyền | Mô tả |
+|---|---|---|---|
+| `GET` | `/api/subscriptions/me` | Đăng nhập (`CANDIDATE` / `RECRUITER` / `ADMIN`) | Xem gói đang hoạt động của bản thân (nếu chưa mua gói trả phí thì tự áp quyền lợi mặc định từ `FREE_CANDIDATE` hoặc `FREE_RECRUITER`). |
+
+### 3.2. Internal API (Bắt buộc header `X-Internal-Token`)
+
+| Method | Endpoint | Service gọi | DTO trả về |
+|---|---|---|---|
+| `GET` | `/internal/subs/{userId}/quota?role=CANDIDATE\|RECRUITER` | `ai-service`, `job-recruitment-service` | `QuotaDTO`: `userId`, `planCode`, `planName`, `activePaidPlan`, `maxMatchResults`, `autoRematchEnabled`, `allowPremiumCvTemplates`, `monthlyAiInterviews`, `aiCreditsRemaining`, `maxCandidateDiscoveryViews`, `endDate`. |
+| `GET` | `/internal/subs/{userId}/cv-access` | `cv-service` | `CvAccessDTO`: `userId`, `planCode`, `allowPremiumCvTemplates`, `endDate`. |
+
+*(Sẽ bổ sung `POST /internal/subs/{userId}/credits/consume` ở bước A7.)*
