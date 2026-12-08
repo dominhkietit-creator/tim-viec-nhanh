@@ -144,4 +144,65 @@ class SubscriptionServiceImplTest {
         assertThat(cvAccess.planCode()).isEqualTo("FREE_CANDIDATE");
         assertThat(cvAccess.allowPremiumCvTemplates()).isFalse();
     }
+
+    @Test
+    @DisplayName("Kích hoạt mới gói Pro khi chưa có gói ACTIVE: tạo bản ghi 30 ngày và cấp bonus credits")
+    void activateNewSubscriptionShouldCreateActiveRecord() {
+        SubscriptionPlan proPlan = SubscriptionPlan.builder()
+                .id(2L).code("PRO_STUDENT_MONTHLY").durationDays(30).bonusAiCredits(10).build();
+        when(userSubscriptionRepository.findFirstActiveByUserId(eq(1001L), any(Instant.class)))
+                .thenReturn(Optional.empty());
+        when(userSubscriptionRepository.save(any(UserSubscription.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UserSubscription created = subscriptionService.activateOrExtendSubscription(1001L, proPlan);
+
+        assertThat(created.getStatus()).isEqualTo(SubscriptionStatus.ACTIVE);
+        assertThat(created.getAiCreditsRemaining()).isEqualTo(10);
+        assertThat(created.getEndDate()).isAfter(Instant.now().plus(29, ChronoUnit.DAYS));
+    }
+
+    @Test
+    @DisplayName("Gia hạn cùng gói đang còn hạn: cộng dồn durationDays từ endDate cũ và cộng thêm credits")
+    void extendSameActivePlanShouldAddDaysAndCredits() {
+        SubscriptionPlan proPlan = SubscriptionPlan.builder()
+                .id(2L).code("PRO_STUDENT_MONTHLY").durationDays(30).bonusAiCredits(10).build();
+        Instant currentEnd = Instant.now().plus(10, ChronoUnit.DAYS);
+        UserSubscription existing = UserSubscription.builder()
+                .id(701L).userId(1001L).plan(proPlan).status(SubscriptionStatus.ACTIVE)
+                .aiCreditsRemaining(4).startDate(Instant.now().minus(20, ChronoUnit.DAYS)).endDate(currentEnd).build();
+
+        when(userSubscriptionRepository.findFirstActiveByUserId(eq(1001L), any(Instant.class)))
+                .thenReturn(Optional.of(existing));
+        when(userSubscriptionRepository.save(any(UserSubscription.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UserSubscription extended = subscriptionService.activateOrExtendSubscription(1001L, proPlan);
+
+        assertThat(extended.getId()).isEqualTo(701L);
+        assertThat(extended.getAiCreditsRemaining()).isEqualTo(14);
+        assertThat(extended.getEndDate()).isEqualTo(currentEnd.plus(30, ChronoUnit.DAYS));
+    }
+
+    @Test
+    @DisplayName("Đổi sang gói khác khi gói cũ còn hạn: hủy gói cũ (CANCELLED) và bảo toàn credits cũ sang gói mới")
+    void switchToDifferentPlanShouldCancelOldAndCarryCredits() {
+        SubscriptionPlan oldPlan = SubscriptionPlan.builder()
+                .id(2L).code("PRO_STUDENT_MONTHLY").durationDays(30).bonusAiCredits(10).build();
+        SubscriptionPlan newPlan = SubscriptionPlan.builder()
+                .id(4L).code("PRO_STUDENT_QUARTERLY").durationDays(90).bonusAiCredits(35).build();
+        UserSubscription existing = UserSubscription.builder()
+                .id(701L).userId(1001L).plan(oldPlan).status(SubscriptionStatus.ACTIVE)
+                .aiCreditsRemaining(6).startDate(Instant.now().minus(5, ChronoUnit.DAYS))
+                .endDate(Instant.now().plus(25, ChronoUnit.DAYS)).build();
+
+        when(userSubscriptionRepository.findFirstActiveByUserId(eq(1001L), any(Instant.class)))
+                .thenReturn(Optional.of(existing));
+        when(userSubscriptionRepository.save(any(UserSubscription.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UserSubscription upgraded = subscriptionService.activateOrExtendSubscription(1001L, newPlan);
+
+        assertThat(existing.getStatus()).isEqualTo(SubscriptionStatus.CANCELLED);
+        assertThat(upgraded.getStatus()).isEqualTo(SubscriptionStatus.ACTIVE);
+        assertThat(upgraded.getPlan().getCode()).isEqualTo("PRO_STUDENT_QUARTERLY");
+        assertThat(upgraded.getAiCreditsRemaining()).isEqualTo(41);
+    }
 }

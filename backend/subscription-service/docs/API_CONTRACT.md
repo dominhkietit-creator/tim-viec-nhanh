@@ -77,11 +77,11 @@ Tài liệu này mô tả các API Public (đi qua API Gateway `/api/**`) và In
 
 *(Sẽ bổ sung `POST /internal/subs/{userId}/credits/consume` ở bước A7.)*
 
-## 4. Thanh toán nâng cấp gói (Bước A5 — đang tiếp tục A6)
+## 4. Thanh toán nâng cấp gói & Đối soát Webhook (Bước A5 & A6)
 
 | Method | Endpoint | Quyền | Mô tả |
 |---|---|---|---|
 | `POST` | `/api/payments/checkout` | `CANDIDATE` / `RECRUITER` | Khởi tạo giao dịch `PENDING`. Body: `{ "planCode": "PRO_STUDENT_MONTHLY", "paymentMethod": "SANDBOX" }`. Số tiền luôn lấy từ DB, trả về `201 Created` kèm `orderCode` và `paymentUrl`. |
+| `POST` | `/api/payments/webhook` | Payment Gateway (bắt buộc chữ ký HMAC-SHA256 hợp lệ) | Đối soát chữ ký + số tiền + khóa bi quan `FOR UPDATE` + Idempotent. Khi `resultCode=SUCCESS` sẽ chuyển `PAID` và kích hoạt/gia hạn gói + cộng `bonusAiCredits`. |
+| `POST` | `/api/payments/sandbox/simulate` | `CANDIDATE` / `RECRUITER` *(chỉ bật ở profile `dev`/`test`)* | Giả lập callback Sandbox cho đơn hàng của chính user (`{ "orderCode": "...", "resultCode": "SUCCESS\|FAILED" }`) phục vụ demo MVP. |
 | `GET` | `/api/payments/me?page=0&size=20` | Đăng nhập | Xem lịch sử giao dịch thanh toán của chính người dùng (phân trang, tối đa 50 dòng/trang). |
-
-*(Sẽ bổ sung `POST /api/payments/webhook` và endpoint giả lập sandbox ở bước A6.)*

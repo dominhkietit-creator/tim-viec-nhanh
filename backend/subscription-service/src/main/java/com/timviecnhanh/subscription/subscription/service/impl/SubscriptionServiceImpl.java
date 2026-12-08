@@ -16,6 +16,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -98,6 +100,66 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .allowPremiumCvTemplates(sub.allowPremiumCvTemplates())
                 .endDate(sub.endDate())
                 .build();
+    }
+
+    /**
+     * Kích hoạt mới, gia hạn hoặc chuyển đổi gói dịch vụ sau khi Webhook xác minh thanh toán thành công (UC-05).
+     * <ul>
+     *     <li>Đang có cùng gói còn hạn: cộng dồn {@code durationDays} từ {@code endDate} hiện tại + cộng {@code bonusAiCredits}.</li>
+     *     <li>Đang có gói khác còn hạn: chuyển gói cũ sang {@code CANCELLED}, kích hoạt gói mới ngay, bảo toàn credits cũ + cộng credits mới.</li>
+     *     <li>Chưa có gói ACTIVE: tạo bản ghi {@code ACTIVE} mới.</li>
+     * </ul>
+     */
+    @Override
+    @Transactional
+    public UserSubscription activateOrExtendSubscription(Long userId, SubscriptionPlan newPlan) {
+        Instant now = Instant.now();
+        int bonusCredits = newPlan.getBonusAiCredits() != null ? newPlan.getBonusAiCredits() : 0;
+        int durationDays = newPlan.getDurationDays() != null ? newPlan.getDurationDays() : 30;
+
+        Optional<UserSubscription> existingOpt = userSubscriptionRepository.findFirstActiveByUserId(userId, now);
+        if (existingOpt.isPresent()) {
+            UserSubscription existing = existingOpt.get();
+            if (Objects.equals(existing.getPlan().getId(), newPlan.getId())) {
+                // Gia hạn cùng gói -> cộng dồn thời gian sử dụng từ mốc endDate hiện tại
+                Instant baseEndDate = (existing.getEndDate() != null && existing.getEndDate().isAfter(now))
+                        ? existing.getEndDate()
+                        : now;
+                existing.setEndDate(baseEndDate.plus(durationDays, ChronoUnit.DAYS));
+                existing.setAiCreditsRemaining(existing.getAiCreditsRemaining() + bonusCredits);
+                log.info("Gia hạn gói {} cho userId={} đến {}", newPlan.getCode(), userId, existing.getEndDate());
+                return userSubscriptionRepository.save(existing);
+            }
+
+            // Đổi sang gói khác -> hủy gói cũ để đảm bảo mỗi user chỉ có 1 gói ACTIVE tại một thời điểm
+            int carriedCredits = existing.getAiCreditsRemaining() != null ? existing.getAiCreditsRemaining() : 0;
+            existing.setStatus(SubscriptionStatus.CANCELLED);
+            userSubscriptionRepository.save(existing);
+
+            UserSubscription upgraded = UserSubscription.builder()
+                    .userId(userId)
+                    .plan(newPlan)
+                    .status(SubscriptionStatus.ACTIVE)
+                    .aiCreditsRemaining(carriedCredits + bonusCredits)
+                    .startDate(now)
+                    .endDate(now.plus(durationDays, ChronoUnit.DAYS))
+                    .build();
+            log.info("Chuyển đổi gói sang {} cho userId={} (bảo toàn {} credits cũ)",
+                    newPlan.getCode(), userId, carriedCredits);
+            return userSubscriptionRepository.save(upgraded);
+        }
+
+        // Kích hoạt mới
+        UserSubscription created = UserSubscription.builder()
+                .userId(userId)
+                .plan(newPlan)
+                .status(SubscriptionStatus.ACTIVE)
+                .aiCreditsRemaining(bonusCredits)
+                .startDate(now)
+                .endDate(now.plus(durationDays, ChronoUnit.DAYS))
+                .build();
+        log.info("Kích hoạt gói mới {} cho userId={} đến {}", newPlan.getCode(), userId, created.getEndDate());
+        return userSubscriptionRepository.save(created);
     }
 
     private MySubscriptionResponse buildFallbackFreeResponse(Long userId, UserRole role) {

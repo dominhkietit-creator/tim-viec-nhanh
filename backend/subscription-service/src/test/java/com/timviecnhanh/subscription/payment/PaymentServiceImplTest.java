@@ -1,13 +1,17 @@
 package com.timviecnhanh.subscription.payment;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.timviecnhanh.subscription.common.dto.PageResponse;
 import com.timviecnhanh.subscription.common.exception.BusinessException;
 import com.timviecnhanh.subscription.common.exception.ErrorCode;
 import com.timviecnhanh.subscription.common.security.CurrentUser;
 import com.timviecnhanh.subscription.common.security.UserRole;
 import com.timviecnhanh.subscription.payment.dto.request.CheckoutRequest;
+import com.timviecnhanh.subscription.payment.dto.request.PaymentWebhookRequest;
+import com.timviecnhanh.subscription.payment.dto.request.SandboxSimulateRequest;
 import com.timviecnhanh.subscription.payment.dto.response.CheckoutResponse;
 import com.timviecnhanh.subscription.payment.dto.response.PaymentTransactionResponse;
+import com.timviecnhanh.subscription.payment.dto.response.WebhookResultResponse;
 import com.timviecnhanh.subscription.payment.entity.PaymentTransaction;
 import com.timviecnhanh.subscription.payment.enums.PaymentMethod;
 import com.timviecnhanh.subscription.payment.enums.PaymentStatus;
@@ -18,6 +22,7 @@ import com.timviecnhanh.subscription.payment.service.impl.PaymentServiceImpl;
 import com.timviecnhanh.subscription.plan.entity.SubscriptionPlan;
 import com.timviecnhanh.subscription.plan.enums.PlanTargetRole;
 import com.timviecnhanh.subscription.plan.repository.SubscriptionPlanRepository;
+import com.timviecnhanh.subscription.subscription.service.SubscriptionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -35,10 +40,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Kiểm thử đơn vị cho PaymentServiceImpl (checkout, kiểm tra quyền gói, lấy giá từ DB, lịch sử giao dịch).
+ * Kiểm thử đơn vị cho PaymentServiceImpl (checkout, đối soát Webhook, Idempotency, chống gian lận).
  */
 @ExtendWith(MockitoExtension.class)
 class PaymentServiceImplTest {
@@ -49,13 +56,18 @@ class PaymentServiceImplTest {
     @Mock
     private PaymentTransactionRepository paymentTransactionRepository;
 
+    @Mock
+    private SubscriptionService subscriptionService;
+
+    private SandboxPaymentGateway sandbox;
     private PaymentServiceImpl paymentService;
 
     @BeforeEach
     void setUp() {
-        SandboxPaymentGateway sandbox = new SandboxPaymentGateway("secret", "http://localhost:3000/pricing/result");
+        sandbox = new SandboxPaymentGateway("secret", "http://localhost:3000/pricing/result");
         PaymentGatewayFactory factory = new PaymentGatewayFactory(List.of(sandbox));
-        paymentService = new PaymentServiceImpl(planRepository, paymentTransactionRepository, factory);
+        paymentService = new PaymentServiceImpl(
+                planRepository, paymentTransactionRepository, factory, subscriptionService, new ObjectMapper());
     }
 
     @Test
@@ -173,5 +185,126 @@ class PaymentServiceImplTest {
         PageResponse<PaymentTransactionResponse> page = paymentService.getMyPayments(1001L, 0, 20);
         assertThat(page.getContent()).hasSize(1);
         assertThat(page.getContent().get(0).orderCode()).isEqualTo("TVN20261208ABC");
+    }
+
+    @Test
+    @DisplayName("Webhook sai chữ ký bị từ chối (INVALID_PAYMENT_SIGNATURE) và không kích hoạt gói")
+    void webhookWithInvalidSignatureShouldBeRejected() {
+        PaymentWebhookRequest badWebhook = new PaymentWebhookRequest(
+                "TVN20261208001", 39000, "SBX-1", "SUCCESS", PaymentMethod.SANDBOX, "forged-sig");
+
+        assertThatThrownBy(() -> paymentService.handleWebhook(badWebhook))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_PAYMENT_SIGNATURE);
+
+        verify(subscriptionService, never()).activateOrExtendSubscription(any(), any());
+    }
+
+    @Test
+    @DisplayName("Webhook hợp lệ (SUCCESS) chuyển đơn sang PAID, lưu audit payload và kích hoạt gói")
+    void validSuccessWebhookShouldMarkPaidAndActivateSubscription() {
+        SubscriptionPlan proPlan = SubscriptionPlan.builder()
+                .id(2L).code("PRO_STUDENT_MONTHLY").priceVnd(39000).durationDays(30).bonusAiCredits(10).build();
+        PaymentTransaction tx = PaymentTransaction.builder()
+                .id(5001L).userId(1001L).plan(proPlan).orderCode("TVN20261208001")
+                .amountVnd(39000).paymentMethod(PaymentMethod.SANDBOX).status(PaymentStatus.PENDING).build();
+
+        String sig = sandbox.signPayload("TVN20261208001", 39000, "SBX-100", "SUCCESS");
+        PaymentWebhookRequest webhook = new PaymentWebhookRequest(
+                "TVN20261208001", 39000, "SBX-100", "SUCCESS", PaymentMethod.SANDBOX, sig);
+
+        when(paymentTransactionRepository.findByOrderCodeForUpdate("TVN20261208001")).thenReturn(Optional.of(tx));
+        when(paymentTransactionRepository.save(any(PaymentTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        WebhookResultResponse res = paymentService.handleWebhook(webhook);
+
+        assertThat(res.status()).isEqualTo(PaymentStatus.PAID);
+        assertThat(res.alreadyProcessed()).isFalse();
+        assertThat(tx.getPaidAt()).isNotNull();
+        assertThat(tx.getWebhookPayload()).contains("SBX-100");
+        verify(subscriptionService).activateOrExtendSubscription(1001L, proPlan);
+    }
+
+    @Test
+    @DisplayName("Webhook gửi lặp lại cho đơn đã PAID (Idempotency A3) KHÔNG kích hoạt gói lần 2")
+    void duplicateWebhookForPaidOrderShouldBeIdempotent() {
+        SubscriptionPlan proPlan = SubscriptionPlan.builder().id(2L).code("PRO_STUDENT_MONTHLY").build();
+        PaymentTransaction alreadyPaid = PaymentTransaction.builder()
+                .id(5001L).userId(1001L).plan(proPlan).orderCode("TVN20261208001")
+                .amountVnd(39000).paymentMethod(PaymentMethod.SANDBOX).status(PaymentStatus.PAID).build();
+
+        String sig = sandbox.signPayload("TVN20261208001", 39000, "SBX-100", "SUCCESS");
+        PaymentWebhookRequest webhook = new PaymentWebhookRequest(
+                "TVN20261208001", 39000, "SBX-100", "SUCCESS", PaymentMethod.SANDBOX, sig);
+
+        when(paymentTransactionRepository.findByOrderCodeForUpdate("TVN20261208001"))
+                .thenReturn(Optional.of(alreadyPaid));
+
+        WebhookResultResponse res = paymentService.handleWebhook(webhook);
+
+        assertThat(res.alreadyProcessed()).isTrue();
+        assertThat(res.status()).isEqualTo(PaymentStatus.PAID);
+        verify(subscriptionService, never()).activateOrExtendSubscription(any(), any());
+    }
+
+    @Test
+    @DisplayName("Webhook sai số tiền bị từ chối (PAYMENT_AMOUNT_MISMATCH) và không kích hoạt gói")
+    void webhookWithMismatchedAmountShouldBeRejected() {
+        SubscriptionPlan proPlan = SubscriptionPlan.builder().id(2L).code("PRO_STUDENT_MONTHLY").build();
+        PaymentTransaction tx = PaymentTransaction.builder()
+                .id(5001L).userId(1001L).plan(proPlan).orderCode("TVN20261208002")
+                .amountVnd(39000).paymentMethod(PaymentMethod.SANDBOX).status(PaymentStatus.PENDING).build();
+
+        String sig = sandbox.signPayload("TVN20261208002", 1000, "SBX-200", "SUCCESS");
+        PaymentWebhookRequest webhook = new PaymentWebhookRequest(
+                "TVN20261208002", 1000, "SBX-200", "SUCCESS", PaymentMethod.SANDBOX, sig);
+
+        when(paymentTransactionRepository.findByOrderCodeForUpdate("TVN20261208002")).thenReturn(Optional.of(tx));
+
+        assertThatThrownBy(() -> paymentService.handleWebhook(webhook))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.PAYMENT_AMOUNT_MISMATCH);
+
+        verify(subscriptionService, never()).activateOrExtendSubscription(any(), any());
+    }
+
+    @Test
+    @DisplayName("Webhook FAILED chuyển trạng thái sang FAILED và không kích hoạt gói")
+    void failedWebhookShouldMarkFailedWithoutActivation() {
+        SubscriptionPlan proPlan = SubscriptionPlan.builder().id(2L).code("PRO_STUDENT_MONTHLY").build();
+        PaymentTransaction tx = PaymentTransaction.builder()
+                .id(5002L).userId(1001L).plan(proPlan).orderCode("TVN20261208003")
+                .amountVnd(39000).paymentMethod(PaymentMethod.SANDBOX).status(PaymentStatus.PENDING).build();
+
+        String sig = sandbox.signPayload("TVN20261208003", 39000, "SBX-300", "FAILED");
+        PaymentWebhookRequest webhook = new PaymentWebhookRequest(
+                "TVN20261208003", 39000, "SBX-300", "FAILED", PaymentMethod.SANDBOX, sig);
+
+        when(paymentTransactionRepository.findByOrderCodeForUpdate("TVN20261208003")).thenReturn(Optional.of(tx));
+        when(paymentTransactionRepository.save(any(PaymentTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        WebhookResultResponse res = paymentService.handleWebhook(webhook);
+
+        assertThat(res.status()).isEqualTo(PaymentStatus.FAILED);
+        assertThat(res.alreadyProcessed()).isFalse();
+        verify(subscriptionService, never()).activateOrExtendSubscription(any(), any());
+    }
+
+    @Test
+    @DisplayName("Giả lập Sandbox chặn IDOR khi người dùng khác thao tác đơn hàng không phải của mình")
+    void simulateSandboxShouldRejectOtherUsersOrder() {
+        PaymentTransaction tx = PaymentTransaction.builder()
+                .id(5003L).userId(1001L).orderCode("TVN20261208004")
+                .amountVnd(39000).paymentMethod(PaymentMethod.SANDBOX).status(PaymentStatus.PENDING).build();
+        when(paymentTransactionRepository.findByOrderCode("TVN20261208004")).thenReturn(Optional.of(tx));
+
+        assertThatThrownBy(() -> paymentService.simulateSandboxCallback(
+                new CurrentUser(9999L, UserRole.CANDIDATE),
+                new SandboxSimulateRequest("TVN20261208004", "SUCCESS")))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.FORBIDDEN);
     }
 }

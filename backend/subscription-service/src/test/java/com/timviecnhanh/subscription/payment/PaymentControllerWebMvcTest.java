@@ -5,8 +5,10 @@ import com.timviecnhanh.subscription.common.exception.GlobalExceptionHandler;
 import com.timviecnhanh.subscription.common.security.SecurityConstants;
 import com.timviecnhanh.subscription.config.SecurityConfig;
 import com.timviecnhanh.subscription.payment.controller.PaymentController;
+import com.timviecnhanh.subscription.payment.controller.SandboxPaymentController;
 import com.timviecnhanh.subscription.payment.dto.response.CheckoutResponse;
 import com.timviecnhanh.subscription.payment.dto.response.PaymentTransactionResponse;
+import com.timviecnhanh.subscription.payment.dto.response.WebhookResultResponse;
 import com.timviecnhanh.subscription.payment.enums.PaymentMethod;
 import com.timviecnhanh.subscription.payment.enums.PaymentStatus;
 import com.timviecnhanh.subscription.payment.service.PaymentService;
@@ -32,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Kiểm thử WebMvc cho PaymentController (/api/payments/checkout và /api/payments/me).
  */
-@WebMvcTest(controllers = PaymentController.class)
+@WebMvcTest(controllers = {PaymentController.class, SandboxPaymentController.class})
 @Import({SecurityConfig.class, GlobalExceptionHandler.class})
 @ActiveProfiles("test")
 class PaymentControllerWebMvcTest {
@@ -127,5 +129,58 @@ class PaymentControllerWebMvcTest {
                         .header(SecurityConstants.HEADER_USER_ROLE, "CANDIDATE"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].orderCode").value("TVN20261208001"));
+    }
+
+    @Test
+    @DisplayName("POST /api/payments/webhook cho phép cổng thanh toán gọi không cần JWT")
+    void webhookEndpointShouldBePublicAndReturn200() throws Exception {
+        WebhookResultResponse res = WebhookResultResponse.builder()
+                .orderCode("TVN20261208001")
+                .status(PaymentStatus.PAID)
+                .alreadyProcessed(false)
+                .detail("Thanh toán thành công")
+                .build();
+        when(paymentService.handleWebhook(any())).thenReturn(res);
+
+        String payload = """
+                {
+                  "orderCode": "TVN20261208001",
+                  "amountVnd": 39000,
+                  "gatewayTransactionId": "SBX-123",
+                  "resultCode": "SUCCESS",
+                  "paymentMethod": "SANDBOX",
+                  "signature": "valid-hmac"
+                }
+                """;
+
+        mockMvc.perform(post("/api/payments/webhook")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("PAID"));
+    }
+
+    @Test
+    @DisplayName("POST /api/payments/sandbox/simulate yêu cầu đăng nhập (401 nếu thiếu header)")
+    void sandboxSimulateShouldRequireAuthAndSucceedForCandidate() throws Exception {
+        mockMvc.perform(post("/api/payments/sandbox/simulate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"orderCode\":\"TVN20261208001\",\"resultCode\":\"SUCCESS\"}"))
+                .andExpect(status().isUnauthorized());
+
+        WebhookResultResponse res = WebhookResultResponse.builder()
+                .orderCode("TVN20261208001")
+                .status(PaymentStatus.PAID)
+                .alreadyProcessed(false)
+                .build();
+        when(paymentService.simulateSandboxCallback(any(), any())).thenReturn(res);
+
+        mockMvc.perform(post("/api/payments/sandbox/simulate")
+                        .header(SecurityConstants.HEADER_USER_ID, "1001")
+                        .header(SecurityConstants.HEADER_USER_ROLE, "CANDIDATE")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"orderCode\":\"TVN20261208001\",\"resultCode\":\"SUCCESS\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("PAID"));
     }
 }

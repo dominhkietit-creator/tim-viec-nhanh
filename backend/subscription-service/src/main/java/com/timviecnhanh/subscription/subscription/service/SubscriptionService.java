@@ -1,12 +1,14 @@
 package com.timviecnhanh.subscription.subscription.service;
 
 import com.timviecnhanh.subscription.common.security.UserRole;
+import com.timviecnhanh.subscription.plan.entity.SubscriptionPlan;
 import com.timviecnhanh.subscription.subscription.dto.response.CvAccessDTO;
 import com.timviecnhanh.subscription.subscription.dto.response.MySubscriptionResponse;
 import com.timviecnhanh.subscription.subscription.dto.response.QuotaDTO;
+import com.timviecnhanh.subscription.subscription.entity.UserSubscription;
 
 /**
- * Giao diện nghiệp vụ tra cứu gói hiện tại, hạn mức tính năng và quyền dùng mẫu CV.
+ * Giao diện nghiệp vụ tra cứu gói hiện tại, hạn mức tính năng và kích hoạt gói sau thanh toán.
  */
 public interface SubscriptionService {
 
@@ -25,4 +27,9 @@ public interface SubscriptionService {
      * Tra cứu quyền sử dụng mẫu CV cao cấp cho {@code cv-service}.
      */
     CvAccessDTO getCvAccess(Long userId);
+
+    /**
+     * Kích hoạt mới hoặc gia hạn gói dịch vụ cho người dùng sau khi Webhook xác nhận thanh toán hợp lệ (UC-05).
+     */
+    UserSubscription activateOrExtendSubscription(Long userId, SubscriptionPlan newPlan);
 }

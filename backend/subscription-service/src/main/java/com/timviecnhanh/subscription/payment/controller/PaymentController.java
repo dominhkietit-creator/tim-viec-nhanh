@@ -5,8 +5,10 @@ import com.timviecnhanh.subscription.common.dto.PageResponse;
 import com.timviecnhanh.subscription.common.security.CurrentUser;
 import com.timviecnhanh.subscription.common.security.SecurityUtils;
 import com.timviecnhanh.subscription.payment.dto.request.CheckoutRequest;
+import com.timviecnhanh.subscription.payment.dto.request.PaymentWebhookRequest;
 import com.timviecnhanh.subscription.payment.dto.response.CheckoutResponse;
 import com.timviecnhanh.subscription.payment.dto.response.PaymentTransactionResponse;
+import com.timviecnhanh.subscription.payment.dto.response.WebhookResultResponse;
 import com.timviecnhanh.subscription.payment.service.PaymentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +36,15 @@ public class PaymentController {
     public ApiResponse<CheckoutResponse> checkout(@Valid @RequestBody CheckoutRequest request) {
         CurrentUser currentUser = SecurityUtils.requireCurrentUser();
         return ApiResponse.ok("Khởi tạo giao dịch thanh toán thành công", paymentService.checkout(currentUser, request));
+    }
+
+    /**
+     * Tiếp nhận Webhook từ cổng thanh toán để đối soát chữ ký và kích hoạt gói (Tài liệu 6.1 — STT 20).
+     * Endpoint này không yêu cầu JWT nhưng bắt buộc vượt qua kiểm tra chữ ký bảo mật ở tầng Service.
+     */
+    @PostMapping("/webhook")
+    public ApiResponse<WebhookResultResponse> receiveWebhook(@Valid @RequestBody PaymentWebhookRequest request) {
+        return ApiResponse.ok(paymentService.handleWebhook(request));
     }
 
     /**
