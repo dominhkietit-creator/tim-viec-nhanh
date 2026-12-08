@@ -1,0 +1,13 @@
+# Cấu hình chạy test đơn vị / slice test (không cần Eureka)
+eureka:
+  client:
+    enabled: false
+    register-with-eureka: false
+    fetch-registry: false
+
+app:
+  security:
+    internal-token: test-internal-token-123
+  payment:
+    sandbox-secret: test-sandbox-secret-123
+    return-base-url: http://localhost:3000/pricing/result
