@@ -2,13 +2,15 @@ package com.timviecnhanh.subscription.subscription.service;
 
 import com.timviecnhanh.subscription.common.security.UserRole;
 import com.timviecnhanh.subscription.plan.entity.SubscriptionPlan;
+import com.timviecnhanh.subscription.subscription.dto.request.ConsumeCreditsRequest;
+import com.timviecnhanh.subscription.subscription.dto.response.ConsumeCreditsResponse;
 import com.timviecnhanh.subscription.subscription.dto.response.CvAccessDTO;
 import com.timviecnhanh.subscription.subscription.dto.response.MySubscriptionResponse;
 import com.timviecnhanh.subscription.subscription.dto.response.QuotaDTO;
 import com.timviecnhanh.subscription.subscription.entity.UserSubscription;
 
 /**
- * Giao diện nghiệp vụ tra cứu gói hiện tại, hạn mức tính năng và kích hoạt gói sau thanh toán.
+ * Giao diện nghiệp vụ tra cứu gói hiện tại, hạn mức tính năng, trừ AI Credits và kích hoạt gói sau thanh toán.
  */
 public interface SubscriptionService {
 
@@ -32,4 +34,14 @@ public interface SubscriptionService {
      * Kích hoạt mới hoặc gia hạn gói dịch vụ cho người dùng sau khi Webhook xác nhận thanh toán hợp lệ (UC-05).
      */
     UserSubscription activateOrExtendSubscription(Long userId, SubscriptionPlan newPlan);
+
+    /**
+     * Trừ AI Credits nguyên tử ở tầng SQL chống race condition khi {@code ai-service} gọi đồng thời.
+     */
+    ConsumeCreditsResponse consumeAiCredits(Long userId, ConsumeCreditsRequest request);
+
+    /**
+     * Đánh dấu các gói {@code ACTIVE} đã quá {@code end_date} sang {@code EXPIRED}; trả về số bản ghi đã cập nhật.
+     */
+    int expireOutdatedSubscriptions();
 }

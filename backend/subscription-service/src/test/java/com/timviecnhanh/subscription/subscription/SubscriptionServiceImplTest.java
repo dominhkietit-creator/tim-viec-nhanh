@@ -1,9 +1,13 @@
 package com.timviecnhanh.subscription.subscription;
 
+import com.timviecnhanh.subscription.common.exception.BusinessException;
+import com.timviecnhanh.subscription.common.exception.ErrorCode;
 import com.timviecnhanh.subscription.common.security.UserRole;
 import com.timviecnhanh.subscription.plan.entity.SubscriptionPlan;
 import com.timviecnhanh.subscription.plan.enums.PlanTargetRole;
 import com.timviecnhanh.subscription.plan.repository.SubscriptionPlanRepository;
+import com.timviecnhanh.subscription.subscription.dto.request.ConsumeCreditsRequest;
+import com.timviecnhanh.subscription.subscription.dto.response.ConsumeCreditsResponse;
 import com.timviecnhanh.subscription.subscription.dto.response.CvAccessDTO;
 import com.timviecnhanh.subscription.subscription.dto.response.MySubscriptionResponse;
 import com.timviecnhanh.subscription.subscription.dto.response.QuotaDTO;
@@ -23,6 +27,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -204,5 +209,53 @@ class SubscriptionServiceImplTest {
         assertThat(upgraded.getStatus()).isEqualTo(SubscriptionStatus.ACTIVE);
         assertThat(upgraded.getPlan().getCode()).isEqualTo("PRO_STUDENT_QUARTERLY");
         assertThat(upgraded.getAiCreditsRemaining()).isEqualTo(41);
+    }
+
+    @Test
+    @DisplayName("Trừ AI Credits nguyên tử thành công trả về số dư còn lại chính xác")
+    void consumeAiCreditsShouldSucceedWhenEnoughBalance() {
+        UserSubscription active = UserSubscription.builder()
+                .id(701L).userId(1001L).status(SubscriptionStatus.ACTIVE).aiCreditsRemaining(10).build();
+        when(userSubscriptionRepository.findFirstActiveByUserId(eq(1001L), any(Instant.class)))
+                .thenReturn(Optional.of(active));
+        when(userSubscriptionRepository.consumeAiCreditsAtomically(701L, 3)).thenReturn(1);
+
+        ConsumeCreditsResponse res = subscriptionService.consumeAiCredits(
+                1001L, new ConsumeCreditsRequest(3, "MOCK_INTERVIEW"));
+
+        assertThat(res.consumedAmount()).isEqualTo(3);
+        assertThat(res.remainingCredits()).isEqualTo(7);
+    }
+
+    @Test
+    @DisplayName("Trừ AI Credits thất bại (409 INSUFFICIENT_AI_CREDITS) khi không đủ số dư hoặc chưa có gói ACTIVE")
+    void consumeAiCreditsShouldFailWhenInsufficientOrNoActivePlan() {
+        when(userSubscriptionRepository.findFirstActiveByUserId(eq(1002L), any(Instant.class)))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(() -> subscriptionService.consumeAiCredits(1002L, new ConsumeCreditsRequest(1, "AI")))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.INSUFFICIENT_AI_CREDITS);
+
+        UserSubscription lowCredits = UserSubscription.builder()
+                .id(702L).userId(1003L).status(SubscriptionStatus.ACTIVE).aiCreditsRemaining(1).build();
+        when(userSubscriptionRepository.findFirstActiveByUserId(eq(1003L), any(Instant.class)))
+                .thenReturn(Optional.of(lowCredits));
+        when(userSubscriptionRepository.consumeAiCreditsAtomically(702L, 5)).thenReturn(0);
+
+        assertThatThrownBy(() -> subscriptionService.consumeAiCredits(1003L, new ConsumeCreditsRequest(5, "AI")))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.INSUFFICIENT_AI_CREDITS);
+    }
+
+    @Test
+    @DisplayName("expireOutdatedSubscriptions trả về số lượng gói đã chuyển sang EXPIRED")
+    void expireOutdatedSubscriptionsShouldDelegateToRepository() {
+        when(userSubscriptionRepository.markExpiredSubscriptions(
+                eq(SubscriptionStatus.ACTIVE), eq(SubscriptionStatus.EXPIRED), any(Instant.class)))
+                .thenReturn(4);
+
+        assertThat(subscriptionService.expireOutdatedSubscriptions()).isEqualTo(4);
     }
 }

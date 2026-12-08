@@ -74,8 +74,7 @@ Tài liệu này mô tả các API Public (đi qua API Gateway `/api/**`) và In
 |---|---|---|---|
 | `GET` | `/internal/subs/{userId}/quota?role=CANDIDATE\|RECRUITER` | `ai-service`, `job-recruitment-service` | `QuotaDTO`: `userId`, `planCode`, `planName`, `activePaidPlan`, `maxMatchResults`, `autoRematchEnabled`, `allowPremiumCvTemplates`, `monthlyAiInterviews`, `aiCreditsRemaining`, `maxCandidateDiscoveryViews`, `endDate`. |
 | `GET` | `/internal/subs/{userId}/cv-access` | `cv-service` | `CvAccessDTO`: `userId`, `planCode`, `allowPremiumCvTemplates`, `endDate`. |
-
-*(Sẽ bổ sung `POST /internal/subs/{userId}/credits/consume` ở bước A7.)*
+| `POST` | `/internal/subs/{userId}/credits/consume` | `ai-service` | Body: `{ "amount": 1, "reason": "MOCK_INTERVIEW" }`. Trừ AI Credits nguyên tử chống race condition; trả `409 SUB_409_CREDITS` nếu không đủ số dư. |
 
 ## 4. Thanh toán nâng cấp gói & Đối soát Webhook (Bước A5 & A6)
 

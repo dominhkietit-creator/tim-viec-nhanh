@@ -6,6 +6,7 @@ import com.timviecnhanh.subscription.common.security.UserRole;
 import com.timviecnhanh.subscription.config.SecurityConfig;
 import com.timviecnhanh.subscription.internal.controller.InternalSubscriptionController;
 import com.timviecnhanh.subscription.subscription.controller.SubscriptionController;
+import com.timviecnhanh.subscription.subscription.dto.response.ConsumeCreditsResponse;
 import com.timviecnhanh.subscription.subscription.dto.response.CvAccessDTO;
 import com.timviecnhanh.subscription.subscription.dto.response.MySubscriptionResponse;
 import com.timviecnhanh.subscription.subscription.dto.response.QuotaDTO;
@@ -16,12 +17,16 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -114,5 +119,32 @@ class SubscriptionControllerWebMvcTest {
                         .header(SecurityConstants.HEADER_INTERNAL_TOKEN, "test-internal-token-123"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.allowPremiumCvTemplates").value(true));
+    }
+
+    @Test
+    @DisplayName("POST /internal/subs/{userId}/credits/consume kiểm tra X-Internal-Token, validate và trừ thành công")
+    void internalConsumeCreditsShouldValidateAndSucceed() throws Exception {
+        mockMvc.perform(post("/internal/subs/1001/credits/consume")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":1,\"reason\":\"MOCK_INTERVIEW\"}"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/internal/subs/1001/credits/consume")
+                        .header(SecurityConstants.HEADER_INTERNAL_TOKEN, "test-internal-token-123")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":0}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SUB_400_VALIDATION"));
+
+        when(subscriptionService.consumeAiCredits(eq(1001L), any()))
+                .thenReturn(ConsumeCreditsResponse.builder()
+                        .userId(1001L).consumedAmount(2).remainingCredits(8).build());
+
+        mockMvc.perform(post("/internal/subs/1001/credits/consume")
+                        .header(SecurityConstants.HEADER_INTERNAL_TOKEN, "test-internal-token-123")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":2,\"reason\":\"MOCK_INTERVIEW\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.remainingCredits").value(8));
     }
 }

@@ -1,8 +1,12 @@
 package com.timviecnhanh.subscription.subscription.service.impl;
 
+import com.timviecnhanh.subscription.common.exception.BusinessException;
+import com.timviecnhanh.subscription.common.exception.ErrorCode;
 import com.timviecnhanh.subscription.common.security.UserRole;
 import com.timviecnhanh.subscription.plan.entity.SubscriptionPlan;
 import com.timviecnhanh.subscription.plan.repository.SubscriptionPlanRepository;
+import com.timviecnhanh.subscription.subscription.dto.request.ConsumeCreditsRequest;
+import com.timviecnhanh.subscription.subscription.dto.response.ConsumeCreditsResponse;
 import com.timviecnhanh.subscription.subscription.dto.response.CvAccessDTO;
 import com.timviecnhanh.subscription.subscription.dto.response.MySubscriptionResponse;
 import com.timviecnhanh.subscription.subscription.dto.response.QuotaDTO;
@@ -160,6 +164,44 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .build();
         log.info("Kích hoạt gói mới {} cho userId={} đến {}", newPlan.getCode(), userId, created.getEndDate());
         return userSubscriptionRepository.save(created);
+    }
+
+    /**
+     * Trừ AI Credits bằng câu lệnh UPDATE nguyên tử kèm điều kiện {@code ai_credits_remaining >= amount}
+     * để chống race condition khi ứng viên mở nhiều phiên AI đồng thời.
+     */
+    @Override
+    @Transactional
+    public ConsumeCreditsResponse consumeAiCredits(Long userId, ConsumeCreditsRequest request) {
+        UserSubscription activeSub = userSubscriptionRepository
+                .findFirstActiveByUserId(userId, Instant.now())
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.INSUFFICIENT_AI_CREDITS,
+                        "Người dùng hiện không có gói trả phí hoặc không đủ AI Credits"));
+
+        int updated = userSubscriptionRepository.consumeAiCreditsAtomically(activeSub.getId(), request.amount());
+        if (updated == 0) {
+            throw new BusinessException(ErrorCode.INSUFFICIENT_AI_CREDITS);
+        }
+
+        int remaining = Math.max(0, activeSub.getAiCreditsRemaining() - request.amount());
+        log.info("Đã trừ {} AI Credits cho userId={} (lý do: {}), còn lại {}",
+                request.amount(), userId, request.reason(), remaining);
+
+        return ConsumeCreditsResponse.builder()
+                .userId(userId)
+                .consumedAmount(request.amount())
+                .remainingCredits(remaining)
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public int expireOutdatedSubscriptions() {
+        return userSubscriptionRepository.markExpiredSubscriptions(
+                SubscriptionStatus.ACTIVE,
+                SubscriptionStatus.EXPIRED,
+                Instant.now());
     }
 
     private MySubscriptionResponse buildFallbackFreeResponse(Long userId, UserRole role) {
