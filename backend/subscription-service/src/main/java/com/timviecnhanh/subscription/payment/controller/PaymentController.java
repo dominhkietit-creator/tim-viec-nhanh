@@ -1,0 +1,49 @@
+package com.timviecnhanh.subscription.payment.controller;
+
+import com.timviecnhanh.subscription.common.dto.ApiResponse;
+import com.timviecnhanh.subscription.common.dto.PageResponse;
+import com.timviecnhanh.subscription.common.security.CurrentUser;
+import com.timviecnhanh.subscription.common.security.SecurityUtils;
+import com.timviecnhanh.subscription.payment.dto.request.CheckoutRequest;
+import com.timviecnhanh.subscription.payment.dto.response.CheckoutResponse;
+import com.timviecnhanh.subscription.payment.dto.response.PaymentTransactionResponse;
+import com.timviecnhanh.subscription.payment.service.PaymentService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+/**
+ * Bộ điều khiển thanh toán gói dịch vụ (Tài liệu 6.1 — STT 19 & lịch sử giao dịch cá nhân).
+ * Lưu ý bảo mật: KHÔNG có bất kỳ API nào cho Frontend tự đổi trạng thái giao dịch sang PAID.
+ */
+@RestController
+@RequestMapping("/api/payments")
+@RequiredArgsConstructor
+public class PaymentController {
+
+    private final PaymentService paymentService;
+
+    /**
+     * Khởi tạo đơn hàng thanh toán gói Pro/B2B ở trạng thái PENDING (Tài liệu 6.1 — STT 19).
+     */
+    @PostMapping("/checkout")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'RECRUITER')")
+    public ApiResponse<CheckoutResponse> checkout(@Valid @RequestBody CheckoutRequest request) {
+        CurrentUser currentUser = SecurityUtils.requireCurrentUser();
+        return ApiResponse.ok("Khởi tạo giao dịch thanh toán thành công", paymentService.checkout(currentUser, request));
+    }
+
+    /**
+     * Xem lịch sử giao dịch thanh toán của chính người dùng đang đăng nhập.
+     */
+    @GetMapping("/me")
+    public ApiResponse<PageResponse<PaymentTransactionResponse>> listMyPayments(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        CurrentUser currentUser = SecurityUtils.requireCurrentUser();
+        return ApiResponse.ok(paymentService.getMyPayments(currentUser.userId(), page, size));
+    }
+}

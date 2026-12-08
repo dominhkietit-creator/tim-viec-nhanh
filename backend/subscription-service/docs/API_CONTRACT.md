@@ -76,3 +76,12 @@ Tài liệu này mô tả các API Public (đi qua API Gateway `/api/**`) và In
 | `GET` | `/internal/subs/{userId}/cv-access` | `cv-service` | `CvAccessDTO`: `userId`, `planCode`, `allowPremiumCvTemplates`, `endDate`. |
 
 *(Sẽ bổ sung `POST /internal/subs/{userId}/credits/consume` ở bước A7.)*
+
+## 4. Thanh toán nâng cấp gói (Bước A5 — đang tiếp tục A6)
+
+| Method | Endpoint | Quyền | Mô tả |
+|---|---|---|---|
+| `POST` | `/api/payments/checkout` | `CANDIDATE` / `RECRUITER` | Khởi tạo giao dịch `PENDING`. Body: `{ "planCode": "PRO_STUDENT_MONTHLY", "paymentMethod": "SANDBOX" }`. Số tiền luôn lấy từ DB, trả về `201 Created` kèm `orderCode` và `paymentUrl`. |
+| `GET` | `/api/payments/me?page=0&size=20` | Đăng nhập | Xem lịch sử giao dịch thanh toán của chính người dùng (phân trang, tối đa 50 dòng/trang). |
+
+*(Sẽ bổ sung `POST /api/payments/webhook` và endpoint giả lập sandbox ở bước A6.)*
