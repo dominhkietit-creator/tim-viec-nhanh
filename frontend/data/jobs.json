@@ -1,0 +1,755 @@
+[
+  {
+    "id": 1,
+    "companyId": 1,
+    "postedBy": 2005,
+    "title": "Thực tập sinh Backend Java Spring Boot",
+    "slug": "thực-tập-sinh-backend-java-spring-boot-1",
+    "level": "INTERN",
+    "workType": "INTERNSHIP",
+    "location": "TP. Hồ Chí Minh",
+    "salaryMin": 4000000,
+    "salaryMax": 6000000,
+    "salaryNegotiable": false,
+    "minEducation": "COLLEGE",
+    "minExperienceMonths": 0,
+    "riskLevel": "LOW",
+    "riskSignals": [],
+    "sourceUrl": "https://saovietsoft.example.vn/tuyen-dung/intern-backend",
+    "status": "PUBLISHED",
+    "version": 2,
+    "expiresAt": "2027-01-15",
+    "postedAt": "2026-11-20",
+    "skills": [
+      {
+        "skillId": 1,
+        "isRequired": true,
+        "weight": 5
+      },
+      {
+        "skillId": 2,
+        "isRequired": true,
+        "weight": 5
+      },
+      {
+        "skillId": 3,
+        "isRequired": true,
+        "weight": 4
+      },
+      {
+        "skillId": 10,
+        "isRequired": true,
+        "weight": 4
+      },
+      {
+        "skillId": 9,
+        "isRequired": false,
+        "weight": 2
+      },
+      {
+        "skillId": 11,
+        "isRequired": false,
+        "weight": 1
+      }
+    ],
+    "description": "Tham gia nhóm phát triển hệ thống quản trị nội bộ, xây dựng RESTful API với Spring Boot, làm việc với MySQL và được mentor 1–1 review code hằng tuần.",
+    "requirements": [
+      "Đang học năm cuối ngành CNTT hoặc tương đương",
+      "Nắm vững Java core, OOP; biết Spring Boot cơ bản",
+      "Biết thiết kế bảng và viết truy vấn MySQL",
+      "Có đồ án/dự án cá nhân là lợi thế"
+    ],
+    "benefits": [
+      "Trợ cấp 4–6 triệu/tháng",
+      "Mentor 1–1, lộ trình lên nhân viên chính thức",
+      "Môi trường thực tập có đánh giá định kỳ"
+    ]
+  },
+  {
+    "id": 2,
+    "companyId": 1,
+    "postedBy": 2005,
+    "title": "Thực tập sinh Frontend React/Next.js",
+    "slug": "thực-tập-sinh-frontend-react/next.js-2",
+    "level": "INTERN",
+    "workType": "HYBRID",
+    "location": "TP. Hồ Chí Minh",
+    "salaryMin": 3500000,
+    "salaryMax": 5500000,
+    "salaryNegotiable": false,
+    "minEducation": "COLLEGE",
+    "minExperienceMonths": 0,
+    "riskLevel": "LOW",
+    "riskSignals": [],
+    "sourceUrl": "https://saovietsoft.example.vn/tuyen-dung/intern-frontend",
+    "status": "PUBLISHED",
+    "version": 1,
+    "expiresAt": "2027-01-20",
+    "postedAt": "2026-11-22",
+    "skills": [
+      {
+        "skillId": 6,
+        "isRequired": true,
+        "weight": 5
+      },
+      {
+        "skillId": 4,
+        "isRequired": true,
+        "weight": 5
+      },
+      {
+        "skillId": 5,
+        "isRequired": false,
+        "weight": 3
+      },
+      {
+        "skillId": 12,
+        "isRequired": false,
+        "weight": 2
+      },
+      {
+        "skillId": 7,
+        "isRequired": true,
+        "weight": 3
+      },
+      {
+        "skillId": 9,
+        "isRequired": false,
+        "weight": 2
+      }
+    ],
+    "description": "Xây dựng giao diện cổng khách hàng với React/Next.js, phối hợp cùng UI/UX và Backend để hoàn thiện sản phẩm.",
+    "requirements": [
+      "Biết JavaScript ES6, HTML/CSS responsive",
+      "Đã làm ít nhất 1 dự án React",
+      "Biết dùng Git cơ bản"
+    ],
+    "benefits": [
+      "Trợ cấp 3,5–5,5 triệu/tháng",
+      "Làm việc hybrid 3 ngày tại văn phòng",
+      "Thiết bị làm việc được hỗ trợ"
+    ]
+  },
+  {
+    "id": 3,
+    "companyId": 2,
+    "postedBy": 2007,
+    "title": "Fresher Fullstack JavaScript (Node.js + React)",
+    "slug": "fresher-fullstack-javascript-(node.js-+-react)-3",
+    "level": "FRESHER",
+    "workType": "FULL_TIME",
+    "location": "TP. Hồ Chí Minh",
+    "salaryMin": 10000000,
+    "salaryMax": 14000000,
+    "salaryNegotiable": false,
+    "minEducation": "COLLEGE",
+    "minExperienceMonths": 0,
+    "riskLevel": "LOW",
+    "riskSignals": [],
+    "sourceUrl": "https://namadigital.example.vn/careers/fresher-fullstack",
+    "status": "PUBLISHED",
+    "version": 1,
+    "expiresAt": "2027-01-30",
+    "postedAt": "2026-11-25",
+    "skills": [
+      {
+        "skillId": 6,
+        "isRequired": true,
+        "weight": 5
+      },
+      {
+        "skillId": 13,
+        "isRequired": true,
+        "weight": 4
+      },
+      {
+        "skillId": 4,
+        "isRequired": true,
+        "weight": 4
+      },
+      {
+        "skillId": 14,
+        "isRequired": true,
+        "weight": 3
+      },
+      {
+        "skillId": 10,
+        "isRequired": true,
+        "weight": 3
+      },
+      {
+        "skillId": 9,
+        "isRequired": false,
+        "weight": 2
+      }
+    ],
+    "description": "Phát triển tính năng cho sàn thương mại điện tử: API Node.js, giao diện React, tối ưu hiệu năng truy vấn.",
+    "requirements": [
+      "Tốt nghiệp CNTT/ngành liên quan",
+      "Biết Node.js (Express) và React",
+      "Hiểu SQL và nguyên tắc RESTful"
+    ],
+    "benefits": [
+      "Lương 10–14 triệu",
+      "Thưởng quý, bảo hiểm đầy đủ",
+      "Đào tạo nội bộ hằng tháng"
+    ]
+  },
+  {
+    "id": 4,
+    "companyId": 2,
+    "postedBy": 2007,
+    "title": "Thực tập sinh QA / Tester",
+    "slug": "thực-tập-sinh-qa-/-tester-4",
+    "level": "INTERN",
+    "workType": "INTERNSHIP",
+    "location": "TP. Hồ Chí Minh",
+    "salaryMin": 3000000,
+    "salaryMax": 4500000,
+    "salaryNegotiable": false,
+    "minEducation": "COLLEGE",
+    "minExperienceMonths": 0,
+    "riskLevel": "LOW",
+    "riskSignals": [],
+    "sourceUrl": "https://namadigital.example.vn/careers/intern-qa",
+    "status": "PUBLISHED",
+    "version": 1,
+    "expiresAt": "2027-01-10",
+    "postedAt": "2026-11-27",
+    "skills": [
+      {
+        "skillId": 24,
+        "isRequired": true,
+        "weight": 5
+      },
+      {
+        "skillId": 14,
+        "isRequired": true,
+        "weight": 3
+      },
+      {
+        "skillId": 16,
+        "isRequired": false,
+        "weight": 2
+      },
+      {
+        "skillId": 17,
+        "isRequired": true,
+        "weight": 2
+      },
+      {
+        "skillId": 18,
+        "isRequired": false,
+        "weight": 2
+      }
+    ],
+    "description": "Viết test case, thực hiện kiểm thử chức năng và hồi quy cho ứng dụng web/mobile, báo cáo lỗi trên hệ thống quản lý bug.",
+    "requirements": [
+      "Hiểu quy trình kiểm thử phần mềm cơ bản",
+      "Biết SQL ở mức truy vấn đơn giản",
+      "Cẩn thận, giao tiếp rõ ràng"
+    ],
+    "benefits": [
+      "Trợ cấp 3–4,5 triệu/tháng",
+      "Đào tạo ISTQB nội bộ"
+    ]
+  },
+  {
+    "id": 5,
+    "companyId": 3,
+    "postedBy": 2008,
+    "title": "Thực tập sinh Digital Marketing",
+    "slug": "thực-tập-sinh-digital-marketing-5",
+    "level": "INTERN",
+    "workType": "PART_TIME",
+    "location": "TP. Hồ Chí Minh",
+    "salaryMin": 3000000,
+    "salaryMax": 5000000,
+    "salaryNegotiable": false,
+    "minEducation": "COLLEGE",
+    "minExperienceMonths": 0,
+    "riskLevel": "LOW",
+    "riskSignals": [],
+    "sourceUrl": "https://lotusmkt.example.vn/jobs/intern-digital-marketing",
+    "status": "PUBLISHED",
+    "version": 1,
+    "expiresAt": "2027-01-05",
+    "postedAt": "2026-11-28",
+    "skills": [
+      {
+        "skillId": 20,
+        "isRequired": true,
+        "weight": 5
+      },
+      {
+        "skillId": 21,
+        "isRequired": false,
+        "weight": 3
+      },
+      {
+        "skillId": 22,
+        "isRequired": true,
+        "weight": 4
+      },
+      {
+        "skillId": 19,
+        "isRequired": false,
+        "weight": 2
+      },
+      {
+        "skillId": 17,
+        "isRequired": true,
+        "weight": 3
+      }
+    ],
+    "description": "Hỗ trợ lên kế hoạch nội dung, chạy quảng cáo Facebook/TikTok và báo cáo hiệu quả chiến dịch cho khách hàng F&B.",
+    "requirements": [
+      "Sinh viên ngành Marketing/Truyền thông hoặc liên quan",
+      "Viết nội dung tốt, nắm cơ bản quảng cáo số",
+      "Có thể làm việc 4 buổi/tuần"
+    ],
+    "benefits": [
+      "Trợ cấp 3–5 triệu/tháng",
+      "Học cùng chuyên gia, cấp chứng nhận thực tập"
+    ]
+  },
+  {
+    "id": 6,
+    "companyId": 5,
+    "postedBy": 2010,
+    "title": "Content Creator – Làm việc từ xa",
+    "slug": "content-creator-–-làm-việc-từ-xa-6",
+    "level": "INTERN",
+    "workType": "REMOTE",
+    "location": "Làm việc từ xa",
+    "salaryMin": null,
+    "salaryMax": null,
+    "salaryNegotiable": true,
+    "minEducation": "NONE",
+    "minExperienceMonths": 0,
+    "riskLevel": "NEEDS_VERIFICATION",
+    "riskSignals": [
+      "Doanh nghiệp chưa hoàn tất xác minh",
+      "Chưa có website chính thức",
+      "Lương thỏa thuận, không nêu khoảng cụ thể"
+    ],
+    "sourceUrl": "",
+    "status": "PUBLISHED",
+    "version": 1,
+    "expiresAt": "2027-01-12",
+    "postedAt": "2026-12-01",
+    "skills": [
+      {
+        "skillId": 22,
+        "isRequired": true,
+        "weight": 5
+      },
+      {
+        "skillId": 28,
+        "isRequired": false,
+        "weight": 2
+      },
+      {
+        "skillId": 17,
+        "isRequired": true,
+        "weight": 2
+      }
+    ],
+    "description": "Sản xuất nội dung video ngắn và bài viết cho các kênh mạng xã hội của khách hàng.",
+    "requirements": [
+      "Có khả năng viết sáng tạo",
+      "Biết dựng ảnh/video cơ bản"
+    ],
+    "benefits": [
+      "Thỏa thuận theo năng lực",
+      "Làm việc từ xa linh hoạt"
+    ]
+  },
+  {
+    "id": 7,
+    "companyId": 2,
+    "postedBy": 2007,
+    "title": "Thực tập UI/UX Designer",
+    "slug": "thực-tập-ui/ux-designer-7",
+    "level": "INTERN",
+    "workType": "HYBRID",
+    "location": "TP. Hồ Chí Minh",
+    "salaryMin": 4000000,
+    "salaryMax": 6000000,
+    "salaryNegotiable": false,
+    "minEducation": "COLLEGE",
+    "minExperienceMonths": 0,
+    "riskLevel": "LOW",
+    "riskSignals": [],
+    "sourceUrl": "https://namadigital.example.vn/careers/intern-uiux",
+    "status": "PUBLISHED",
+    "version": 1,
+    "expiresAt": "2027-01-25",
+    "postedAt": "2026-12-02",
+    "skills": [
+      {
+        "skillId": 25,
+        "isRequired": true,
+        "weight": 5
+      },
+      {
+        "skillId": 15,
+        "isRequired": true,
+        "weight": 5
+      },
+      {
+        "skillId": 28,
+        "isRequired": false,
+        "weight": 2
+      },
+      {
+        "skillId": 7,
+        "isRequired": false,
+        "weight": 1
+      },
+      {
+        "skillId": 16,
+        "isRequired": false,
+        "weight": 2
+      }
+    ],
+    "description": "Thiết kế wireframe, prototype Figma cho sản phẩm web/app thương mại điện tử và tham gia user testing.",
+    "requirements": [
+      "Biết sử dụng Figma",
+      "Có portfolio hoặc đồ án thiết kế"
+    ],
+    "benefits": [
+      "Trợ cấp 4–6 triệu/tháng",
+      "Mentor là Senior Designer"
+    ]
+  },
+  {
+    "id": 8,
+    "companyId": 4,
+    "postedBy": 2009,
+    "title": "Nhân viên Logistics Fresher",
+    "slug": "nhân-viên-logistics-fresher-8",
+    "level": "FRESHER",
+    "workType": "FULL_TIME",
+    "location": "TP. Hồ Chí Minh",
+    "salaryMin": 9000000,
+    "salaryMax": 12000000,
+    "salaryNegotiable": false,
+    "minEducation": "COLLEGE",
+    "minExperienceMonths": 0,
+    "riskLevel": "LOW",
+    "riskSignals": [],
+    "sourceUrl": "https://benthanhlog.example.vn/careers/fresher-logistics",
+    "status": "PUBLISHED",
+    "version": 1,
+    "expiresAt": "2027-02-01",
+    "postedAt": "2026-12-03",
+    "skills": [
+      {
+        "skillId": 19,
+        "isRequired": true,
+        "weight": 5
+      },
+      {
+        "skillId": 17,
+        "isRequired": true,
+        "weight": 4
+      },
+      {
+        "skillId": 16,
+        "isRequired": true,
+        "weight": 3
+      },
+      {
+        "skillId": 27,
+        "isRequired": false,
+        "weight": 2
+      }
+    ],
+    "description": "Điều phối đơn hàng, theo dõi lộ trình vận chuyển, làm việc với khách hàng và đối tác vận tải.",
+    "requirements": [
+      "Tốt nghiệp ngành Logistics/Kinh tế",
+      "Thành thạo Excel",
+      "Tiếng Anh giao tiếp cơ bản"
+    ],
+    "benefits": [
+      "Lương 9–12 triệu",
+      "Thưởng hiệu suất hằng quý"
+    ]
+  },
+  {
+    "id": 9,
+    "companyId": 1,
+    "postedBy": 2005,
+    "title": "Thực tập sinh Python Data",
+    "slug": "thực-tập-sinh-python-data-9",
+    "level": "INTERN",
+    "workType": "INTERNSHIP",
+    "location": "TP. Hồ Chí Minh",
+    "salaryMin": 4000000,
+    "salaryMax": 6000000,
+    "salaryNegotiable": false,
+    "minEducation": "COLLEGE",
+    "minExperienceMonths": 0,
+    "riskLevel": "LOW",
+    "riskSignals": [],
+    "sourceUrl": "https://saovietsoft.example.vn/tuyen-dung/intern-data",
+    "status": "PUBLISHED",
+    "version": 1,
+    "expiresAt": "2027-01-18",
+    "postedAt": "2026-12-04",
+    "skills": [
+      {
+        "skillId": 8,
+        "isRequired": true,
+        "weight": 5
+      },
+      {
+        "skillId": 14,
+        "isRequired": true,
+        "weight": 4
+      },
+      {
+        "skillId": 26,
+        "isRequired": false,
+        "weight": 3
+      },
+      {
+        "skillId": 19,
+        "isRequired": false,
+        "weight": 2
+      },
+      {
+        "skillId": 9,
+        "isRequired": false,
+        "weight": 1
+      }
+    ],
+    "description": "Làm sạch dữ liệu, viết script Python và xây dựng dashboard Power BI phục vụ báo cáo vận hành.",
+    "requirements": [
+      "Biết Python và SQL cơ bản",
+      "Tư duy phân tích số liệu"
+    ],
+    "benefits": [
+      "Trợ cấp 4–6 triệu/tháng",
+      "Học cách làm việc với dữ liệu thực tế"
+    ]
+  },
+  {
+    "id": 10,
+    "companyId": 6,
+    "postedBy": 2006,
+    "title": "Cộng tác viên nhập liệu tại nhà – thu nhập 20–30 triệu/tháng",
+    "slug": "cộng-tác-viên-nhập-liệu-tại-nhà-–-thu-nhập-20–30-t-10",
+    "level": "FRESHER",
+    "workType": "REMOTE",
+    "location": "Làm việc từ xa",
+    "salaryMin": 20000000,
+    "salaryMax": 30000000,
+    "salaryNegotiable": false,
+    "minEducation": "NONE",
+    "minExperienceMonths": 0,
+    "riskLevel": "HIGH_CAUTION",
+    "riskSignals": [
+      "Yêu cầu đóng phí đào tạo/đặt cọc trước khi nhận việc",
+      "Mức thu nhập cao bất thường so với mô tả công việc",
+      "Kênh liên hệ chỉ qua Zalo cá nhân",
+      "Doanh nghiệp chưa xác minh, không có mã số thuế"
+    ],
+    "sourceUrl": "",
+    "status": "PUBLISHED",
+    "version": 1,
+    "expiresAt": "2027-01-05",
+    "postedAt": "2026-12-05",
+    "skills": [
+      {
+        "skillId": 19,
+        "isRequired": true,
+        "weight": 1
+      }
+    ],
+    "description": "Nhập liệu đơn giản, không cần kinh nghiệm, làm tại nhà, thu nhập hấp dẫn.",
+    "requirements": [
+      "Có điện thoại/laptop",
+      "Đóng phí hồ sơ và đào tạo trước khi nhận việc"
+    ],
+    "benefits": [
+      "Thu nhập 20–30 triệu/tháng",
+      "Làm việc giờ giấc tự do"
+    ]
+  },
+  {
+    "id": 11,
+    "companyId": 5,
+    "postedBy": 2010,
+    "title": "Nhân viên Kinh doanh Online – Thu nhập hấp dẫn",
+    "slug": "nhân-viên-kinh-doanh-online-–-thu-nhập-hấp-dẫn-11",
+    "level": "FRESHER",
+    "workType": "FULL_TIME",
+    "location": "TP. Hồ Chí Minh",
+    "salaryMin": null,
+    "salaryMax": null,
+    "salaryNegotiable": true,
+    "minEducation": "NONE",
+    "minExperienceMonths": 0,
+    "riskLevel": "NEEDS_VERIFICATION",
+    "riskSignals": [
+      "Thiếu địa chỉ văn phòng",
+      "Chưa có website chính thức"
+    ],
+    "sourceUrl": "",
+    "status": "PENDING_REVIEW",
+    "version": 1,
+    "expiresAt": "2027-01-31",
+    "postedAt": "2026-12-06",
+    "skills": [
+      {
+        "skillId": 17,
+        "isRequired": true,
+        "weight": 4
+      },
+      {
+        "skillId": 20,
+        "isRequired": false,
+        "weight": 2
+      }
+    ],
+    "description": "Tư vấn và chốt đơn khách hàng trực tuyến cho dịch vụ truyền thông.",
+    "requirements": [
+      "Giao tiếp tốt",
+      "Có thể đi làm full-time"
+    ],
+    "benefits": [
+      "Hoa hồng + lương cứng thỏa thuận"
+    ]
+  },
+  {
+    "id": 12,
+    "companyId": 1,
+    "postedBy": 2005,
+    "title": "Thực tập sinh C#/.NET Developer",
+    "slug": "thực-tập-sinh-c#/.net-developer-12",
+    "level": "INTERN",
+    "workType": "INTERNSHIP",
+    "location": "TP. Hồ Chí Minh",
+    "salaryMin": 4000000,
+    "salaryMax": 5500000,
+    "salaryNegotiable": false,
+    "minEducation": "COLLEGE",
+    "minExperienceMonths": 0,
+    "riskLevel": "LOW",
+    "riskSignals": [],
+    "sourceUrl": "",
+    "status": "DRAFT",
+    "version": 1,
+    "expiresAt": null,
+    "postedAt": "2026-12-07",
+    "skills": [
+      {
+        "skillId": 29,
+        "isRequired": true,
+        "weight": 5
+      },
+      {
+        "skillId": 30,
+        "isRequired": true,
+        "weight": 5
+      },
+      {
+        "skillId": 14,
+        "isRequired": true,
+        "weight": 3
+      }
+    ],
+    "description": "Phát triển module nghiệp vụ trên nền tảng .NET.",
+    "requirements": [
+      "Biết C# cơ bản",
+      "Hiểu SQL"
+    ],
+    "benefits": [
+      "Trợ cấp 4–5,5 triệu/tháng"
+    ]
+  },
+  {
+    "id": 13,
+    "companyId": 4,
+    "postedBy": 2009,
+    "title": "Thực tập Kế toán tổng hợp",
+    "slug": "thực-tập-kế-toán-tổng-hợp-13",
+    "level": "INTERN",
+    "workType": "INTERNSHIP",
+    "location": "TP. Hồ Chí Minh",
+    "salaryMin": 3000000,
+    "salaryMax": 4000000,
+    "salaryNegotiable": false,
+    "minEducation": "COLLEGE",
+    "minExperienceMonths": 0,
+    "riskLevel": "LOW",
+    "riskSignals": [],
+    "sourceUrl": "https://benthanhlog.example.vn/careers/intern-ketoan",
+    "status": "CLOSED",
+    "version": 1,
+    "expiresAt": "2026-11-30",
+    "postedAt": "2026-10-15",
+    "skills": [
+      {
+        "skillId": 23,
+        "isRequired": true,
+        "weight": 5
+      },
+      {
+        "skillId": 19,
+        "isRequired": true,
+        "weight": 4
+      }
+    ],
+    "description": "Hỗ trợ hạch toán, đối chiếu chứng từ.",
+    "requirements": [
+      "Sinh viên Kế toán",
+      "Thành thạo Excel"
+    ],
+    "benefits": [
+      "Trợ cấp 3–4 triệu/tháng"
+    ]
+  },
+  {
+    "id": 14,
+    "companyId": 6,
+    "postedBy": 2006,
+    "title": "Trợ lý đầu tư tài chính – hoa hồng cực cao",
+    "slug": "trợ-lý-đầu-tư-tài-chính-–-hoa-hồng-cực-cao-14",
+    "level": "FRESHER",
+    "workType": "REMOTE",
+    "location": "Làm việc từ xa",
+    "salaryMin": 15000000,
+    "salaryMax": 50000000,
+    "salaryNegotiable": false,
+    "minEducation": "NONE",
+    "minExperienceMonths": 0,
+    "riskLevel": "HIGH_CAUTION",
+    "riskSignals": [
+      "Hứa hẹn lợi nhuận không thực tế",
+      "Yêu cầu chuyển tiền để mở tài khoản",
+      "Không có thông tin pháp nhân"
+    ],
+    "sourceUrl": "",
+    "status": "HIDDEN",
+    "version": 1,
+    "expiresAt": "2026-12-31",
+    "postedAt": "2026-12-02",
+    "skills": [
+      {
+        "skillId": 17,
+        "isRequired": true,
+        "weight": 1
+      }
+    ],
+    "description": "Hỗ trợ khách hàng đầu tư.",
+    "requirements": [
+      "Không yêu cầu kinh nghiệm"
+    ],
+    "benefits": [
+      "Hoa hồng cao"
+    ]
+  }
+]

@@ -1,0 +1,80 @@
+[
+  {
+    "id": 1,
+    "ownerUserId": 2005,
+    "name": "Công ty TNHH Phần mềm Sao Việt",
+    "taxCode": "0312345678",
+    "website": "https://saovietsoft.example.vn",
+    "industry": "Phần mềm & Dịch vụ CNTT",
+    "companySize": "50–100 nhân sự",
+    "address": "Quận 7, TP. Hồ Chí Minh",
+    "description": "Phát triển hệ thống quản trị doanh nghiệp, chương trình thực tập sinh theo mentor 1–1 cùng các trường cao đẳng/đại học tại TP.HCM.",
+    "verificationStatus": "VERIFIED",
+    "verifiedAt": "2026-10-12"
+  },
+  {
+    "id": 2,
+    "ownerUserId": 2007,
+    "name": "Nam Á Digital",
+    "taxCode": "0309876543",
+    "website": "https://namadigital.example.vn",
+    "industry": "Thương mại điện tử",
+    "companySize": "100–200 nhân sự",
+    "address": "Quận 1, TP. Hồ Chí Minh",
+    "description": "Nền tảng thương mại điện tử đa ngành, tuyển fresher/intern cho khối Kỹ thuật, Thiết kế và QA.",
+    "verificationStatus": "VERIFIED",
+    "verifiedAt": "2026-10-20"
+  },
+  {
+    "id": 3,
+    "ownerUserId": 2008,
+    "name": "Lotus Marketing Agency",
+    "taxCode": "0315550102",
+    "website": "https://lotusmkt.example.vn",
+    "industry": "Marketing & Truyền thông",
+    "companySize": "20–50 nhân sự",
+    "address": "Quận Bình Thạnh, TP. Hồ Chí Minh",
+    "description": "Agency digital marketing cho thương hiệu F&B và bán lẻ. Có chương trình thực tập part-time cho sinh viên.",
+    "verificationStatus": "VERIFIED",
+    "verifiedAt": "2026-10-28"
+  },
+  {
+    "id": 4,
+    "ownerUserId": 2009,
+    "name": "Bến Thành Logistics",
+    "taxCode": "0301122334",
+    "website": "https://benthanhlog.example.vn",
+    "industry": "Vận tải & Logistics",
+    "companySize": "200–500 nhân sự",
+    "address": "Quận 4, TP. Hồ Chí Minh",
+    "description": "Doanh nghiệp logistics nội địa và xuất nhập khẩu, tuyển fresher vận hành chuỗi cung ứng.",
+    "verificationStatus": "VERIFIED",
+    "verifiedAt": "2026-11-02"
+  },
+  {
+    "id": 5,
+    "ownerUserId": 2010,
+    "name": "Kim Cương Media",
+    "taxCode": "0318889990",
+    "website": "",
+    "industry": "Truyền thông",
+    "companySize": "10–20 nhân sự",
+    "address": "",
+    "description": "Đơn vị truyền thông nội dung ngắn, đang hoàn thiện hồ sơ xác minh.",
+    "verificationStatus": "PENDING",
+    "verifiedAt": null
+  },
+  {
+    "id": 6,
+    "ownerUserId": 2006,
+    "name": "QuickEarn Recruit",
+    "taxCode": "",
+    "website": "",
+    "industry": "Dịch vụ tuyển dụng",
+    "companySize": "Dưới 10 nhân sự",
+    "address": "",
+    "description": "",
+    "verificationStatus": "UNVERIFIED",
+    "verifiedAt": null
+  }
+]
