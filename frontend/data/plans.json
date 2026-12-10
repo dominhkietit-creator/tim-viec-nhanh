@@ -1,0 +1,69 @@
+[
+  {
+    "id": 1,
+    "code": "FREE_CANDIDATE",
+    "name": "Miễn phí (Sinh viên)",
+    "targetRole": "CANDIDATE",
+    "priceVnd": 0,
+    "durationDays": 0,
+    "maxMatchResults": 5,
+    "autoRematchEnabled": false,
+    "allowPremiumCvTemplates": false,
+    "monthlyAiInterviews": 2,
+    "bonusAiCredits": 0,
+    "maxCandidateDiscoveryViews": 0,
+    "isActive": true,
+    "tagline": "Bắt đầu hành trình tìm việc",
+    "features": [
+      "Top 5 việc làm phù hợp với CV",
+      "Mẫu CV miễn phí",
+      "2 phiên luyện phỏng vấn AI / tháng",
+      "Xem chỉ báo minh bạch tin tuyển dụng"
+    ]
+  },
+  {
+    "id": 2,
+    "code": "PRO_STUDENT_MONTHLY",
+    "name": "Pro Sinh viên (1 tháng)",
+    "targetRole": "CANDIDATE",
+    "priceVnd": 39000,
+    "durationDays": 30,
+    "maxMatchResults": 50,
+    "autoRematchEnabled": true,
+    "allowPremiumCvTemplates": true,
+    "monthlyAiInterviews": 15,
+    "bonusAiCredits": 10,
+    "maxCandidateDiscoveryViews": 0,
+    "isActive": true,
+    "tagline": "Tăng tốc cơ hội thực tập",
+    "features": [
+      "Top 50 việc làm phù hợp + gợi ý sửa CV riêng từng JD",
+      "Tự động tính lại gợi ý khi có JD mới",
+      "Mẫu CV Premium",
+      "15 phiên phỏng vấn AI / tháng + 10 AI Credits",
+      "Mua Pro không tự động công khai hồ sơ"
+    ]
+  },
+  {
+    "id": 3,
+    "code": "RECRUITER_BASIC",
+    "name": "Doanh nghiệp Cơ bản",
+    "targetRole": "RECRUITER",
+    "priceVnd": 500000,
+    "durationDays": 30,
+    "maxMatchResults": 0,
+    "autoRematchEnabled": false,
+    "allowPremiumCvTemplates": false,
+    "monthlyAiInterviews": 0,
+    "bonusAiCredits": 0,
+    "maxCandidateDiscoveryViews": 50,
+    "isActive": true,
+    "tagline": "Tiếp cận ứng viên có đồng ý",
+    "features": [
+      "Đăng tin tuyển dụng sau xác minh",
+      "50 lượt xem hồ sơ ẩn danh / tháng",
+      "Gửi lời mời ứng tuyển",
+      "Nhật ký truy cập hồ sơ minh bạch"
+    ]
+  }
+]

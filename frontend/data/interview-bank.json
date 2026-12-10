@@ -1,0 +1,125 @@
+{
+  "TECHNICAL": [
+    {
+      "q": "Giải thích sự khác nhau giữa @Controller và @RestController trong Spring Boot.",
+      "keywords": [
+        "responsebody",
+        "view",
+        "json",
+        "rest",
+        "controller"
+      ],
+      "suggested": "@Controller thường trả về tên view (MVC truyền thống), còn @RestController = @Controller + @ResponseBody nên mọi phương thức trả dữ liệu (thường là JSON) trực tiếp trong response. Em dùng @RestController khi xây dựng REST API, ví dụ endpoint /api/jobs trả về danh sách tin tuyển dụng."
+    },
+    {
+      "q": "Khi nào bạn dùng INDEX trong MySQL và nó ảnh hưởng thế nào đến hiệu năng?",
+      "keywords": [
+        "index",
+        "truy vấn",
+        "where",
+        "tốc độ",
+        "ghi",
+        "b-tree"
+      ],
+      "suggested": "Index giúp tăng tốc truy vấn SELECT trên cột thường dùng trong WHERE/JOIN/ORDER BY nhờ cấu trúc B-Tree, nhưng làm chậm INSERT/UPDATE và tốn dung lượng. Em tạo index cho cột tìm kiếm thường xuyên như email hoặc job_id và tránh index tràn lan."
+    },
+    {
+      "q": "REST API là gì? Hãy nêu nguyên tắc đặt tên endpoint và mã trạng thái HTTP thường dùng.",
+      "keywords": [
+        "http",
+        "get",
+        "post",
+        "200",
+        "404",
+        "tài nguyên",
+        "endpoint"
+      ],
+      "suggested": "REST dùng HTTP để thao tác trên tài nguyên: GET đọc, POST tạo, PUT/PATCH cập nhật, DELETE xóa. Endpoint dùng danh từ số nhiều như /api/jobs; trả 200 thành công, 201 tạo mới, 400 dữ liệu sai, 401/403 quyền, 404 không thấy."
+    },
+    {
+      "q": "JWT là gì và vì sao nên xác thực tập trung ở API Gateway?",
+      "keywords": [
+        "token",
+        "chữ ký",
+        "gateway",
+        "hạn",
+        "header",
+        "stateless"
+      ],
+      "suggested": "JWT là chuỗi token chứa claim và chữ ký, giúp xác thực stateless. Xác thực tập trung ở Gateway giúp các service nội bộ chỉ đọc X-User-Id/X-User-Role, giảm độ trễ và tránh lặp logic."
+    }
+  ],
+  "BEHAVIORAL": [
+    {
+      "q": "Hãy kể về một lần bạn làm việc nhóm gặp bất đồng ý kiến và cách bạn giải quyết.",
+      "keywords": [
+        "nhóm",
+        "trao đổi",
+        "kết quả",
+        "tình huống",
+        "nhiệm vụ",
+        "hành động"
+      ],
+      "suggested": "Situation: nhóm đồ án chia sẻ khác biệt về cách thiết kế CSDL. Task: cần chốt phương án trong 2 ngày. Action: em tổng hợp ưu nhược điểm, đề xuất thử nghiệm nhanh với dữ liệu mẫu. Result: nhóm chọn phương án tối ưu và hoàn thành đúng hạn."
+    },
+    {
+      "q": "Điểm yếu lớn nhất của bạn là gì và bạn đang cải thiện nó ra sao?",
+      "keywords": [
+        "cải thiện",
+        "kế hoạch",
+        "học",
+        "phản hồi",
+        "ví dụ"
+      ],
+      "suggested": "Em từng ngại hỏi khi gặp khó nên mất thời gian tự xoay xở. Hiện em đặt giới hạn 30 phút tự tìm hiểu rồi hỏi mentor, và ghi lại bài học để không lặp lại."
+    },
+    {
+      "q": "Kể về một dự án bạn tự hào nhất và đóng góp của bạn trong đó.",
+      "keywords": [
+        "dự án",
+        "vai trò",
+        "công nghệ",
+        "kết quả",
+        "đóng góp"
+      ],
+      "suggested": "Dự án quản lý thư viện: em phụ trách thiết kế 8 bảng CSDL và 20+ endpoint. Kết quả: hệ thống chạy ổn với 200 bản ghi thử và được giảng viên đánh giá cao."
+    }
+  ],
+  "SITUATIONAL": [
+    {
+      "q": "Còn 2 ngày tới hạn nhưng bạn phát hiện một lỗi nghiêm trọng. Bạn xử lý thế nào?",
+      "keywords": [
+        "ưu tiên",
+        "báo cáo",
+        "mentor",
+        "kiểm thử",
+        "thời gian",
+        "giải pháp"
+      ],
+      "suggested": "Em đánh giá mức độ ảnh hưởng, báo ngay cho mentor/leader, ưu tiên sửa lỗi chặn, viết test tái hiện lỗi, rồi thỏa thuận lại phạm vi những phần chưa quan trọng để đảm bảo chất lượng."
+    },
+    {
+      "q": "Nếu được giao công nghệ bạn chưa từng dùng, bạn sẽ bắt đầu từ đâu?",
+      "keywords": [
+        "tài liệu",
+        "thực hành",
+        "hỏi",
+        "kế hoạch",
+        "demo",
+        "học"
+      ],
+      "suggested": "Em đọc tài liệu chính thức, dựng một demo nhỏ trong 1–2 ngày, ghi chú các điểm chưa rõ và hỏi mentor đúng câu hỏi cụ thể."
+    },
+    {
+      "q": "Khách hàng thay đổi yêu cầu giữa chừng. Bạn sẽ phối hợp với nhóm như thế nào?",
+      "keywords": [
+        "trao đổi",
+        "yêu cầu",
+        "ước lượng",
+        "ưu tiên",
+        "thống nhất"
+      ],
+      "suggested": "Em xác nhận lại yêu cầu mới, cùng nhóm ước lượng ảnh hưởng đến tiến độ, đề xuất phương án và thống nhất bằng văn bản trước khi triển khai."
+    }
+  ]
+}

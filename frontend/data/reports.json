@@ -1,0 +1,38 @@
+[
+  {
+    "id": 5001,
+    "jobId": 10,
+    "reporterUserId": 502,
+    "reasonCode": "ASKING_FOR_MONEY",
+    "details": "Nhà tuyển dụng yêu cầu chuyển 500.000đ phí hồ sơ qua Zalo trước khi nhận việc.",
+    "status": "OPEN",
+    "createdAt": "2026-12-06T10:00:00"
+  },
+  {
+    "id": 5002,
+    "jobId": 10,
+    "reporterUserId": 504,
+    "reasonCode": "UNVERIFIED_CONTACT",
+    "details": "Chỉ cho liên hệ Zalo cá nhân, không có địa chỉ văn phòng.",
+    "status": "OPEN",
+    "createdAt": "2026-12-06T16:40:00"
+  },
+  {
+    "id": 5003,
+    "jobId": 6,
+    "reporterUserId": 506,
+    "reasonCode": "FAKE_COMPANY",
+    "details": "Không tìm thấy thông tin pháp nhân Kim Cương Media trên cổng đăng ký.",
+    "status": "REVIEWING",
+    "createdAt": "2026-12-05T09:30:00"
+  },
+  {
+    "id": 5004,
+    "jobId": 14,
+    "reporterUserId": 505,
+    "reasonCode": "MISLEADING_SALARY",
+    "details": "Hứa hoa hồng 50 triệu nhưng yêu cầu nạp tiền mở tài khoản.",
+    "status": "RESOLVED",
+    "createdAt": "2026-12-02T20:10:00"
+  }
+]

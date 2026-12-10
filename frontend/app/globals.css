@@ -107,3 +107,80 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #329DD2;
 }
+
+
+
+
+/* ===== Bảng màu thương hiệu: #329DD2 · #F8FAFC · #EB2F33 ===== */
+@theme {
+  --color-primary-50: #eef8fd;
+  --color-primary-100: #d7eefa;
+  --color-primary-200: #b3dff5;
+  --color-primary-300: #80c9ed;
+  --color-primary-400: #50b3e2;
+  --color-primary-500: #329dd2; /* màu chính */
+  --color-primary-600: #2681b3;
+  --color-primary-700: #1f6890;
+  --color-primary-800: #1d5576;
+  --color-primary-900: #1b4863;
+
+  --color-danger-50: #fef2f2;
+  --color-danger-100: #fde3e3;
+  --color-danger-200: #fbc5c6;
+  --color-danger-500: #eb2f33; /* màu nhấn / cảnh báo */
+  --color-danger-600: #d1181c;
+  --color-danger-700: #ae1216;
+
+  --color-canvas: #f8fafc; /* nền trang */
+
+  --font-sans: "Be Vietnam Pro", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.06);
+  --shadow-pop: 0 10px 30px -8px rgb(15 23 42 / 0.18);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-slate-800);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background: var(--color-primary-200);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-primary-500);
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-slate-300) transparent;
+  }
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: scale(0.97) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.animate-fade-up { animation: fade-up 0.35s ease both; }
+.animate-pop-in { animation: pop-in 0.18s ease both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up, .animate-pop-in { animation: none; }
+  html { scroll-behavior: auto; }
+}
+
+@media print {
+  .no-print { display: none !important; }
+}

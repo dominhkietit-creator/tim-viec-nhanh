@@ -1,0 +1,225 @@
+[
+  {
+    "id": 1,
+    "candidateId": 502,
+    "templateId": 2,
+    "title": "CV Backend Java – Minh Anh",
+    "sourceType": "BUILDER",
+    "fileUrl": "/files/cv-minhanh-v3.pdf",
+    "isPrimary": true,
+    "version": 3,
+    "totalExperienceMonths": 4,
+    "projectCount": 2,
+    "createdAt": "2026-10-05",
+    "updatedAt": "2026-12-01",
+    "aiOverallFeedback": "CV có bố cục rõ ràng. Nên định lượng kết quả dự án (ví dụ: số API, số người dùng thử), bổ sung liên kết GitHub và rút gọn mục tiêu nghề nghiệp còn 2–3 câu.",
+    "structuredContent": {
+      "personal": {
+        "fullName": "Lê Minh Anh",
+        "title": "Thực tập sinh Backend Java",
+        "email": "minhanh.le@student.hitc.edu.vn",
+        "phone": "0901 234 567",
+        "address": "TP. Hồ Chí Minh",
+        "summary": "Sinh viên năm cuối CNTT, định hướng Backend Java Spring Boot, mong muốn thực tập để áp dụng kiến thức vào sản phẩm thực tế."
+      },
+      "education": [
+        {
+          "school": "Cao đẳng Công Thương TP.HCM",
+          "major": "Công nghệ thông tin",
+          "period": "2024 – 2027",
+          "detail": "GPA 3.3/4.0"
+        }
+      ],
+      "experience": [
+        {
+          "company": "CLB Lập trình HITC",
+          "role": "Thành viên Backend",
+          "period": "06/2026 – 09/2026",
+          "detail": "Xây dựng API quản lý sự kiện CLB bằng Spring Boot và MySQL."
+        }
+      ],
+      "projects": [
+        {
+          "name": "Hệ thống quản lý thư viện",
+          "tech": "Java, Spring Boot, MySQL",
+          "detail": "Thiết kế 8 bảng CSDL, 20+ endpoint REST, phân quyền JWT."
+        },
+        {
+          "name": "Website bán sách trực tuyến",
+          "tech": "HTML/CSS, JavaScript, MySQL",
+          "detail": "Giỏ hàng, thanh toán giả lập, trang quản trị đơn hàng."
+        }
+      ],
+      "certificates": [
+        {
+          "name": "TOEIC 550",
+          "year": "2026"
+        }
+      ],
+      "skills": [
+        {
+          "skillId": 1,
+          "proficiency": "INTERMEDIATE",
+          "years": 1.5
+        },
+        {
+          "skillId": 2,
+          "proficiency": "INTERMEDIATE",
+          "years": 1
+        },
+        {
+          "skillId": 3,
+          "proficiency": "INTERMEDIATE",
+          "years": 1.5
+        },
+        {
+          "skillId": 10,
+          "proficiency": "INTERMEDIATE",
+          "years": 1
+        },
+        {
+          "skillId": 9,
+          "proficiency": "BEGINNER",
+          "years": 1
+        },
+        {
+          "skillId": 7,
+          "proficiency": "INTERMEDIATE",
+          "years": 1.5
+        },
+        {
+          "skillId": 6,
+          "proficiency": "BEGINNER",
+          "years": 1
+        },
+        {
+          "skillId": 16,
+          "proficiency": "BEGINNER",
+          "years": 2
+        },
+        {
+          "skillId": 18,
+          "proficiency": "INTERMEDIATE",
+          "years": 2
+        }
+      ]
+    }
+  },
+  {
+    "id": 2,
+    "candidateId": 502,
+    "templateId": null,
+    "title": "CV tải lên – bản cũ (PDF)",
+    "sourceType": "UPLOADED",
+    "fileUrl": "/files/cv-cu.pdf",
+    "isPrimary": false,
+    "version": 1,
+    "totalExperienceMonths": 0,
+    "projectCount": 1,
+    "createdAt": "2026-09-15",
+    "updatedAt": "2026-09-15",
+    "aiOverallFeedback": null,
+    "structuredContent": null
+  },
+  {
+    "id": 3,
+    "candidateId": 503,
+    "templateId": 5,
+    "title": "CV Frontend React – Quốc Bảo",
+    "sourceType": "BUILDER",
+    "fileUrl": "/files/cv-quocbao-v2.pdf",
+    "isPrimary": true,
+    "version": 2,
+    "totalExperienceMonths": 6,
+    "projectCount": 3,
+    "createdAt": "2026-10-20",
+    "updatedAt": "2026-11-28",
+    "aiOverallFeedback": "Portfolio ấn tượng. Nên thêm số liệu hiệu năng (Lighthouse) và mô tả vai trò cụ thể trong từng dự án.",
+    "structuredContent": {
+      "personal": {
+        "fullName": "Trần Quốc Bảo",
+        "title": "Thực tập sinh Frontend React",
+        "email": "quocbao.tran@student.hitc.edu.vn",
+        "phone": "0912 888 120",
+        "address": "TP. Hồ Chí Minh",
+        "summary": "Yêu thích xây dựng giao diện hiện đại, tối ưu trải nghiệm người dùng với React và Next.js."
+      },
+      "education": [
+        {
+          "school": "Cao đẳng Công Thương TP.HCM",
+          "major": "Công nghệ thông tin",
+          "period": "2024 – 2027",
+          "detail": "GPA 3.5/4.0"
+        }
+      ],
+      "experience": [
+        {
+          "company": "Freelance",
+          "role": "Frontend Developer",
+          "period": "03/2026 – 09/2026",
+          "detail": "Thiết kế và triển khai 3 landing page cho cửa hàng nhỏ."
+        }
+      ],
+      "projects": [
+        {
+          "name": "Dashboard bán hàng",
+          "tech": "React, Tailwind CSS, Next.js",
+          "detail": "Biểu đồ doanh thu, bảng đơn hàng, responsive mobile."
+        }
+      ],
+      "certificates": [
+        {
+          "name": "IELTS 6.0",
+          "year": "2026"
+        }
+      ],
+      "skills": [
+        {
+          "skillId": 6,
+          "proficiency": "ADVANCED",
+          "years": 2
+        },
+        {
+          "skillId": 4,
+          "proficiency": "ADVANCED",
+          "years": 1.5
+        },
+        {
+          "skillId": 5,
+          "proficiency": "INTERMEDIATE",
+          "years": 1
+        },
+        {
+          "skillId": 12,
+          "proficiency": "ADVANCED",
+          "years": 1
+        },
+        {
+          "skillId": 7,
+          "proficiency": "ADVANCED",
+          "years": 2
+        },
+        {
+          "skillId": 9,
+          "proficiency": "INTERMEDIATE",
+          "years": 1.5
+        },
+        {
+          "skillId": 15,
+          "proficiency": "BEGINNER",
+          "years": 0.5
+        },
+        {
+          "skillId": 16,
+          "proficiency": "INTERMEDIATE",
+          "years": 2
+        },
+        {
+          "skillId": 17,
+          "proficiency": "INTERMEDIATE",
+          "years": 1
+        }
+      ]
+    }
+  }
+]
