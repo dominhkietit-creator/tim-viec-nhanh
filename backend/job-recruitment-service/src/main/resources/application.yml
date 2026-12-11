@@ -1,0 +1,83 @@
+server:
+  port: ${SERVER_PORT:8083}
+
+spring:
+  application:
+    name: job-recruitment-service
+
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/tvn_job_db?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&createDatabaseIfNotExist=true}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  jpa:
+    # Bắt buộc dùng validate để Flyway kiểm soát toàn bộ cấu trúc CSDL
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+        format_sql: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+
+  jackson:
+    time-zone: UTC
+    serialization:
+      write-dates-as-timestamps: false
+
+  # Cấu hình OpenFeign timeout riêng cho service CRUD: 3-5 giây theo NFR Mục 2.3
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connectTimeout: 3000
+            readTimeout: 5000
+
+# Cấu hình Eureka: mặc định tắt để chạy độc lập khi chưa có discovery-server
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:false}
+    register-with-eureka: ${EUREKA_ENABLED:false}
+    fetch-registry: ${EUREKA_ENABLED:false}
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when_authorized
+
+# Cấu hình bảo mật, nghiệp vụ & địa chỉ các service nội bộ
+app:
+  security:
+    internal-token: ${INTERNAL_API_TOKEN:dev-internal-secret-change-me}
+  services:
+    auth-user-url: ${AUTH_USER_SERVICE_URL:http://localhost:8081}
+    cv-url: ${CV_SERVICE_URL:http://localhost:8082}
+    subscription-url: ${SUBSCRIPTION_SERVICE_URL:http://localhost:8085}
+  discovery:
+    # Chống crawl hàng loạt (UC-04 E1): tối đa 30 lượt xem hồ sơ trong 10 phút cho 1 recruiter
+    rate-limit-window-minutes: ${DISCOVERY_RATE_LIMIT_WINDOW_MINUTES:10}
+    rate-limit-max-views: ${DISCOVERY_RATE_LIMIT_MAX_VIEWS:30}
+  invitation:
+    # Tự động chuyển lời mời chưa phản hồi sang EXPIRED sau 14 ngày (UC-04 A4)
+    expire-after-days: ${INVITATION_EXPIRE_AFTER_DAYS:14}
+    expiration-cron: ${INVITATION_EXPIRATION_CRON:0 0 * * * *}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html

@@ -1,0 +1,85 @@
+package com.timviecnhanh.job.config;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.timviecnhanh.job.common.dto.ApiResponse;
+import com.timviecnhanh.job.common.exception.ErrorCode;
+import com.timviecnhanh.job.common.security.GatewayHeaderAuthFilter;
+import com.timviecnhanh.job.common.security.InternalTokenAuthFilter;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * Cấu hình Spring Security cho job-recruitment-service (Gateway-Offloaded Authentication — Mục 6.3.4).
+ */
+@Configuration
+@EnableWebSecurity
+@EnableMethodSecurity
+@RequiredArgsConstructor
+public class SecurityConfig {
+
+    private final ObjectMapper objectMapper;
+
+    @Value("${app.security.internal-token}")
+    private String internalToken;
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        GatewayHeaderAuthFilter gatewayHeaderAuthFilter = new GatewayHeaderAuthFilter();
+        InternalTokenAuthFilter internalTokenAuthFilter = new InternalTokenAuthFilter(internalToken, objectMapper);
+
+        return http
+                .csrf(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((req, res, authEx) ->
+                                writeErrorResponse(res, ErrorCode.UNAUTHORIZED))
+                        .accessDeniedHandler((req, res, deniedEx) ->
+                                writeErrorResponse(res, ErrorCode.FORBIDDEN))
+                )
+                .authorizeHttpRequests(auth -> auth
+                        // API công khai tìm kiếm việc làm & từ điển kỹ năng (Tài liệu 6.1 STT 8)
+                        .requestMatchers(HttpMethod.GET, "/api/jobs", "/api/jobs/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/skills", "/api/skills/**").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+
+                        // API nội bộ chỉ cho các microservice có X-Internal-Token hợp lệ
+                        .requestMatchers("/internal/**").hasRole("INTERNAL")
+
+                        // Phân quyền theo vai trò ở tầng route
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/recruiter/**").hasRole("RECRUITER")
+
+                        // Mọi endpoint còn lại bắt buộc đã đăng nhập
+                        .anyRequest().authenticated()
+                )
+                .addFilterBefore(internalTokenAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(gatewayHeaderAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                .build();
+    }
+
+    private void writeErrorResponse(HttpServletResponse response, ErrorCode errorCode) throws IOException {
+        response.setStatus(errorCode.getHttpStatus().value());
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        ApiResponse<Void> body = ApiResponse.error(errorCode.getCode(), errorCode.getDefaultMessage());
+        response.getWriter().write(objectMapper.writeValueAsString(body));
+    }
+}
