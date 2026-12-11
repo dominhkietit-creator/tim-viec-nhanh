@@ -1,14 +1,86 @@
 # Nhật ký các điểm khác biệt / bổ sung so với tài liệu thiết kế — `job-recruitment-service`
 
-File này ghi nhận **toàn bộ các điểm mâu thuẫn đã được chuẩn hóa, các quyết định thiết kế và các phần bổ sung** so với tài liệu *Phân tích & Thiết kế Hệ thống v2.0*, *Thiết kế CSDL v1.0* và *Thuyết minh dự án* để bạn đọc lại và báo nhóm đồng bộ.
+File này ghi nhận **toàn bộ các điểm mâu thuẫn đã được chuẩn hóa, quyết định thiết kế và phần bổ sung** so với:
+- *Tài liệu Phân tích & Thiết kế Hệ thống v2.0*
+- *Tài liệu Đặc tả Thiết kế CSDL v1.0*
+- *Thuyết minh dự án AI Career Platform*
 
-| Ngày | Nội dung quyết định / bổ sung | Lý do & Đối chiếu tài liệu | Ảnh hưởng tới ai | Trạng thái |
+---
+
+## Tóm tắt nhanh (8 mục)
+
+| STT | Ngày | Hạng mục | Ảnh hưởng tới ai | Trạng thái |
 |---|---|---|---|---|
-| 2026-12-11 | Kế thừa `backend/pom.xml` (Spring Boot 3.5.16, Java 17, Spring Cloud 2025.0.3); mặc định tắt Eureka (`EUREKA_ENABLED=false`); đồng bộ `ApiResponse<T>`, `PageResponse<T>` (UTC) và header `X-Internal-Token` cho `/internal/**`. | Đồng bộ hoàn toàn với `subscription-service` và `backend/pom.xml`; bảo vệ API nội bộ bằng so sánh constant-time. | Toàn nhóm backend & Frontend | Đề xuất (đồng bộ từ A1) |
-| 2026-12-11 | **Cột `candidate_id`** trong `applications`, `job_invitations`, `candidate_access_logs` lưu trực tiếp `users.id` (từ header `X-User-Id` của Gateway) thay vì `candidate_profiles.id`. | Gateway chỉ truyền `X-User-Id` (`users.id`), còn `candidate_profiles` quan hệ 1–1 với `users` ở `tvn_user_db`. Lưu `users.id` tránh phải gọi thêm 1 API map ở mọi request và đồng bộ với `user_id` bên `subscription-service`/`ai-service`. | **`auth-user-service`** (`/internal/candidates/discoverable` & `/internal/candidates/{id}/contact` dùng `userId`), **`cv-service`** | Cần báo nhóm |
-| 2026-12-11 | **Trạng thái khởi tạo của `jobs.status`** là `DRAFT` (sau đó NTD gọi gửi duyệt → `PENDING_REVIEW` → Admin duyệt `PUBLISHED`). | Tài liệu v2.0 mâu thuẫn: Mục 4.3 (Sơ đồ trạng thái) ghi khởi tạo `DRAFT`, còn Mục 5.3 ghi default `PENDING_REVIEW`. Chọn `DRAFT` khớp sơ đồ trạng thái để NTD soạn nháp trước khi gửi duyệt. | Frontend (trang đăng tin NTD) | Cần báo nhóm |
-| 2026-12-11 | **Công ty chưa `VERIFIED`** (`UNVERIFIED` / `PENDING`) vẫn được tạo và gửi duyệt JD, nhưng hệ thống tự động gắn chỉ báo `NEEDS_VERIFICATION` ("Doanh nghiệp chưa được xác minh pháp nhân"). Riêng **Candidate Discovery** bắt buộc `VERIFIED`. | Nếu cấm hẳn công ty chưa xác minh đăng tin thì tính năng chỉ báo rủi ro FR-05 (dấu hiệu "Doanh nghiệp chưa xác minh / chưa có MST") sẽ không có dữ liệu để hoạt động; đồng thời giữ nguyên chốt chặn `VERIFIED` cho Candidate Discovery (FR-06 / UC-04). | Frontend (hiển thị badge rủi ro), Admin | Cần báo nhóm |
-| 2026-12-11 | **Bộ rule chấm chỉ báo rủi ro JD (FR-05)** theo cơ chế cộng điểm thận trọng (tuyệt đối không kết luận "lừa đảo"): Công ty chưa `VERIFIED` (+2), thiếu MST (+1), thiếu cả website & `source_url` (+1), mô tả có từ khóa thu phí/đặt cọc (+4), email liên hệ cá nhân `@gmail/@yahoo/@hotmail` (+1), lương `INTERN` > 15 triệu (+1), có `>= 2` báo cáo `OPEN` (+2). Phân loại: `0–1` = `LOW`, `2–3` = `NEEDS_VERIFICATION`, `>= 4` = `HIGH_CAUTION`. | Tài liệu v2.0 (FR-05) và Thuyết minh (mục 3.5) nêu các nhóm dấu hiệu nhưng chưa định lượng ngưỡng cụ thể. Thiết kế theo danh sách Rule độc lập để dễ thêm/sửa về sau. | Frontend (hiển thị danh sách `risk_signals` & `risk_level`) | Cần báo nhóm |
-| 2026-12-11 | **Tính quota Candidate Discovery B2B (UC-04):** đếm số **ứng viên khác nhau** (`COUNT(DISTINCT candidate_id)`) trong tháng hiện tại từ `candidate_access_logs`, so với `maxCandidateDiscoveryViews` lấy từ `subscription-service`. **Chống crawl (UC-04 E1):** giới hạn tối đa 30 lượt xem / 10 phút / recruiter (cấu hình được). | Tài liệu chưa nêu rõ cách đếm quota và ngưỡng rate-limit chống crawl. Đếm theo ứng viên khác nhau công bằng cho NTD (xem lại cùng 1 ứng viên không bị trừ 2 lần), còn rate-limit ngắn hạn chặn hành vi thu thập hàng loạt. | Frontend (hiển thị lượt đã dùng/tổng lượt), Admin | Cần báo nhóm |
-| 2026-12-11 | **Tự động hết hạn lời mời (`EXPIRED` — UC-04 A4):** lời mời ở trạng thái `SENT` quá **14 ngày** không có phản hồi sẽ được Scheduler tự động chuyển sang `EXPIRED` (cấu hình qua `INVITATION_EXPIRE_AFTER_DAYS`). | UC-04 A4 yêu cầu chuyển `EXPIRED` sau thời hạn quy định nhưng chưa chốt số ngày cụ thể. | Frontend (hiển thị thời hạn lời mời) | Cần báo nhóm |
-| 2026-12-11 | **Hợp đồng Internal API bổ sung (Mục 1.3 & 6.2):** (1) `job-recruitment-service` mở thêm `GET /internal/skills` cho `cv-service` tra cứu/chuẩn hóa kỹ năng; (2) cần `cv-service` cung cấp `GET /internal/cvs/{cvId}/summary` để xác minh CV khi ứng tuyển và hiển thị tóm tắt CV ẩn danh ở Discovery; (3) cấu hình profile `dev-stub` giả lập response của `auth-user` và `cv-service` để kiểm thử độc lập. | Mục 1.3 có mô tả luồng giao tiếp này nhưng bảng 6.2 chưa liệt kê endpoint cụ thể. | **`cv-service`**, **`auth-user-service`** | Cần báo nhóm |
+| 01 | 2026-12-11 | Chuẩn hóa khung nền Spring Boot 3.5.16, `ApiResponse`, `X-Internal-Token` | Toàn nhóm Backend & Frontend | Đồng bộ từ A1 |
+| 02 | 2026-12-11 | Cột `candidate_id` lưu `users.id` thay vì `candidate_profiles.id` | `auth-user-service`, `cv-service` | Cần báo nhóm |
+| 03 | 2026-12-11 | Trạng thái khởi tạo `jobs.status` là `DRAFT` | Frontend (trang NTD) | Cần báo nhóm |
+| 04 | 2026-12-11 | Công ty chưa `VERIFIED` vẫn đăng JD (gắn chỉ báo rủi ro) | Frontend, Admin | Cần báo nhóm |
+| 05 | 2026-12-11 | Bộ rule & ngưỡng chấm điểm chỉ báo rủi ro JD (FR-05) | Frontend (hiển thị badge/signals) | Cần báo nhóm |
+| 06 | 2026-12-11 | Cách tính quota Discovery B2B & ngưỡng chống crawl (UC-04) | Frontend, Admin | Cần báo nhóm |
+| 07 | 2026-12-11 | Tự động hết hạn lời mời `EXPIRED` sau 14 ngày (UC-04 A4) | Frontend | Cần báo nhóm |
+| 08 | 2026-12-11 | Bổ sung hợp đồng Internal API với `cv-service` & `auth-user-service` | `cv-service`, `auth-user-service` | Cần báo nhóm |
+
+---
+
+## Chi tiết từng mục (Đối chiếu tài liệu & Lý do)
+
+### 01. Chuẩn hóa khung nền Spring Boot 3.5.16, `ApiResponse` và `X-Internal-Token`
+- **Tài liệu gốc:** `backend/pom.xml` dùng Spring Boot `3.5.16` / Java `17` / Spring Cloud `2025.0.3`; tài liệu v2.0 Mục 6.2 chưa quy định cơ chế xác thực riêng cho `/internal/**` và chưa đặc tả JSON wrapper chung.
+- **Quyết định chọn:** Kế thừa `backend/pom.xml` (không sửa parent pom); mặc định tắt Eureka (`EUREKA_ENABLED=false`) để chạy độc lập; thống nhất `ApiResponse<T>` / `PageResponse<T>` (múi giờ UTC) và bắt buộc header `X-Internal-Token` (so sánh constant-time) trên `/internal/**`.
+- **Lý do:** Đồng bộ 100% với `subscription-service`, giúp Frontend xử lý response/lỗi đồng nhất và ngăn gọi trái phép vào API nội bộ.
+- **Cần báo ai:** Toàn nhóm Backend & Frontend.
+
+### 02. Cột `candidate_id` lưu `users.id` thay vì `candidate_profiles.id`
+- **Tài liệu gốc:** Thiết kế CSDL v1.0 (Bảng 17, 18, 19) ghi `candidate_id` tham chiếu `candidate_profiles.id`; nhưng Tài liệu v2.0 Mục 6.3.4 (Gateway-Offloaded Authentication) chỉ truyền `X-User-Id` (`users.id`) từ API Gateway xuống các service.
+- **Quyết định chọn:** Cột `candidate_id` trong `applications`, `job_invitations`, `candidate_access_logs` lưu trực tiếp `users.id` (từ `X-User-Id`).
+- **Lý do:** `users` và `candidate_profiles` có quan hệ 1–1 trong `tvn_user_db`. Nếu lưu `candidate_profiles.id`, mọi API của ứng viên trong `job-recruitment-service` đều phải gọi thêm 1 HTTP request sang `auth-user-service` chỉ để đổi `userId -> profileId`, gây chậm và tăng lỗi phụ thuộc. Lưu `users.id` đồng bộ luôn với `user_id` của `subscription-service` và `ai-service`.
+- **Cần báo ai:** Bạn làm **`auth-user-service`** (để `/internal/candidates/discoverable` và `/internal/candidates/{id}/contact` dùng chung `userId`) và **`cv-service`**.
+
+### 03. Trạng thái khởi tạo của tin tuyển dụng (`jobs.status`) là `DRAFT`
+- **Tài liệu gốc (mâu thuẫn nội bộ):** Tài liệu v2.0 Mục 4.3 (Sơ đồ trạng thái `jobs`) ghi trạng thái khởi tạo là **`DRAFT`** (`DRAFT -> PENDING_REVIEW -> PUBLISHED -> CLOSED / HIDDEN`); nhưng Mục 5.3 (Bảng 08 `jobs`) ghi default là **`PENDING_REVIEW`**.
+- **Quyết định chọn:** Khởi tạo tin mới ở trạng thái **`DRAFT`**; nhà tuyển dụng hoàn thiện rồi bấm gửi duyệt (`PATCH /api/jobs/{id}/submit`) → `PENDING_REVIEW` → Admin duyệt `PUBLISHED`.
+- **Lý do:** Khớp hoàn toàn với Sơ đồ trạng thái Mục 4.3 và thực tế nghiệp vụ (NTD cần soạn nháp và gắn đủ kỹ năng `job_skills` trước khi đưa vào hàng đợi kiểm duyệt).
+- **Cần báo ai:** Frontend (trang đăng tin nhà tuyển dụng).
+
+### 04. Công ty chưa `VERIFIED` vẫn được đăng JD (tự gắn chỉ báo rủi ro)
+- **Tài liệu gốc:** Bảng phân quyền RBAC Mục 2.4 ghi cột là *"Recruiter (Verified)"*, nhưng Mục 2.2 (FR-05) và Thiết kế CSDL Bảng 08 lại có tín hiệu rủi ro *"Doanh nghiệp chưa xác minh / Chưa có mã số thuế"* trên tin tuyển dụng.
+- **Quyết định chọn:** Cho phép công ty ở trạng thái `UNVERIFIED` hoặc `PENDING` tạo và gửi duyệt JD, nhưng hệ thống tự động gắn tín hiệu rủi ro (`NEEDS_VERIFICATION` — *"Doanh nghiệp chưa được xác minh pháp nhân"*). Riêng **Candidate Discovery** bắt buộc `companies.verification_status = VERIFIED`.
+- **Lý do:** Nếu cấm hẳn công ty chưa xác minh đăng tin thì tính năng chỉ báo rủi ro FR-05 sẽ mất đi dấu hiệu quan trọng nhất khi demo; đồng thời vẫn giữ nguyên chốt chặn bảo mật `VERIFIED` cho Candidate Discovery đúng theo FR-06 và UC-04.
+- **Cần báo ai:** Frontend (hiển thị badge cảnh báo rủi ro trên JobCard) & Admin.
+
+### 05. Bộ rule & ngưỡng chấm chỉ báo rủi ro JD (FR-05)
+- **Tài liệu gốc:** FR-05 (Tài liệu v2.0) và Mục 3.5 (Thuyết minh) liệt kê các nhóm dấu hiệu cần cảnh báo (*thông tin doanh nghiệp chưa xác minh, thiếu website/liên hệ, yêu cầu đóng phí, mức lương bất thường, bị report*) và nhấn mạnh **không kết luận tin là lừa đảo**, nhưng chưa định lượng ngưỡng điểm cụ thể.
+- **Quyết định chọn:** Thiết kế dạng danh sách Rule độc lập (dễ thêm/sửa) theo thang điểm thận trọng:
+  - Công ty chưa `VERIFIED`: **+2 điểm**
+  - Công ty chưa có mã số thuế (`tax_code`): **+1 điểm**
+  - Thiếu cả `website` công ty lẫn `source_url` kiểm chứng: **+1 điểm**
+  - Nội dung mô tả/yêu cầu chứa từ khóa đòi phí/đặt cọc (*"đặt cọc", "đóng phí", "thu phí", "tiền đồng phục", "nộp tiền"...*): **+4 điểm**
+  - Có email cá nhân (`@gmail.com`, `@yahoo.com`, `@hotmail.com`) trong mô tả/yêu cầu: **+1 điểm**
+  - Mức lương bất thường so với cấp bậc `INTERN` (`salary_max > 15.000.000 VNĐ`): **+1 điểm**
+  - Tin đang có `>= 2` báo cáo ở trạng thái `OPEN`: **+2 điểm**
+  - **Phân loại:** `0–1 điểm` → `LOW` | `2–3 điểm` → `NEEDS_VERIFICATION` | `>= 4 điểm` → `HIGH_CAUTION`.
+- **Lý do:** Minh bạch, giải thích được từng lý do trong mảng JSON `risk_signals`, không dùng từ "lừa đảo" đúng yêu cầu pháp lý/đạo đức của dự án.
+- **Cần báo ai:** Frontend (hiển thị danh sách `risk_signals` và màu cảnh báo `risk_level`).
+
+### 06. Cách tính quota Candidate Discovery B2B & ngưỡng chống crawl (UC-04)
+- **Tài liệu gốc:** UC-04 yêu cầu kiểm tra số lượt xem hồ sơ theo gói B2B (`max_candidate_discovery_views = 50`) và chặn hành vi truy cập bất thường hàng loạt (UC-04 E1), nhưng chưa nêu công thức đếm và ngưỡng số lượt/phút.
+- **Quyết định chọn:**
+  - **Quota tháng:** Đếm số **ứng viên khác nhau** (`COUNT(DISTINCT candidate_id)`) trong tháng hiện tại (UTC) từ bảng `candidate_access_logs`, đối chiếu với `maxCandidateDiscoveryViews` lấy qua OpenFeign từ `subscription-service`.
+  - **Chống crawl (rate-limit):** Tối đa **30 lượt xem / 10 phút / recruiter** (cấu hình qua `DISCOVERY_RATE_LIMIT_MAX_VIEWS` và `DISCOVERY_RATE_LIMIT_WINDOW_MINUTES`), vượt ngưỡng trả `429 JOB_429_RATE_LIMIT` và ghi log cảnh báo.
+- **Lý do:** Đếm theo ứng viên khác nhau công bằng cho doanh nghiệp (xem lại cùng 1 ứng viên không bị trừ 2 lần), trong khi giới hạn ngắn hạn ngăn hiệu quả hành vi cào dữ liệu hàng loạt.
+- **Cần báo ai:** Frontend (hiển thị tiến độ lượt đã dùng/tổng lượt) & Admin.
+
+### 07. Tự động hết hạn lời mời `EXPIRED` sau 14 ngày (UC-04 A4)
+- **Tài liệu gốc:** UC-04 Trường hợp A4 nêu *"nếu ứng viên không phản hồi trong thời hạn quy định, lời mời chuyển sang trạng thái `EXPIRED`"* nhưng chưa chốt số ngày cụ thể.
+- **Quyết định chọn:** Tự động chuyển các lời mời ở trạng thái `SENT` quá **14 ngày** kể từ `created_at` sang `EXPIRED` bằng Scheduler chạy mỗi giờ (cấu hình qua `INVITATION_EXPIRE_AFTER_DAYS`).
+- **Lý do:** Thời hạn 14 ngày phù hợp chu kỳ tuyển dụng thực tập/fresher, tránh để lời mời treo vô hạn.
+- **Cần báo ai:** Frontend (hiển thị hạn phản hồi lời mời cho ứng viên).
+
+### 08. Bổ sung hợp đồng Internal API với `cv-service` & `auth-user-service`
+- **Tài liệu gốc:** Mục 1.3 ghi `cv-service` gọi `job-recruitment-service` tra cứu kỹ năng chuẩn `skills`, và `job-recruitment-service` gọi `cv-service` lấy bản tóm tắt CV ẩn danh; nhưng Bảng 6.2 chưa liệt kê 2 endpoint này.
+- **Quyết định chọn:**
+  1. `job-recruitment-service` cung cấp thêm `GET /internal/skills` (cho `cv-service` tra cứu/chuẩn hóa kỹ năng theo tên hoặc danh sách ID).
+  2. `job-recruitment-service` khai báo Feign client gọi `GET /internal/cvs/{cvId}/summary` của `cv-service` (xác minh CV thuộc ứng viên khi nộp đơn & hiển thị tóm tắt CV ẩn danh ở Discovery).
+  3. Cung cấp profile `dev-stub` giả lập phản hồi của `auth-user-service` và `cv-service` để `job-recruitment-service` chạy & kiểm thử độc lập khi 2 service kia chưa hoàn thiện.
+- **Lý do:** Hoàn thiện đúng luồng giao tiếp Mục 1.3 và đảm bảo không bị tắc tiến độ nhóm khi phát triển song song.
+- **Cần báo ai:** Bạn làm **`cv-service`** và **`auth-user-service`**.
