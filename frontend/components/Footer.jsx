@@ -2,6 +2,7 @@ import Link from "next/link";
 import { JobConnectLogo } from "./Icons";
 
 export default function Footer() {
+  
   return (
     <footer className="mt-auto border-t border-line bg-surface">
       <div className="mx-auto max-w-[1320px] px-4 py-10 sm:px-6 lg:px-8">
