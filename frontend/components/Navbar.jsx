@@ -112,13 +112,13 @@ export default function Navbar() {
                 >
                   Hồ sơ & CV của tôi
                 </Link>
-                <Link
+                {/* <Link
                   href="/recruiter"
                   onClick={() => setProfileOpen(false)}
                   className="block rounded-xl px-3 py-2 font-semibold text-ink-secondary hover:bg-brand-blue-soft hover:text-brand-blue-dark"
                 >
                   Cổng Nhà tuyển dụng
-                </Link>
+                </Link> */}
                 <Link
                   href="/pricing"
                   onClick={() => setProfileOpen(false)}
@@ -130,7 +130,7 @@ export default function Navbar() {
                   </span>
                 </Link>
                 <Link
-                  href="/auth"
+                  href="/login"
                   onClick={() => setProfileOpen(false)}
                   className="block rounded-xl px-3 py-2 font-semibold text-brand-red hover:bg-brand-red-soft"
                 >
