@@ -70,6 +70,14 @@ Tài liệu này mô tả các API Public (qua API Gateway `/api/**`), Internal 
 | `GET` | `/api/recruiter/jobs/{id}/applications?page=0&size=20` | `RECRUITER` (chủ tin) | Xem danh sách hồ sơ ứng tuyển vào tin do mình đăng (chống IDOR `403`). |
 | `PATCH` | `/api/applications/{id}/status` | `RECRUITER` (chủ tin) | Cập nhật trạng thái đơn theo máy trạng thái Mục 4.3 (`PENDING -> REVIEWED -> INTERVIEWING -> OFFERED\|REJECTED`); chặn đặt `WITHDRAWN`. |
 
+### 2.7. Candidate Discovery & Nhật ký kiểm toán (Bước B11 — UC-04)
+
+| Method | Endpoint | Quyền | Mô tả |
+|---|---|---|---|
+| `GET` | `/api/recruiter/discovery?position=&location=&workType=&skill=&page=0&size=20` | `RECRUITER` | Tìm ứng viên ẩn danh (không trả PII). Bắt buộc doanh nghiệp `VERIFIED` (`403 JOB_403_COMPANY_UNVERIFIED`), có >= 1 tin `PUBLISHED`, kiểm tra chống crawl (tối đa 30 lượt/10 phút -> `429 JOB_429_RATE_LIMIT`), hạn mức B2B theo tháng (`403 JOB_403_DISCOVERY_QUOTA`), và ghi `VIEW_SUMMARY` vào `candidate_access_logs`. |
+| `GET` | `/api/recruiter/discovery/candidates/{candidateId}/cv/{cvId}` | `RECRUITER` | Xem tóm tắt CV của ứng viên ẩn danh qua `cv-service` kèm đầy đủ kiểm tra xác minh/chống crawl/quota và ghi log `VIEW_CV`. |
+| `GET` | `/api/admin/access-logs?recruiterId=&page=0&size=20` | `ADMIN` | Tra cứu nhật ký truy cập hồ sơ ứng viên (`candidate_access_logs`) để kiểm toán và phát hiện hành vi cào dữ liệu. |
+
 ## 3. Internal API cung cấp cho service khác (Bắt buộc `X-Internal-Token`)
 
 - `GET /internal/skills?ids=1,2&names=React.js,Spring` — cho `cv-service` tra cứu theo ID hoặc ánh xạ tên thô (khớp cả `aliases`) về bộ kỹ năng chuẩn *(đã hoàn thiện ở bước B3)*.
