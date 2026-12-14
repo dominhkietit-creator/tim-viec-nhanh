@@ -33,6 +33,18 @@ Tài liệu này mô tả các API Public (qua API Gateway `/api/**`), Internal 
 | `GET` | `/api/admin/companies?status=PENDING&page=0&size=20` | `ADMIN` | Xem danh sách doanh nghiệp (lọc theo trạng thái xác minh, phân trang). |
 | `PATCH` | `/api/admin/companies/{id}/verification` | `ADMIN` | Duyệt xác minh doanh nghiệp (`{ "status": "VERIFIED" \| "REJECTED" }`). |
 
+### 2.3. Quản lý Tin tuyển dụng — Recruiter & Admin (Bước B5)
+
+| Method | Endpoint | Quyền | Mô tả |
+|---|---|---|---|
+| `POST` | `/api/jobs` | `RECRUITER` | Tạo tin tuyển dụng mới kèm danh sách `skills` (`201 Created`, khởi tạo `DRAFT`, tự sinh slug SEO `<slug>-<id>`). |
+| `PUT` | `/api/jobs/{id}` | `RECRUITER` (chủ tin) | Cập nhật tin tuyển dụng; tự động tăng `version` (+1) khi sửa nội dung ảnh hưởng AI Matching. |
+| `PATCH` | `/api/jobs/{id}/submit` | `RECRUITER` (chủ tin) | Gửi tin nháp sang hàng đợi kiểm duyệt (`DRAFT -> PENDING_REVIEW`). |
+| `PATCH` | `/api/jobs/{id}/close` | `RECRUITER` (chủ tin) | Đóng tin đang công khai (`PUBLISHED -> CLOSED`). |
+| `GET` | `/api/recruiter/jobs?page=0&size=20` | `RECRUITER` | Xem danh sách tin tuyển dụng của chính mình. |
+| `GET` | `/api/admin/jobs?status=PENDING_REVIEW&page=0&size=20` | `ADMIN` | Xem danh sách tin tuyển dụng theo trạng thái để kiểm duyệt. |
+| `PATCH` | `/api/admin/jobs/{id}/moderation` | `ADMIN` | Duyệt đăng (`PUBLISHED`) hoặc ẩn (`HIDDEN`) tin tuyển dụng. |
+
 ## 3. Internal API cung cấp cho service khác (Bắt buộc `X-Internal-Token`)
 
 - `GET /internal/skills?ids=1,2&names=React.js,Spring` — cho `cv-service` tra cứu theo ID hoặc ánh xạ tên thô (khớp cả `aliases`) về bộ kỹ năng chuẩn *(đã hoàn thiện ở bước B3)*.
