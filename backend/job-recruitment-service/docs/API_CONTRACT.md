@@ -45,10 +45,17 @@ Tài liệu này mô tả các API Public (qua API Gateway `/api/**`), Internal 
 | `GET` | `/api/admin/jobs?status=PENDING_REVIEW&page=0&size=20` | `ADMIN` | Xem danh sách tin tuyển dụng theo trạng thái để kiểm duyệt. |
 | `PATCH` | `/api/admin/jobs/{id}/moderation` | `ADMIN` | Duyệt đăng (`PUBLISHED`) hoặc ẩn (`HIDDEN`) tin tuyển dụng. |
 
+### 2.4. Tìm kiếm & Xem chi tiết JD công khai (Bước B7)
+
+| Method | Endpoint | Quyền | Mô tả |
+|---|---|---|---|
+| `GET` | `/api/jobs?keyword=...&level=...&workType=...&location=...&riskLevel=...&salaryMin=...&skillId=...&sortBy=latest\|salary_desc\|salary_asc&page=0&size=20` | Public | Tìm kiếm & lọc đa tiêu chí các tin tuyển dụng đang `PUBLISHED` và chưa hết hạn (`expiresAt IS NULL OR expiresAt > NOW()`). Hỗ trợ MySQL FULLTEXT cho từ khóa >= 3 ký tự và fallback `LIKE` tham số hóa cho từ khóa ngắn (như `"Go"`, `"IT"`). |
+| `GET` | `/api/jobs/{slug}` | Public | Xem chi tiết tin tuyển dụng theo slug SEO; trả `404 JOB_404` nếu tin không ở trạng thái `PUBLISHED` hoặc đã hết hạn. |
+
 ## 3. Internal API cung cấp cho service khác (Bắt buộc `X-Internal-Token`)
 
 - `GET /internal/skills?ids=1,2&names=React.js,Spring` — cho `cv-service` tra cứu theo ID hoặc ánh xạ tên thô (khớp cả `aliases`) về bộ kỹ năng chuẩn *(đã hoàn thiện ở bước B3)*.
-- `GET /internal/jobs/published-summary` — cho `ai-service` (sẽ triển khai ở bước B7).
+- `GET /internal/jobs/published-summary` — cho `ai-service` lấy danh sách rút gọn (`JobSnapshotDTO`) các tin đang `PUBLISHED` & còn hạn (gồm `id`, `version`, `level`, `workType`, `location`, `minEducation`, `minExpMonths`, `requiredSkillIds`, `preferredSkillIds`, `riskLevel`) phục vụ đối sánh CV–JD và Cache Version Snapshot *(đã hoàn thiện ở bước B7)*.
 
 ## 4. Internal API mà `job-recruitment-service` cần gọi sang service khác (Bước B10)
 
