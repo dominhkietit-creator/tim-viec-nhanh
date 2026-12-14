@@ -60,6 +60,16 @@ Tài liệu này mô tả các API Public (qua API Gateway `/api/**`), Internal 
 | `GET` | `/api/admin/reports?status=OPEN&page=0&size=20` | `ADMIN` | Danh sách báo cáo tin tuyển dụng (lọc theo `status`, phân trang). |
 | `PATCH` | `/api/admin/reports/{id}` | `ADMIN` | Cập nhật trạng thái báo cáo (`OPEN -> REVIEWED -> RESOLVED\|DISMISSED`), hỗ trợ cờ `hideJob=true` để ẩn tin (`HIDDEN`) và tự động tính lại rủi ro cho tin. |
 
+### 2.6. Ứng tuyển & Quản lý hồ sơ ứng tuyển (Bước B9)
+
+| Method | Endpoint | Quyền | Mô tả |
+|---|---|---|---|
+| `POST` | `/api/jobs/{id}/apply` | `CANDIDATE` | Nộp hồ sơ ứng tuyển (`{ cvId, coverLetter }`, `201 Created`). Chỉ chấp nhận tin `PUBLISHED` chưa hết hạn (`422 JOB_422_JOB_CLOSED`), chống nộp trùng 2 lớp (`409 JOB_409_DUPLICATE_APPLY`). |
+| `GET` | `/api/candidates/me/applications?page=0&size=20` | `CANDIDATE` | Xem lịch sử đơn ứng tuyển của chính mình (mới nhất trước). |
+| `PATCH` | `/api/applications/{id}/withdraw` | `CANDIDATE` (chủ đơn) | Rút đơn ứng tuyển của chính mình; chỉ cho phép khi đơn còn ở `PENDING` hoặc `REVIEWED` (`409 JOB_409_STATE` nếu đã vào phỏng vấn/kết thúc). |
+| `GET` | `/api/recruiter/jobs/{id}/applications?page=0&size=20` | `RECRUITER` (chủ tin) | Xem danh sách hồ sơ ứng tuyển vào tin do mình đăng (chống IDOR `403`). |
+| `PATCH` | `/api/applications/{id}/status` | `RECRUITER` (chủ tin) | Cập nhật trạng thái đơn theo máy trạng thái Mục 4.3 (`PENDING -> REVIEWED -> INTERVIEWING -> OFFERED\|REJECTED`); chặn đặt `WITHDRAWN`. |
+
 ## 3. Internal API cung cấp cho service khác (Bắt buộc `X-Internal-Token`)
 
 - `GET /internal/skills?ids=1,2&names=React.js,Spring` — cho `cv-service` tra cứu theo ID hoặc ánh xạ tên thô (khớp cả `aliases`) về bộ kỹ năng chuẩn *(đã hoàn thiện ở bước B3)*.
