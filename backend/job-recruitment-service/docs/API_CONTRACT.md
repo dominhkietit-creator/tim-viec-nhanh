@@ -52,6 +52,14 @@ Tài liệu này mô tả các API Public (qua API Gateway `/api/**`), Internal 
 | `GET` | `/api/jobs?keyword=...&level=...&workType=...&location=...&riskLevel=...&salaryMin=...&skillId=...&sortBy=latest\|salary_desc\|salary_asc&page=0&size=20` | Public | Tìm kiếm & lọc đa tiêu chí các tin tuyển dụng đang `PUBLISHED` và chưa hết hạn (`expiresAt IS NULL OR expiresAt > NOW()`). Hỗ trợ MySQL FULLTEXT cho từ khóa >= 3 ký tự và fallback `LIKE` tham số hóa cho từ khóa ngắn (như `"Go"`, `"IT"`). |
 | `GET` | `/api/jobs/{slug}` | Public | Xem chi tiết tin tuyển dụng theo slug SEO; trả `404 JOB_404` nếu tin không ở trạng thái `PUBLISHED` hoặc đã hết hạn. |
 
+### 2.5. Báo cáo tin tuyển dụng đáng ngờ & Hậu kiểm (Bước B8)
+
+| Method | Endpoint | Quyền | Mô tả |
+|---|---|---|---|
+| `POST` | `/api/jobs/{id}/reports` | `CANDIDATE` | Gửi báo cáo tin đang `PUBLISHED` (`201 Created`). Chống spam 1 báo cáo `OPEN`/ứng viên/tin (`409 JOB_409_DUPLICATE_REPORT`), tự động tính lại `riskLevel` & `riskSignals`. |
+| `GET` | `/api/admin/reports?status=OPEN&page=0&size=20` | `ADMIN` | Danh sách báo cáo tin tuyển dụng (lọc theo `status`, phân trang). |
+| `PATCH` | `/api/admin/reports/{id}` | `ADMIN` | Cập nhật trạng thái báo cáo (`OPEN -> REVIEWED -> RESOLVED\|DISMISSED`), hỗ trợ cờ `hideJob=true` để ẩn tin (`HIDDEN`) và tự động tính lại rủi ro cho tin. |
+
 ## 3. Internal API cung cấp cho service khác (Bắt buộc `X-Internal-Token`)
 
 - `GET /internal/skills?ids=1,2&names=React.js,Spring` — cho `cv-service` tra cứu theo ID hoặc ánh xạ tên thô (khớp cả `aliases`) về bộ kỹ năng chuẩn *(đã hoàn thiện ở bước B3)*.
