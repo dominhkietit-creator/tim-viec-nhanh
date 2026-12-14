@@ -1,0 +1,67 @@
+server:
+  port: ${SERVER_PORT:8085}
+
+spring:
+  application:
+    name: subscription-service
+
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/tvn_sub_db?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&createDatabaseIfNotExist=true}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  jpa:
+    # Bắt buộc dùng validate để Flyway kiểm soát toàn bộ cấu trúc CSDL, tránh Hibernate tự sửa bảng
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+        format_sql: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+
+  jackson:
+    time-zone: UTC
+    serialization:
+      write-dates-as-timestamps: false
+
+# Cấu hình Eureka: mặc định tắt để service chạy độc lập khi chưa có discovery-server
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:false}
+    register-with-eureka: ${EUREKA_ENABLED:false}
+    fetch-registry: ${EUREKA_ENABLED:false}
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
+
+# Actuator chỉ mở health check để không lộ thông tin nhạy cảm
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when_authorized
+
+# Cấu hình bảo mật & thanh toán riêng của subscription-service
+app:
+  security:
+    # Token bí mật dùng xác thực giao tiếp nội bộ giữa các microservice (/internal/**)
+    internal-token: ${INTERNAL_API_TOKEN:dev-internal-secret-change-me}
+  payment:
+    sandbox-secret: ${PAYMENT_SANDBOX_SECRET:dev-sandbox-hmac-secret-change-me}
+    return-base-url: ${PAYMENT_RETURN_BASE_URL:http://localhost:3000/pricing/result}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html

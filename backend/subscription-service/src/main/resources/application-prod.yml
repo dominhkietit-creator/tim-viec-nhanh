@@ -1,0 +1,15 @@
+# Cấu hình môi trường production (profile: prod)
+# Tất cả secret bắt buộc truyền qua biến môi trường, không dùng giá trị mặc định
+spring:
+  jpa:
+    show-sql: false
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    com.timviecnhanh.subscription: INFO

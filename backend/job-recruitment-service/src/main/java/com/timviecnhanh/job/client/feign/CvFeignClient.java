@@ -1,0 +1,22 @@
+package com.timviecnhanh.job.client.feign;
+
+import com.timviecnhanh.job.client.dto.CvSummaryDTO;
+import com.timviecnhanh.job.common.dto.ApiResponse;
+import com.timviecnhanh.job.config.FeignInternalTokenConfig;
+import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+
+/**
+ * OpenFeign client gọi sang {@code cv-service} (Port 8082) để lấy tóm tắt CV của ứng viên.
+ */
+@FeignClient(
+        name = "cv-service",
+        url = "${app.services.cv-url}",
+        configuration = FeignInternalTokenConfig.class
+)
+public interface CvFeignClient {
+
+    @GetMapping("/internal/cvs/{cvId}/summary")
+    ApiResponse<CvSummaryDTO> getCvSummary(@PathVariable("cvId") Long cvId);
+}

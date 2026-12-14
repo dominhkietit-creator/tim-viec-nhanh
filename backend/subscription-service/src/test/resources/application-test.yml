@@ -1,0 +1,30 @@
+# Cấu hình chạy test trên MySQL 8 cục bộ tách riêng DB test (tvn_sub_db_test)
+spring:
+  datasource:
+    url: ${TEST_DB_URL:jdbc:mysql://localhost:3306/tvn_sub_db_test?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&createDatabaseIfNotExist=true}
+    username: ${TEST_DB_USERNAME:root}
+    password: ${TEST_DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    clean-disabled: false
+
+eureka:
+  client:
+    enabled: false
+    register-with-eureka: false
+    fetch-registry: false
+
+app:
+  security:
+    internal-token: test-internal-token-123
+  payment:
+    sandbox-secret: test-sandbox-secret-123
+    return-base-url: http://localhost:3000/pricing/result
