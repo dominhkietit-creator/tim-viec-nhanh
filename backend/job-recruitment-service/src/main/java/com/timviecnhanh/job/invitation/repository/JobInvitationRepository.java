@@ -26,7 +26,7 @@ public interface JobInvitationRepository extends JpaRepository<JobInvitation, Lo
     @EntityGraph(attributePaths = {"job", "job.company"})
     Page<JobInvitation> findAllByCandidateIdOrderByCreatedAtDesc(Long candidateId, Pageable pageable);
 
-    @EntityGraph(attributePaths = "job")
+    @EntityGraph(attributePaths = {"job", "job.company"})
     Page<JobInvitation> findAllByRecruiterIdOrderByCreatedAtDesc(Long recruiterId, Pageable pageable);
 
     /**

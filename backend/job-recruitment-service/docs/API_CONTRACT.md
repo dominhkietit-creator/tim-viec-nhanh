@@ -78,6 +78,16 @@ Tài liệu này mô tả các API Public (qua API Gateway `/api/**`), Internal 
 | `GET` | `/api/recruiter/discovery/candidates/{candidateId}/cv/{cvId}` | `RECRUITER` | Xem tóm tắt CV của ứng viên ẩn danh qua `cv-service` kèm đầy đủ kiểm tra xác minh/chống crawl/quota và ghi log `VIEW_CV`. |
 | `GET` | `/api/admin/access-logs?recruiterId=&page=0&size=20` | `ADMIN` | Tra cứu nhật ký truy cập hồ sơ ứng viên (`candidate_access_logs`) để kiểm toán và phát hiện hành vi cào dữ liệu. |
 
+### 2.8. Lời mời kết nối & Mở khóa liên hệ (Bước B12 — UC-04)
+
+| Method | Endpoint | Quyền | Mô tả |
+|---|---|---|---|
+| `POST` | `/api/invitations` | `RECRUITER` | Gửi lời mời ứng tuyển (`{ jobId, candidateId, message }`, `201 Created`). Bắt buộc doanh nghiệp `VERIFIED`, tin `PUBLISHED` còn hạn thuộc chính mình, chống gửi trùng (`409 JOB_409_DUPLICATE_INVITE`), ghi audit log `SEND_INVITATION`. |
+| `GET` | `/api/recruiter/invitations?page=0&size=20` | `RECRUITER` | Danh sách lời mời nhà tuyển dụng đã gửi. |
+| `GET` | `/api/candidates/me/invitations?page=0&size=20` | `CANDIDATE` | Danh sách lời mời ứng viên nhận được. |
+| `PATCH` | `/api/invitations/{id}/respond` | `CANDIDATE` (người nhận) | Phản hồi lời mời (`ACCEPTED` hoặc `DECLINED`). Khi `ACCEPTED` tự động ghi `contactSharedAt`. |
+| `GET` | `/api/invitations/{id}/contact` | `RECRUITER` (người gửi) | Mở khóa thông tin liên hệ (`CandidateContactDTO`) từ `auth-user-service` **CHỈ KHI** `status == ACCEPTED` (ngược lại trả `403 JOB_403_CONTACT_LOCKED`). |
+
 ## 3. Internal API cung cấp cho service khác (Bắt buộc `X-Internal-Token`)
 
 - `GET /internal/skills?ids=1,2&names=React.js,Spring` — cho `cv-service` tra cứu theo ID hoặc ánh xạ tên thô (khớp cả `aliases`) về bộ kỹ năng chuẩn *(đã hoàn thiện ở bước B3)*.
