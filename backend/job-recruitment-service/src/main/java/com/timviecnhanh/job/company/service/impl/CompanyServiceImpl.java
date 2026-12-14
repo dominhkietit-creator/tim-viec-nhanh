@@ -11,6 +11,7 @@ import com.timviecnhanh.job.company.enums.VerificationStatus;
 import com.timviecnhanh.job.company.mapper.CompanyMapper;
 import com.timviecnhanh.job.company.repository.CompanyRepository;
 import com.timviecnhanh.job.company.service.CompanyService;
+import com.timviecnhanh.job.job.risk.JobRiskEvaluator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -32,6 +33,7 @@ public class CompanyServiceImpl implements CompanyService {
 
     private final CompanyRepository companyRepository;
     private final CompanyMapper companyMapper;
+    private final JobRiskEvaluator jobRiskEvaluator;
 
     @Override
     @Transactional
@@ -100,7 +102,10 @@ public class CompanyServiceImpl implements CompanyService {
         existing.setAddress(blankToNull(request.address()));
         existing.setDescription(blankToNull(request.description()));
 
-        return companyMapper.toResponse(companyRepository.save(existing));
+        Company saved = companyRepository.save(existing);
+        // Cập nhật lại chỉ báo rủi ro cho các JD của công ty khi thay đổi MST / website / trạng thái xác minh
+        jobRiskEvaluator.recalculateForCompany(saved.getId());
+        return companyMapper.toResponse(saved);
     }
 
     @Override
@@ -158,6 +163,7 @@ public class CompanyServiceImpl implements CompanyService {
         company.setVerifiedAt(request.status() == VerificationStatus.VERIFIED ? Instant.now() : null);
 
         Company saved = companyRepository.save(company);
+        jobRiskEvaluator.recalculateForCompany(saved.getId());
         log.info("Admin cập nhật trạng thái xác minh công ty id={} -> {}", saved.getId(), saved.getVerificationStatus());
         return companyMapper.toResponse(saved);
     }

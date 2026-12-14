@@ -18,6 +18,7 @@ import com.timviecnhanh.job.job.enums.WorkType;
 import com.timviecnhanh.job.job.mapper.JobMapper;
 import com.timviecnhanh.job.job.repository.JobRepository;
 import com.timviecnhanh.job.job.repository.JobSkillRepository;
+import com.timviecnhanh.job.job.risk.JobRiskEvaluator;
 import com.timviecnhanh.job.job.service.impl.JobServiceImpl;
 import com.timviecnhanh.job.skill.entity.Skill;
 import com.timviecnhanh.job.skill.enums.SkillCategory;
@@ -50,13 +51,14 @@ class JobServiceImplTest {
     @Mock private JobSkillRepository jobSkillRepository;
     @Mock private CompanyRepository companyRepository;
     @Mock private SkillRepository skillRepository;
+    @Mock private JobRiskEvaluator jobRiskEvaluator;
 
     private JobServiceImpl jobService;
 
     @BeforeEach
     void setUp() {
         jobService = new JobServiceImpl(
-                jobRepository, jobSkillRepository, companyRepository, skillRepository, new JobMapper());
+                jobRepository, jobSkillRepository, companyRepository, skillRepository, jobRiskEvaluator, new JobMapper());
     }
 
     @Test

@@ -10,6 +10,7 @@ import com.timviecnhanh.job.company.enums.VerificationStatus;
 import com.timviecnhanh.job.company.mapper.CompanyMapper;
 import com.timviecnhanh.job.company.repository.CompanyRepository;
 import com.timviecnhanh.job.company.service.impl.CompanyServiceImpl;
+import com.timviecnhanh.job.job.risk.JobRiskEvaluator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,11 +35,14 @@ class CompanyServiceImplTest {
     @Mock
     private CompanyRepository companyRepository;
 
+    @Mock
+    private JobRiskEvaluator jobRiskEvaluator;
+
     private CompanyServiceImpl companyService;
 
     @BeforeEach
     void setUp() {
-        companyService = new CompanyServiceImpl(companyRepository, new CompanyMapper());
+        companyService = new CompanyServiceImpl(companyRepository, new CompanyMapper(), jobRiskEvaluator);
     }
 
     @Test

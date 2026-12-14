@@ -18,6 +18,7 @@ import com.timviecnhanh.job.job.enums.RiskLevel;
 import com.timviecnhanh.job.job.mapper.JobMapper;
 import com.timviecnhanh.job.job.repository.JobRepository;
 import com.timviecnhanh.job.job.repository.JobSkillRepository;
+import com.timviecnhanh.job.job.risk.JobRiskEvaluator;
 import com.timviecnhanh.job.job.service.JobService;
 import com.timviecnhanh.job.skill.entity.Skill;
 import com.timviecnhanh.job.skill.repository.SkillRepository;
@@ -53,6 +54,7 @@ public class JobServiceImpl implements JobService {
     private final JobSkillRepository jobSkillRepository;
     private final CompanyRepository companyRepository;
     private final SkillRepository skillRepository;
+    private final JobRiskEvaluator jobRiskEvaluator;
     private final JobMapper jobMapper;
 
     @Override
@@ -90,6 +92,9 @@ public class JobServiceImpl implements JobService {
                 .version(1)
                 .expiresAt(request.expiresAt())
                 .build();
+
+        // FR-05: Tự động tính chỉ báo rủi ro minh bạch ngay khi tạo tin tuyển dụng
+        jobRiskEvaluator.applyRiskAssessment(job);
 
         Job saved = jobRepository.save(job);
         // Gắn slug SEO duy nhất theo định dạng <slug-tieu-de>-<id> (Bảng 08)
@@ -137,6 +142,9 @@ public class JobServiceImpl implements JobService {
         if (matchingContentChanged) {
             existing.incrementVersion();
         }
+
+        // FR-05: Tính lại chỉ báo rủi ro mỗi khi nội dung JD thay đổi
+        jobRiskEvaluator.applyRiskAssessment(existing);
 
         Job saved = jobRepository.save(existing);
 
