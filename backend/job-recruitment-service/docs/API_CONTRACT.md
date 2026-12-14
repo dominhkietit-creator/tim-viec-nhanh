@@ -10,14 +10,22 @@ Tài liệu này mô tả các API Public (qua API Gateway `/api/**`), Internal 
 - **Swagger UI (profile `dev`):** `http://localhost:8083/swagger-ui.html`
 - **Health Check:** `GET /actuator/health` (Public)
 
-## 2. Public & Authenticated API (đang cập nhật theo từng bước B3 → B12)
+## 2. Public & Authenticated API
 
-*(Chưa có endpoint nghiệp vụ ở bước B1 — sẽ cập nhật chi tiết từ bước B3 trở đi.)*
+### 2.1. Từ điển Kỹ năng chuẩn hóa (Bước B3)
+
+| Method | Endpoint | Quyền | Mô tả |
+|---|---|---|---|
+| `GET` | `/api/skills?keyword=...&category=TECHNICAL\|SOFT_SKILL\|LANGUAGE\|TOOL\|DOMAIN` | Public | Tìm kiếm / gợi ý kỹ năng theo tên chuẩn, slug hoặc từ đồng nghĩa (`aliases`). |
+| `GET` | `/api/skills/{id}` | Public | Xem chi tiết một kỹ năng theo ID. |
+| `POST` | `/api/admin/skills` | `ADMIN` | Thêm kỹ năng mới (`201 Created`, tự sinh `normalizedName`, chống trùng `409 JOB_409`). |
+| `PUT` | `/api/admin/skills/{id}` | `ADMIN` | Cập nhật tên, nhóm và danh sách `aliases` của kỹ năng. |
+| `DELETE` | `/api/admin/skills/{id}` | `ADMIN` | Xóa kỹ năng (chặn `409` nếu đang được JD tham chiếu). |
 
 ## 3. Internal API cung cấp cho service khác (Bắt buộc `X-Internal-Token`)
 
+- `GET /internal/skills?ids=1,2&names=React.js,Spring` — cho `cv-service` tra cứu theo ID hoặc ánh xạ tên thô (khớp cả `aliases`) về bộ kỹ năng chuẩn *(đã hoàn thiện ở bước B3)*.
 - `GET /internal/jobs/published-summary` — cho `ai-service` (sẽ triển khai ở bước B7).
-- `GET /internal/skills` — cho `cv-service` (sẽ triển khai ở bước B3).
 
 ## 4. Internal API mà `job-recruitment-service` cần gọi sang service khác (Bước B10)
 
