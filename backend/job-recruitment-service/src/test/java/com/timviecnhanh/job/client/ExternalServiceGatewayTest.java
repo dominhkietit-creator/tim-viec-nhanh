@@ -1,0 +1,108 @@
+package com.timviecnhanh.job.client;
+
+import com.timviecnhanh.job.client.dto.CandidateContactDTO;
+import com.timviecnhanh.job.client.dto.DiscoverableCandidateDTO;
+import com.timviecnhanh.job.client.dto.SubscriptionQuotaDTO;
+import com.timviecnhanh.job.client.feign.AuthUserFeignClient;
+import com.timviecnhanh.job.client.feign.CvFeignClient;
+import com.timviecnhanh.job.client.feign.SubscriptionFeignClient;
+import com.timviecnhanh.job.common.dto.ApiResponse;
+import com.timviecnhanh.job.common.exception.BusinessException;
+import com.timviecnhanh.job.common.exception.ErrorCode;
+import feign.FeignException;
+import feign.Request;
+import feign.RequestTemplate;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.when;
+
+/**
+ * Kiểm thử đơn vị cho {@link FeignExternalServiceGateway} (fallback 503/404)
+ * và {@link StubExternalServiceGateway} (chế độ dev-stub độc lập) — Bước B10.
+ */
+@ExtendWith(MockitoExtension.class)
+class ExternalServiceGatewayTest {
+
+    @Mock
+    private SubscriptionFeignClient subscriptionFeignClient;
+
+    @Mock
+    private AuthUserFeignClient authUserFeignClient;
+
+    @Mock
+    private CvFeignClient cvFeignClient;
+
+    @InjectMocks
+    private FeignExternalServiceGateway feignGateway;
+
+    private Request dummyRequest() {
+        return Request.create(Request.HttpMethod.GET, "http://localhost:8081/internal/test",
+                Collections.emptyMap(), null, StandardCharsets.UTF_8, new RequestTemplate());
+    }
+
+    @Test
+    void feignGateway_getRecruiterQuota_success() {
+        SubscriptionQuotaDTO quota = SubscriptionQuotaDTO.builder()
+                .userId(20L)
+                .planCode("RECRUITER_BASIC")
+                .maxCandidateDiscoveryViews(30)
+                .activePaidPlan(true)
+                .build();
+        when(subscriptionFeignClient.getUserQuota(20L, "RECRUITER"))
+                .thenReturn(ApiResponse.ok(quota));
+
+        SubscriptionQuotaDTO result = feignGateway.getRecruiterQuota(20L);
+
+        assertThat(result.getPlanCode()).isEqualTo("RECRUITER_BASIC");
+        assertThat(result.getMaxCandidateDiscoveryViews()).isEqualTo(30);
+    }
+
+    @Test
+    void feignGateway_upstreamUnavailable_throws503() {
+        when(subscriptionFeignClient.getUserQuota(20L, "RECRUITER"))
+                .thenThrow(new FeignException.ServiceUnavailable("down", dummyRequest(), null, null));
+
+        assertThatThrownBy(() -> feignGateway.getRecruiterQuota(20L))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.UPSTREAM_SERVICE_UNAVAILABLE);
+    }
+
+    @Test
+    void feignGateway_candidateNotFound_throws404() {
+        when(authUserFeignClient.getCandidateContact(999L))
+                .thenThrow(new FeignException.NotFound("not found", dummyRequest(), null, null));
+
+        assertThatThrownBy(() -> feignGateway.getCandidateContact(999L))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    @Test
+    void stubGateway_returnsRealisticDataAndFiltersCorrectly() {
+        StubExternalServiceGateway stub = new StubExternalServiceGateway();
+
+        SubscriptionQuotaDTO quota = stub.getRecruiterQuota(20L);
+        assertThat(quota.isActivePaidPlan()).isTrue();
+        assertThat(quota.getMaxCandidateDiscoveryViews()).isEqualTo(30);
+
+        List<DiscoverableCandidateDTO> javaCandidates = stub.searchDiscoverableCandidates(
+                null, "Hồ Chí Minh", null, "Java", 0, 20);
+        assertThat(javaCandidates).hasSize(1);
+        assertThat(javaCandidates.get(0).getCandidateId()).isEqualTo(1001L);
+
+        CandidateContactDTO contact = stub.getCandidateContact(1001L);
+        assertThat(contact.getEmail()).contains("1001");
+    }
+}

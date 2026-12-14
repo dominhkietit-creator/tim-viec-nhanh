@@ -75,8 +75,13 @@ Tài liệu này mô tả các API Public (qua API Gateway `/api/**`), Internal 
 - `GET /internal/skills?ids=1,2&names=React.js,Spring` — cho `cv-service` tra cứu theo ID hoặc ánh xạ tên thô (khớp cả `aliases`) về bộ kỹ năng chuẩn *(đã hoàn thiện ở bước B3)*.
 - `GET /internal/jobs/published-summary` — cho `ai-service` lấy danh sách rút gọn (`JobSnapshotDTO`) các tin đang `PUBLISHED` & còn hạn (gồm `id`, `version`, `level`, `workType`, `location`, `minEducation`, `minExpMonths`, `requiredSkillIds`, `preferredSkillIds`, `riskLevel`) phục vụ đối sánh CV–JD và Cache Version Snapshot *(đã hoàn thiện ở bước B7)*.
 
-## 4. Internal API mà `job-recruitment-service` cần gọi sang service khác (Bước B10)
+## 4. Internal API mà `job-recruitment-service` cần gọi sang service khác (Đã hoàn thiện OpenFeign + `dev-stub` ở Bước B10)
 
-- `subscription-service`: `GET /internal/subs/{userId}/quota?role=RECRUITER` *(đã hoàn thiện ở Giai đoạn A)*.
-- `auth-user-service`: `GET /internal/candidates/discoverable`, `GET /internal/candidates/{userId}/contact`.
-- `cv-service`: `GET /internal/cvs/{cvId}/summary` *(đề xuất bổ sung theo Mục 1.3)*.
+Mọi lời gọi đều tự động gắn header `X-Internal-Token` qua `FeignInternalTokenConfig`, timeout kết nối `3s` / đọc `5s`, và quy đổi lỗi dịch vụ lân cận về `503 JOB_503_UPSTREAM` (hoặc `404 JOB_404` nếu service đích trả 404). Khi chạy độc lập chưa có 3 service kia, bật profile `--spring.profiles.active=dev,dev-stub`.
+
+| Service đích | Endpoint | DTO phản hồi (`ApiResponse<T>`) | Mục đích |
+|---|---|---|---|
+| `subscription-service` (`8085`) | `GET /internal/subs/{userId}/quota?role=RECRUITER` | `SubscriptionQuotaDTO` (khớp 1-1 `QuotaDTO`) | Kiểm tra hạn mức `maxCandidateDiscoveryViews` của gói B2B *(đã xong ở Giai đoạn A)*. |
+| `auth-user-service` (`8081`) | `GET /internal/candidates/discoverable?position=&location=&workType=&skill=&page=0&size=20` | `List<DiscoverableCandidateDTO>` *(không chứa PII)* | Lấy danh sách sinh viên ẩn danh đã bật đồng ý cho Candidate Discovery (UC-04). |
+| `auth-user-service` (`8081`) | `GET /internal/candidates/{userId}/contact` | `CandidateContactDTO` (`fullName`, `email`, `phone`, `university`, `major`) | Mở khóa thông tin liên hệ chỉ sau khi ứng viên `ACCEPTED` lời mời (UC-04). |
+| `cv-service` (`8082`) | `GET /internal/cvs/{cvId}/summary` | `CvSummaryDTO` | Lấy tóm tắt CV của ứng viên *(đề xuất bổ sung theo Mục 1.3)*. |
