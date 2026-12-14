@@ -22,6 +22,17 @@ Tài liệu này mô tả các API Public (qua API Gateway `/api/**`), Internal 
 | `PUT` | `/api/admin/skills/{id}` | `ADMIN` | Cập nhật tên, nhóm và danh sách `aliases` của kỹ năng. |
 | `DELETE` | `/api/admin/skills/{id}` | `ADMIN` | Xóa kỹ năng (chặn `409` nếu đang được JD tham chiếu). |
 
+### 2.2. Doanh nghiệp & Xác minh pháp nhân (Bước B4)
+
+| Method | Endpoint | Quyền | Mô tả |
+|---|---|---|---|
+| `POST` | `/api/companies` | `RECRUITER` | Khai báo hồ sơ doanh nghiệp mới (`201 Created`, khởi tạo `UNVERIFIED`, chống trùng chủ sở hữu & trùng MST). |
+| `GET` | `/api/companies/me` | `RECRUITER` | Xem hồ sơ doanh nghiệp của chính mình. |
+| `PUT` | `/api/companies/me` | `RECRUITER` | Cập nhật hồ sơ doanh nghiệp (nếu đã `VERIFIED` mà đổi tên pháp nhân hoặc MST sẽ tự hạ về `PENDING` để duyệt lại). |
+| `POST` | `/api/companies/me/verification` | `RECRUITER` | Nộp hồ sơ yêu cầu Admin xác minh pháp nhân (bắt buộc đã có `taxCode` và `address`). |
+| `GET` | `/api/admin/companies?status=PENDING&page=0&size=20` | `ADMIN` | Xem danh sách doanh nghiệp (lọc theo trạng thái xác minh, phân trang). |
+| `PATCH` | `/api/admin/companies/{id}/verification` | `ADMIN` | Duyệt xác minh doanh nghiệp (`{ "status": "VERIFIED" \| "REJECTED" }`). |
+
 ## 3. Internal API cung cấp cho service khác (Bắt buộc `X-Internal-Token`)
 
 - `GET /internal/skills?ids=1,2&names=React.js,Spring` — cho `cv-service` tra cứu theo ID hoặc ánh xạ tên thô (khớp cả `aliases`) về bộ kỹ năng chuẩn *(đã hoàn thiện ở bước B3)*.
