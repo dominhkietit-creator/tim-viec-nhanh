@@ -26,6 +26,18 @@ import usageData from "@/data/ai-usage-logs.json";
 import logsData from "@/data/access-logs.json";
 import candidatesData from "@/data/discoverable-candidates.json";
 import { analyzeRisk } from "@/lib/risk";
+import {
+  isRealApiEnabled,
+  apiRequest,
+  mapPlanFromBackend,
+  mapJobFromBackend,
+  mapCompanyFromBackend,
+  mapSkillFromBackend,
+  mapApplicationFromBackend,
+  mapInvitationFromBackend,
+  mapReportFromBackend,
+  mapTransactionFromBackend,
+} from "@/lib/apiClient";
 
 const initialState = {
   ready: false,
@@ -98,17 +110,23 @@ export function hydrateSession() {
     key = window.localStorage.getItem(SESSION_KEY);
   } catch {}
   const acc = state.demoAccounts.find((a) => a.key === key);
-  if (acc) setState({ session: toSession(acc), ready: true });
-  else {
+  if (acc) {
+    const sess = toSession(acc);
+    setState({ session: sess, ready: true });
+    if (isRealApiEnabled()) syncFromBackend(sess);
+  } else {
     try {
       const custom = JSON.parse(window.localStorage.getItem(SESSION_KEY + "_custom") || "null");
       if (custom && key === custom.key) {
         ensureCandidateRecords(custom);
-        setState({ session: toSession(custom), ready: true });
+        const sess = toSession(custom);
+        setState({ session: sess, ready: true });
+        if (isRealApiEnabled()) syncFromBackend(sess);
         return;
       }
     } catch {}
     setState({ ready: true });
+    if (isRealApiEnabled()) syncFromBackend(null);
   }
 }
 
@@ -122,8 +140,147 @@ export function loginAs(key) {
   try {
     window.localStorage.setItem(SESSION_KEY, key);
   } catch {}
-  setState({ session: toSession(acc) });
+  const sess = toSession(acc);
+  setState({ session: sess });
+  if (isRealApiEnabled()) syncFromBackend(sess);
   return acc;
+}
+
+/**
+ * Đồng bộ dữ liệu thật từ subscription-service (8085) và job-recruitment-service (8083).
+ * Nếu một trong hai service chưa bật, giữ nguyên dữ liệu mẫu để giao diện không bị gián đoạn.
+ */
+export async function syncFromBackend(session) {
+  if (!isRealApiEnabled()) return;
+  const mergeById = (existing, incoming) => {
+    const map = new Map(existing.map((x) => [x.id, x]));
+    incoming.forEach((x) => map.set(x.id, x));
+    return Array.from(map.values());
+  };
+
+  // 1. Dữ liệu công khai (plans, skills, published jobs)
+  await Promise.allSettled([
+    apiRequest("/api/plans").then((data) => {
+      if (Array.isArray(data) && data.length > 0) {
+        setState((s) => ({ plans: data.map((p) => mapPlanFromBackend(p, s.plans)) }));
+      }
+    }),
+    apiRequest("/api/skills").then((data) => {
+      if (Array.isArray(data) && data.length > 0) {
+        setState({ skills: data.map(mapSkillFromBackend) });
+      }
+    }),
+    apiRequest("/api/jobs?size=50").then((data) => {
+      const items = data?.content;
+      if (Array.isArray(items) && items.length > 0) {
+        setState((s) => ({ jobs: mergeById(s.jobs, items.map(mapJobFromBackend)) }));
+      }
+    }),
+  ]);
+
+  if (!session?.id) return;
+
+  // 2. Dữ liệu gói dịch vụ & lịch sử thanh toán của người dùng hiện tại (8085)
+  await Promise.allSettled([
+    apiRequest("/api/subscriptions/me", { session }).then((sub) => {
+      if (sub) {
+        setState((s) => ({
+          subscriptions: {
+            ...s.subscriptions,
+            [session.id]: {
+              ...(s.subscriptions[session.id] || { userId: session.id, interviewsUsed: 0, discoveryViewsUsed: 0 }),
+              userId: session.id,
+              planCode: sub.planCode,
+              status: sub.status || "ACTIVE",
+              aiCreditsRemaining: sub.aiCreditsRemaining ?? 0,
+              startDate: sub.startDate ? String(sub.startDate).slice(0, 10) : null,
+              endDate: sub.endDate ? String(sub.endDate).slice(0, 10) : null,
+            },
+          },
+        }));
+      }
+    }),
+    apiRequest("/api/payments/me?size=50", { session }).then((data) => {
+      const items = data?.content;
+      if (Array.isArray(items) && items.length > 0) {
+        const mapped = items.map((t) => mapTransactionFromBackend(t, session.id));
+        setState((s) => ({
+          transactions: [...mapped, ...s.transactions.filter((x) => x.userId !== session.id)],
+        }));
+      }
+    }),
+  ]);
+
+  // 3. Dữ liệu theo vai trò từ job-recruitment-service (8083)
+  if (session.role === "CANDIDATE") {
+    await Promise.allSettled([
+      apiRequest("/api/candidates/me/applications?size=50", { session }).then((data) => {
+        const items = data?.content;
+        if (Array.isArray(items) && items.length > 0) {
+          setState((s) => ({
+            applications: mergeById(s.applications, items.map((a) => mapApplicationFromBackend(a, s.users))),
+          }));
+        }
+      }),
+      apiRequest("/api/candidates/me/invitations?size=50", { session }).then((data) => {
+        const items = data?.content;
+        if (Array.isArray(items) && items.length > 0) {
+          setState((s) => ({ invitations: mergeById(s.invitations, items.map(mapInvitationFromBackend)) }));
+        }
+      }),
+    ]);
+  } else if (session.role === "RECRUITER") {
+    await Promise.allSettled([
+      apiRequest("/api/companies/me", { session }).then((comp) => {
+        if (comp?.id) {
+          const mapped = mapCompanyFromBackend(comp);
+          setState((s) => ({
+            companies: mergeById(s.companies, [mapped]),
+            session: s.session ? { ...s.session, companyId: mapped.id } : s.session,
+          }));
+        }
+      }),
+      apiRequest("/api/recruiter/jobs?size=50", { session }).then((data) => {
+        const items = data?.content;
+        if (Array.isArray(items) && items.length > 0) {
+          setState((s) => ({ jobs: mergeById(s.jobs, items.map(mapJobFromBackend)) }));
+        }
+      }),
+      apiRequest("/api/recruiter/invitations?size=50", { session }).then((data) => {
+        const items = data?.content;
+        if (Array.isArray(items) && items.length > 0) {
+          setState((s) => ({ invitations: mergeById(s.invitations, items.map(mapInvitationFromBackend)) }));
+        }
+      }),
+    ]);
+  } else if (session.role === "ADMIN") {
+    await Promise.allSettled([
+      apiRequest("/api/admin/companies?size=50", { session }).then((data) => {
+        const items = data?.content;
+        if (Array.isArray(items) && items.length > 0) {
+          setState((s) => ({ companies: mergeById(s.companies, items.map(mapCompanyFromBackend)) }));
+        }
+      }),
+      apiRequest("/api/admin/jobs?size=50", { session }).then((data) => {
+        const items = data?.content;
+        if (Array.isArray(items) && items.length > 0) {
+          setState((s) => ({ jobs: mergeById(s.jobs, items.map(mapJobFromBackend)) }));
+        }
+      }),
+      apiRequest("/api/admin/reports?size=50", { session }).then((data) => {
+        const items = data?.content;
+        if (Array.isArray(items) && items.length > 0) {
+          setState((s) => ({ reports: mergeById(s.reports, items.map(mapReportFromBackend)) }));
+        }
+      }),
+      apiRequest("/api/admin/access-logs?size=50", { session }).then((data) => {
+        const items = data?.content;
+        if (Array.isArray(items) && items.length > 0) {
+          setState((s) => ({ accessLogs: mergeById(s.accessLogs, items) }));
+        }
+      }),
+    ]);
+  }
 }
 
 export function loginWithCredentials(email, password) {
@@ -196,7 +353,22 @@ export function setConsent(userId, field, value) {
 // ------------------------------- Gói dịch vụ & thanh toán (FR-09) -------------------------------
 export const planByCode = (code) => state.plans.find((p) => p.code === code);
 
-export function createCheckout(userId, planCode, paymentMethod = "SANDBOX") {
+export async function createCheckout(userId, planCode, paymentMethod = "SANDBOX") {
+  if (isRealApiEnabled() && state.session) {
+    try {
+      const data = await apiRequest("/api/payments/checkout", {
+        method: "POST",
+        session: state.session,
+        body: { planCode, paymentMethod },
+      });
+      const tx = mapTransactionFromBackend(data, userId);
+      setState((s) => ({ transactions: [tx, ...s.transactions.filter((x) => x.orderCode !== tx.orderCode)] }));
+      return tx;
+    } catch (err) {
+      toast(err.message || "Không thể khởi tạo đơn thanh toán.", "danger");
+      return null;
+    }
+  }
   const plan = planByCode(planCode);
   const id = nextId(state.transactions, 7000);
   const orderCode = `TVN-20261208-${String(id).slice(-4)}`;
@@ -206,7 +378,34 @@ export function createCheckout(userId, planCode, paymentMethod = "SANDBOX") {
 }
 
 /** Mô phỏng Payment Gateway gọi Webhook. Frontend KHÔNG bao giờ tự đổi trạng thái sang PAID. */
-export function simulateWebhook(orderCode, outcome = "PAID", { validSignature = true } = {}) {
+export async function simulateWebhook(orderCode, outcome = "PAID", { validSignature = true } = {}) {
+  if (isRealApiEnabled() && state.session) {
+    if (!validSignature) {
+      try {
+        await apiRequest("/api/payments/webhook", {
+          method: "POST",
+          body: { orderCode, status: outcome, gatewayTransactionId: "INVALID-SIG-TEST", signature: "invalid-signature" },
+        });
+      } catch (err) {
+        toast(err.message || "Webhook bị từ chối: chữ ký bảo mật không hợp lệ.", "danger");
+        return { ok: false, reason: "BAD_SIGNATURE" };
+      }
+    }
+    try {
+      const res = await apiRequest("/api/payments/sandbox/simulate", {
+        method: "POST",
+        session: state.session,
+        body: { orderCode, outcome },
+      });
+      await syncFromBackend(state.session);
+      if (outcome === "PAID") toast("Thanh toán thành công – Backend đã xác minh Webhook và kích hoạt gói.");
+      else toast("Thanh toán thất bại – gói chưa được kích hoạt.", "danger");
+      return { ok: true, data: res };
+    } catch (err) {
+      toast(err.message || "Không thể xử lý mô phỏng Webhook.", "danger");
+      return { ok: false, reason: err.code || "ERROR" };
+    }
+  }
   const tx = state.transactions.find((t) => t.orderCode === orderCode);
   if (!tx) return { ok: false, reason: "NOT_FOUND" };
   if (!validSignature) {
@@ -240,6 +439,20 @@ export function simulateWebhook(orderCode, outcome = "PAID", { validSignature = 
 export function applyJob(userId, jobId, cvId, coverLetter) {
   if (state.applications.some((a) => a.jobId === jobId && a.candidateId === userId && a.status !== "WITHDRAWN"))
     return { ok: false, error: "Bạn đã ứng tuyển tin này rồi (hệ thống chống nộp trùng)." };
+  if (isRealApiEnabled() && state.session) {
+    apiRequest(`/api/jobs/${jobId}/apply`, {
+      method: "POST",
+      session: state.session,
+      body: { cvId, coverLetter },
+    })
+      .then((data) => {
+        const mapped = mapApplicationFromBackend(data, state.users);
+        setState((s) => ({ applications: [mapped, ...s.applications.filter((x) => x.id !== mapped.id)] }));
+        toast("Đã nộp đơn ứng tuyển thành công (đã lưu MySQL).");
+      })
+      .catch((err) => toast(err.message || "Không thể nộp đơn ứng tuyển.", "danger"));
+    return { ok: true };
+  }
   const user = state.users.find((u) => u.id === userId);
   const id = nextId(state.applications, 3000);
   setState((s) => ({
@@ -249,14 +462,46 @@ export function applyJob(userId, jobId, cvId, coverLetter) {
   return { ok: true };
 }
 export function withdrawApplication(id) {
+  if (isRealApiEnabled() && state.session) {
+    apiRequest(`/api/applications/${id}/withdraw`, { method: "PATCH", session: state.session })
+      .then((data) => {
+        setState((s) => ({ applications: upsertBy(s.applications, id, { status: data?.status || "WITHDRAWN", updatedAt: nowIso().slice(0, 10) }) }));
+        toast("Đã rút đơn ứng tuyển.", "info");
+      })
+      .catch((err) => toast(err.message || "Không thể rút đơn ứng tuyển.", "danger"));
+    return;
+  }
   setState((s) => ({ applications: upsertBy(s.applications, id, { status: "WITHDRAWN", updatedAt: "2026-12-08" }) }));
   toast("Đã rút đơn ứng tuyển.", "info");
 }
 export function updateApplicationStatus(id, status) {
+  if (isRealApiEnabled() && state.session) {
+    apiRequest(`/api/applications/${id}/status`, { method: "PATCH", session: state.session, body: { status } })
+      .then((data) => {
+        setState((s) => ({ applications: upsertBy(s.applications, id, { status: data?.status || status, updatedAt: nowIso().slice(0, 10) }) }));
+        toast("Đã cập nhật trạng thái ứng viên.");
+      })
+      .catch((err) => toast(err.message || "Không thể cập nhật trạng thái đơn.", "danger"));
+    return;
+  }
   setState((s) => ({ applications: upsertBy(s.applications, id, { status, updatedAt: "2026-12-08" }) }));
   toast("Đã cập nhật trạng thái ứng viên.");
 }
 export function reportJob(jobId, userId, reasonCode, details) {
+  if (isRealApiEnabled() && state.session) {
+    apiRequest(`/api/jobs/${jobId}/reports`, {
+      method: "POST",
+      session: state.session,
+      body: { reasonCode, details },
+    })
+      .then((data) => {
+        const mapped = mapReportFromBackend(data);
+        setState((s) => ({ reports: [mapped, ...s.reports.filter((x) => x.id !== mapped.id)] }));
+        toast("Đã gửi báo cáo tin tuyển dụng (đã cập nhật chỉ báo rủi ro).");
+      })
+      .catch((err) => toast(err.message || "Không thể gửi báo cáo.", "danger"));
+    return;
+  }
   const id = nextId(state.reports, 5000);
   setState((s) => ({ reports: [{ id, jobId, reporterUserId: userId, reasonCode, details, status: "OPEN", createdAt: nowIso() }, ...s.reports] }));
   toast("Đã gửi báo cáo tin tuyển dụng. Cảm ơn bạn đã giúp cộng đồng an toàn hơn.");
@@ -264,6 +509,20 @@ export function reportJob(jobId, userId, reasonCode, details) {
 
 // ------------------------------- Lời mời & Candidate Discovery (FR-06) -------------------------------
 export function respondInvitation(id, accept) {
+  if (isRealApiEnabled() && state.session) {
+    apiRequest(`/api/invitations/${id}/respond`, {
+      method: "PATCH",
+      session: state.session,
+      body: { status: accept ? "ACCEPTED" : "DECLINED" },
+    })
+      .then((data) => {
+        const mapped = mapInvitationFromBackend(data);
+        setState((s) => ({ invitations: upsertBy(s.invitations, id, mapped) }));
+        toast(accept ? "Đã chấp nhận lời mời và mở khóa thông tin liên hệ." : "Đã từ chối lời mời.", accept ? "success" : "info");
+      })
+      .catch((err) => toast(err.message || "Không thể phản hồi lời mời.", "danger"));
+    return;
+  }
   setState((s) => ({ invitations: upsertBy(s.invitations, id, { status: accept ? "ACCEPTED" : "DECLINED", contactSharedAt: accept ? nowIso() : null }) }));
   toast(accept ? "Đã chấp nhận lời mời và chia sẻ thông tin liên hệ theo phạm vi đã thông báo." : "Đã từ chối lời mời. Thông tin liên hệ của bạn tiếp tục được bảo mật.", accept ? "success" : "info");
 }
@@ -294,6 +553,20 @@ export function viewCandidate(recruiterId, candidateId, action = "VIEW_SUMMARY")
 export function sendInvitation({ jobId, recruiterId, candidateId, message }) {
   if (state.invitations.some((i) => i.jobId === jobId && i.candidateId === candidateId && ["SENT", "ACCEPTED"].includes(i.status)))
     return { ok: false, error: "Bạn đã mời ứng viên này cho vị trí này rồi." };
+  if (isRealApiEnabled() && state.session) {
+    apiRequest("/api/invitations", {
+      method: "POST",
+      session: state.session,
+      body: { jobId, candidateId, message },
+    })
+      .then((data) => {
+        const mapped = mapInvitationFromBackend(data);
+        setState((s) => ({ invitations: [mapped, ...s.invitations.filter((x) => x.id !== mapped.id)] }));
+        toast("Đã gửi lời mời thành công (đã lưu MySQL).");
+      })
+      .catch((err) => toast(err.message || "Không thể gửi lời mời.", "danger"));
+    return { ok: true };
+  }
   const id = nextId(state.invitations, 4000);
   const logId = nextId(state.accessLogs, 80000);
   setState((s) => ({
@@ -522,14 +795,76 @@ export function abandonInterview(sessionId) {
 
 // ------------------------------- Nhà tuyển dụng: doanh nghiệp & JD -------------------------------
 export function saveCompany(companyId, patch) {
+  if (isRealApiEnabled() && state.session) {
+    const existing = state.companies.find((c) => c.id === companyId) || {};
+    const body = {
+      name: patch.name ?? existing.name,
+      taxCode: patch.taxCode ?? existing.taxCode,
+      website: patch.website ?? existing.website,
+      industry: patch.industry ?? existing.industry,
+      companySize: patch.companySize ?? existing.companySize,
+      address: patch.address ?? existing.address,
+      description: patch.description ?? existing.description,
+    };
+    apiRequest("/api/companies/me", { method: "PUT", session: state.session, body })
+      .catch((err) => (err.status === 404 ? apiRequest("/api/companies", { method: "POST", session: state.session, body }) : Promise.reject(err)))
+      .then((data) => {
+        const mapped = mapCompanyFromBackend(data);
+        setState((s) => ({
+          companies: s.companies.some((c) => c.id === mapped.id) ? upsertBy(s.companies, mapped.id, mapped) : [mapped, ...s.companies],
+          session: s.session ? { ...s.session, companyId: mapped.id } : s.session,
+        }));
+        toast("Đã lưu thông tin doanh nghiệp (MySQL).");
+      })
+      .catch((err) => toast(err.message || "Không thể lưu thông tin doanh nghiệp.", "danger"));
+    return;
+  }
   setState((s) => ({ companies: upsertBy(s.companies, companyId, patch) }));
   toast("Đã lưu thông tin doanh nghiệp.");
 }
 export function submitVerification(companyId) {
+  if (isRealApiEnabled() && state.session) {
+    apiRequest("/api/companies/me/verification", { method: "POST", session: state.session })
+      .then((data) => {
+        const mapped = mapCompanyFromBackend(data);
+        setState((s) => ({ companies: upsertBy(s.companies, mapped.id, mapped) }));
+        toast("Đã nộp hồ sơ xác minh. Quản trị viên sẽ xem xét sớm.");
+      })
+      .catch((err) => toast(err.message || "Không thể nộp hồ sơ xác minh.", "danger"));
+    return;
+  }
   setState((s) => ({ companies: upsertBy(s.companies, companyId, { verificationStatus: "PENDING" }) }));
   toast("Đã nộp hồ sơ xác minh. Quản trị viên sẽ xem xét sớm.");
 }
 export function createJob(data, publish) {
+  if (isRealApiEnabled() && state.session) {
+    const body = {
+      title: data.title,
+      level: data.level,
+      workType: data.workType,
+      location: data.location,
+      salaryMin: data.salaryMin,
+      salaryMax: data.salaryMax,
+      salaryNegotiable: !!data.salaryNegotiable,
+      minEducation: data.minEducation || "NONE",
+      minExperienceMonths: data.minExperienceMonths ?? 0,
+      description: data.description,
+      requirements: Array.isArray(data.requirements) ? data.requirements.join("\n") : data.requirements || "",
+      benefits: Array.isArray(data.benefits) ? data.benefits.join("\n") : data.benefits || "",
+      sourceUrl: data.sourceUrl || null,
+      expiresAt: data.expiresAt ? `${data.expiresAt}T23:59:59Z` : null,
+      skills: (data.skills || []).map((s) => ({ skillId: s.skillId, required: !!s.isRequired, weight: s.weight ?? 3 })),
+    };
+    apiRequest("/api/jobs", { method: "POST", session: state.session, body })
+      .then((created) => (publish ? apiRequest(`/api/jobs/${created.id}/submit`, { method: "PATCH", session: state.session }) : created))
+      .then((finalJob) => {
+        const mapped = mapJobFromBackend(finalJob);
+        setState((s) => ({ jobs: [mapped, ...s.jobs.filter((x) => x.id !== mapped.id)] }));
+        toast(publish ? "Đã gửi tin tuyển dụng chờ duyệt (MySQL)." : "Đã lưu bản nháp (MySQL).");
+      })
+      .catch((err) => toast(err.message || "Không thể tạo tin tuyển dụng.", "danger"));
+    return null;
+  }
   const id = nextId(state.jobs);
   const company = state.companies.find((c) => c.id === data.companyId);
   const risk = analyzeRisk({ ...data, company });
@@ -541,16 +876,68 @@ export function createJob(data, publish) {
   return id;
 }
 export function setJobStatus(id, status) {
+  if (isRealApiEnabled() && state.session) {
+    const role = state.session.role;
+    let req;
+    if (role === "ADMIN" && (status === "PUBLISHED" || status === "HIDDEN")) {
+      req = apiRequest(`/api/admin/jobs/${id}/moderation`, { method: "PATCH", session: state.session, body: { status } });
+    } else if (role === "RECRUITER" && status === "PENDING_REVIEW") {
+      req = apiRequest(`/api/jobs/${id}/submit`, { method: "PATCH", session: state.session });
+    } else if (role === "RECRUITER" && status === "CLOSED") {
+      req = apiRequest(`/api/jobs/${id}/close`, { method: "PATCH", session: state.session });
+    }
+    if (req) {
+      req
+        .then((data) => {
+          const mapped = mapJobFromBackend(data);
+          setState((s) => ({ jobs: upsertBy(s.jobs, id, mapped) }));
+          toast(`Đã chuyển tin sang trạng thái "${mapped.status}".`);
+        })
+        .catch((err) => toast(err.message || "Không thể chuyển trạng thái tin.", "danger"));
+      return;
+    }
+  }
   setState((s) => ({ jobs: upsertBy(s.jobs, id, (j) => ({ status, version: status === "PUBLISHED" ? j.version : j.version })) }));
   toast(`Đã chuyển tin sang trạng thái "${status}".`);
 }
 
 // ------------------------------- Quản trị -------------------------------
 export function reviewCompany(id, approve) {
+  if (isRealApiEnabled() && state.session) {
+    apiRequest(`/api/admin/companies/${id}/verification`, {
+      method: "PATCH",
+      session: state.session,
+      body: { status: approve ? "VERIFIED" : "REJECTED" },
+    })
+      .then((data) => {
+        const mapped = mapCompanyFromBackend(data);
+        setState((s) => ({ companies: upsertBy(s.companies, id, mapped) }));
+        toast(approve ? "Đã xác minh doanh nghiệp." : "Đã từ chối hồ sơ xác minh.", approve ? "success" : "info");
+      })
+      .catch((err) => toast(err.message || "Không thể duyệt doanh nghiệp.", "danger"));
+    return;
+  }
   setState((s) => ({ companies: upsertBy(s.companies, id, { verificationStatus: approve ? "VERIFIED" : "REJECTED", verifiedAt: approve ? "2026-12-08" : null }) }));
   toast(approve ? "Đã xác minh doanh nghiệp." : "Đã từ chối hồ sơ xác minh.", approve ? "success" : "info");
 }
 export function resolveReport(id, hideJob) {
+  if (isRealApiEnabled() && state.session) {
+    apiRequest(`/api/admin/reports/${id}`, {
+      method: "PATCH",
+      session: state.session,
+      body: { status: "RESOLVED", hideJob: !!hideJob },
+    })
+      .then((data) => {
+        const mapped = mapReportFromBackend(data);
+        setState((s) => ({
+          reports: upsertBy(s.reports, id, mapped),
+          jobs: hideJob ? upsertBy(s.jobs, mapped.jobId, { status: "HIDDEN" }) : s.jobs,
+        }));
+        toast(hideJob ? "Đã xử lý báo cáo và ẩn tin tuyển dụng." : "Đã đánh dấu báo cáo là đã xử lý.");
+      })
+      .catch((err) => toast(err.message || "Không thể xử lý báo cáo.", "danger"));
+    return;
+  }
   const rp = state.reports.find((r) => r.id === id);
   setState((s) => ({
     reports: upsertBy(s.reports, id, { status: "RESOLVED" }),
@@ -559,14 +946,47 @@ export function resolveReport(id, hideJob) {
   toast(hideJob ? "Đã xử lý báo cáo và ẩn tin tuyển dụng." : "Đã đánh dấu báo cáo là đã xử lý.");
 }
 export function reviewReport(id) {
+  if (isRealApiEnabled() && state.session) {
+    apiRequest(`/api/admin/reports/${id}`, {
+      method: "PATCH",
+      session: state.session,
+      body: { status: "REVIEWED", hideJob: false },
+    })
+      .then((data) => setState((s) => ({ reports: upsertBy(s.reports, id, mapReportFromBackend(data)) })))
+      .catch((err) => toast(err.message || "Không thể cập nhật báo cáo.", "danger"));
+    return;
+  }
   setState((s) => ({ reports: upsertBy(s.reports, id, { status: "REVIEWING" }) }));
 }
 export function addSkill({ name, category, aliases }) {
+  if (isRealApiEnabled() && state.session) {
+    apiRequest("/api/admin/skills", {
+      method: "POST",
+      session: state.session,
+      body: { name, category, aliases: aliases || [] },
+    })
+      .then((data) => {
+        const mapped = mapSkillFromBackend(data);
+        setState((s) => ({ skills: [...s.skills, mapped] }));
+        toast("Đã thêm kỹ năng vào từ điển chuẩn (MySQL).");
+      })
+      .catch((err) => toast(err.message || "Không thể thêm kỹ năng.", "danger"));
+    return;
+  }
   const id = nextId(state.skills);
   setState((s) => ({ skills: [...s.skills, { id, name, normalizedName: name.toLowerCase().replace(/\s+/g, "-"), category, aliases }] }));
   toast("Đã thêm kỹ năng vào từ điển chuẩn.");
 }
 export function removeSkill(id) {
+  if (isRealApiEnabled() && state.session) {
+    apiRequest(`/api/admin/skills/${id}`, { method: "DELETE", session: state.session })
+      .then(() => {
+        setState((s) => ({ skills: s.skills.filter((k) => k.id !== id) }));
+        toast("Đã xóa kỹ năng.", "info");
+      })
+      .catch((err) => toast(err.message || "Không thể xóa kỹ năng.", "danger"));
+    return;
+  }
   setState((s) => ({ skills: s.skills.filter((k) => k.id !== id) }));
   toast("Đã xóa kỹ năng.", "info");
 }
@@ -574,6 +994,27 @@ export function updateTemplate(id, patch) {
   setState((s) => ({ templates: upsertBy(s.templates, id, patch) }));
 }
 export function updatePlan(id, patch) {
+  if (isRealApiEnabled() && state.session) {
+    const cur = state.plans.find((p) => p.id === id) || {};
+    const body = {
+      name: patch.name ?? cur.name,
+      priceVnd: patch.priceVnd ?? cur.priceVnd,
+      durationDays: patch.durationDays ?? cur.durationDays,
+      maxMatchResults: patch.maxMatchResults ?? cur.maxMatchResults,
+      autoRematchEnabled: patch.autoRematchEnabled ?? cur.autoRematchEnabled,
+      allowPremiumCvTemplates: patch.allowPremiumCvTemplates ?? cur.allowPremiumCvTemplates,
+      monthlyAiInterviews: patch.monthlyAiInterviews ?? cur.monthlyAiInterviews,
+      bonusAiCredits: patch.bonusAiCredits ?? cur.bonusAiCredits,
+      maxCandidateDiscoveryViews: patch.maxCandidateDiscoveryViews ?? cur.maxCandidateDiscoveryViews,
+    };
+    apiRequest(`/api/admin/plans/${id}`, { method: "PUT", session: state.session, body })
+      .then((data) => {
+        setState((s) => ({ plans: upsertBy(s.plans, id, mapPlanFromBackend(data, s.plans)) }));
+        toast("Đã cập nhật cấu hình gói dịch vụ (MySQL).");
+      })
+      .catch((err) => toast(err.message || "Không thể cập nhật gói dịch vụ.", "danger"));
+    return;
+  }
   setState((s) => ({ plans: upsertBy(s.plans, id, patch) }));
 }
 export function setUserStatus(id, status) {

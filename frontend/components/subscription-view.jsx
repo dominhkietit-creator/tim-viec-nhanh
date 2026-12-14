@@ -24,7 +24,7 @@ export function SubscriptionView({ role }) {
   const rq = recruiterQuota(session.id);
 
   const closeModal = () => { setTarget(null); setOrderCode(null); setMethod("SANDBOX"); };
-  const pay = () => { const tx = createCheckout(session.id, target.code, method); setOrderCode(tx.orderCode); };
+  const pay = async () => { const tx = await createCheckout(session.id, target.code, method); if (tx?.orderCode) setOrderCode(tx.orderCode); };
 
   return (
     <>
