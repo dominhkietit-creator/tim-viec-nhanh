@@ -38,3 +38,26 @@ Service quản lý doanh nghiệp, tin tuyển dụng và hoạt động kết n
 ```bash
 .\mvnw.cmd spring-boot:run
 ```
+
+
+## 7. Hướng dẫn chạy & kiểm thử chi tiết
+
+### Chạy cùng `subscription-service` (port 8085) và Frontend (port 3000)
+1. Bật MySQL (Laragon, port `3306`, user `root`, mật khẩu rỗng hoặc cấu hình trong `.env`). Flyway sẽ tự tạo DB `tvn_job_db` và seed 7 kỹ năng chuẩn.
+2. Chạy độc lập (không cần bật `auth-user-service` và `cv-service`):
+   ```powershell
+   .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev,dev-stub"
+   ```
+3. Chạy chế độ tích hợp đầy đủ với các microservice khác:
+   ```powershell
+   .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
+   ```
+4. Chạy toàn bộ kiểm thử (gồm 88 unit/WebMvc/MySQL test) & đóng gói JAR:
+   ```powershell
+   .\mvnw.cmd clean package
+   ```
+5. Swagger UI (profile `dev`): `http://localhost:8083/swagger-ui.html`
+6. Tài liệu chi tiết:
+   - Hợp đồng API: `docs/API_CONTRACT.md`
+   - Đối chiếu thay đổi so với tài liệu gốc: `docs/THAY_DOI_SO_VOI_TAI_LIEU.md`
+   - Báo cáo từng bước B1–B12 & Tổng kết: `docs/reports/00-TONG-KET.md`
