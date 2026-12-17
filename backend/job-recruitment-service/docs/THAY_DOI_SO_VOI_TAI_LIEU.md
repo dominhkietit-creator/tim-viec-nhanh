@@ -7,7 +7,7 @@ File này ghi nhận **toàn bộ các điểm mâu thuẫn đã được chuẩ
 
 ---
 
-## Tóm tắt nhanh (8 mục)
+## Tóm tắt nhanh (9 mục)
 
 | STT | Ngày | Hạng mục | Ảnh hưởng tới ai | Trạng thái |
 |---|---|---|---|---|
@@ -19,6 +19,7 @@ File này ghi nhận **toàn bộ các điểm mâu thuẫn đã được chuẩ
 | 06 | 2026-12-11 | Cách tính quota Discovery B2B & ngưỡng chống crawl (UC-04) | Frontend, Admin | Cần báo nhóm |
 | 07 | 2026-12-11 | Tự động hết hạn lời mời `EXPIRED` sau 14 ngày (UC-04 A4) | Frontend | Cần báo nhóm |
 | 08 | 2026-12-11 | Bổ sung hợp đồng Internal API với `cv-service` & `auth-user-service` | `cv-service`, `auth-user-service` | Cần báo nhóm |
+| 09 | 2026-12-14 | Kết nối Frontend qua Next.js `rewrites` proxy (`8083`/`8085`) & cờ `NEXT_PUBLIC_API_MODE=real` | Frontend & API Gateway | Đã nối (chờ báo nhóm) |
 
 ---
 
@@ -84,3 +85,12 @@ File này ghi nhận **toàn bộ các điểm mâu thuẫn đã được chuẩ
   3. Cung cấp profile `dev-stub` giả lập phản hồi của `auth-user-service` và `cv-service` để `job-recruitment-service` chạy & kiểm thử độc lập khi 2 service kia chưa hoàn thiện.
 - **Lý do:** Hoàn thiện đúng luồng giao tiếp Mục 1.3 và đảm bảo không bị tắc tiến độ nhóm khi phát triển song song.
 - **Cần báo ai:** Bạn làm **`cv-service`** và **`auth-user-service`**.
+
+### 09. Kết nối Frontend bằng Next.js `rewrites` proxy & cờ `NEXT_PUBLIC_API_MODE=real`
+- **Tài liệu gốc:** Kiến trúc mục tiêu đi qua `api-gateway` (port `8080`), nhưng hiện tại repo nhóm chưa có module `api-gateway` và `frontend/lib/store.js` đang chạy 100% Mock Store.
+- **Quyết định chọn:**
+  1. Bổ sung `rewrites()` trong `frontend/next.config.mjs` chuyển tiếp trực tiếp các endpoint `/api/**` sang `job-recruitment-service` (`8083`) và `subscription-service` (`8085`) ngay trên `localhost:3000` (tránh lỗi CORS; sau này có `api-gateway` chỉ cần đổi 2 biến môi trường `JOB_SERVICE_URL` và `SUBSCRIPTION_SERVICE_URL` sang `http://localhost:8080`).
+  2. Tạo `frontend/lib/apiClient.js` tự gắn header `X-User-Id` & `X-User-Role` từ phiên đăng nhập demo và ánh xạ các khác biệt nhỏ về tên/kiểu trường (`Plan.active <-> isActive`, `ReportStatus.REVIEWED <-> REVIEWING`, `Job.requirements`/`benefits` dạng chuỗi <-> mảng dòng).
+  3. Chỉ nối các action thuộc 2 service trong `frontend/lib/store.js` & `frontend/components/subscription-view.jsx` khi bật `NEXT_PUBLIC_API_MODE=real` (mặc định tắt hoặc để `mock` sẽ chạy 100% Mock Store như cũ, không ảnh hưởng phần `auth`, `cv`, `matching`, `interview AI` của các thành viên khác).
+- **Lý do:** Giúp nhóm chạy demo thực tế Frontend ↔ Backend ↔ MySQL ngay lập tức mà không chờ `api-gateway` và không phá vỡ giao diện mock của các phần chưa nối.
+- **Cần báo ai:** Bạn làm **Frontend** và người dựng **API Gateway**.

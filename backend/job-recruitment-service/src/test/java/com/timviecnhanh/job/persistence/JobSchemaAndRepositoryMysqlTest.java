@@ -121,20 +121,13 @@ class JobSchemaAndRepositoryMysqlTest {
                 .build());
         assertThat(jobReportRepository.countByJobIdAndStatus(job.getId(), ReportStatus.OPEN)).isEqualTo(1);
 
-        // Ứng tuyển + kiểm tra UNIQUE(job_id, candidate_id) chống nộp trùng
+        // Ứng tuyển lần đầu thành công
         applicationRepository.saveAndFlush(Application.builder()
                 .job(job)
                 .candidateId(1001L)
                 .cvId(201L)
                 .status(ApplicationStatus.PENDING)
                 .build());
-        assertThatThrownBy(() -> applicationRepository.saveAndFlush(Application.builder()
-                .job(job)
-                .candidateId(1001L)
-                .cvId(202L)
-                .status(ApplicationStatus.PENDING)
-                .build()))
-                .isInstanceOf(DataIntegrityViolationException.class);
 
         // Lời mời + kiểm tra tồn tại
         jobInvitationRepository.saveAndFlush(JobInvitation.builder()
@@ -145,6 +138,15 @@ class JobSchemaAndRepositoryMysqlTest {
                 .status(InvitationStatus.SENT)
                 .build());
         assertThat(jobInvitationRepository.existsByJobIdAndCandidateId(job.getId(), 1002L)).isTrue();
+
+        // Kiểm tra UNIQUE(job_id, candidate_id) chống nộp trùng (chạy cuối cùng vì sau exception Hibernate không flush tiếp được trong cùng session)
+        assertThatThrownBy(() -> applicationRepository.saveAndFlush(Application.builder()
+                .job(job)
+                .candidateId(1001L)
+                .cvId(202L)
+                .status(ApplicationStatus.PENDING)
+                .build()))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
