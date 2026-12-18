@@ -37,6 +37,7 @@ import {
   mapInvitationFromBackend,
   mapReportFromBackend,
   mapTransactionFromBackend,
+  mapDiscoverableCandidateFromBackend,
 } from "@/lib/apiClient";
 
 const initialState = {
@@ -159,6 +160,7 @@ export async function syncFromBackend(session) {
   };
 
   // 1. Dữ liệu công khai (plans, skills, published jobs)
+  let publicJobsFromApi = null;
   await Promise.allSettled([
     apiRequest("/api/plans").then((data) => {
       if (Array.isArray(data) && data.length > 0) {
@@ -172,8 +174,11 @@ export async function syncFromBackend(session) {
     }),
     apiRequest("/api/jobs?size=50").then((data) => {
       const items = data?.content;
-      if (Array.isArray(items) && items.length > 0) {
-        setState((s) => ({ jobs: mergeById(s.jobs, items.map(mapJobFromBackend)) }));
+      if (Array.isArray(items)) {
+        publicJobsFromApi = items.map(mapJobFromBackend);
+        if (!session?.id || session.role === "CANDIDATE") {
+          setState({ jobs: publicJobsFromApi });
+        }
       }
     }),
   ]);
@@ -202,7 +207,7 @@ export async function syncFromBackend(session) {
     }),
     apiRequest("/api/payments/me?size=50", { session }).then((data) => {
       const items = data?.content;
-      if (Array.isArray(items) && items.length > 0) {
+      if (Array.isArray(items)) {
         const mapped = items.map((t) => mapTransactionFromBackend(t, session.id));
         setState((s) => ({
           transactions: [...mapped, ...s.transactions.filter((x) => x.userId !== session.id)],
@@ -216,67 +221,125 @@ export async function syncFromBackend(session) {
     await Promise.allSettled([
       apiRequest("/api/candidates/me/applications?size=50", { session }).then((data) => {
         const items = data?.content;
-        if (Array.isArray(items) && items.length > 0) {
+        if (Array.isArray(items)) {
           setState((s) => ({
-            applications: mergeById(s.applications, items.map((a) => mapApplicationFromBackend(a, s.users))),
+            applications: items.map((a) => mapApplicationFromBackend(a, s.users)),
           }));
         }
       }),
       apiRequest("/api/candidates/me/invitations?size=50", { session }).then((data) => {
         const items = data?.content;
-        if (Array.isArray(items) && items.length > 0) {
-          setState((s) => ({ invitations: mergeById(s.invitations, items.map(mapInvitationFromBackend)) }));
+        if (Array.isArray(items)) {
+          setState({ invitations: items.map(mapInvitationFromBackend) });
         }
       }),
     ]);
   } else if (session.role === "RECRUITER") {
+    let loadedCompany = null;
+    let loadedJobs = [];
+    let loadedInvites = [];
     await Promise.allSettled([
       apiRequest("/api/companies/me", { session }).then((comp) => {
         if (comp?.id) {
-          const mapped = mapCompanyFromBackend(comp);
+          loadedCompany = mapCompanyFromBackend(comp);
           setState((s) => ({
-            companies: mergeById(s.companies, [mapped]),
-            session: s.session ? { ...s.session, companyId: mapped.id } : s.session,
+            companies: mergeById(s.companies, [loadedCompany]),
+            session: s.session ? { ...s.session, companyId: loadedCompany.id } : s.session,
           }));
         }
       }),
       apiRequest("/api/recruiter/jobs?size=50", { session }).then((data) => {
         const items = data?.content;
-        if (Array.isArray(items) && items.length > 0) {
-          setState((s) => ({ jobs: mergeById(s.jobs, items.map(mapJobFromBackend)) }));
+        if (Array.isArray(items)) {
+          loadedJobs = items.map(mapJobFromBackend);
+          const baseJobs = Array.isArray(publicJobsFromApi) ? publicJobsFromApi : [];
+          setState({ jobs: mergeById(baseJobs, loadedJobs) });
         }
       }),
       apiRequest("/api/recruiter/invitations?size=50", { session }).then((data) => {
         const items = data?.content;
-        if (Array.isArray(items) && items.length > 0) {
-          setState((s) => ({ invitations: mergeById(s.invitations, items.map(mapInvitationFromBackend)) }));
+        if (Array.isArray(items)) {
+          loadedInvites = items.map(mapInvitationFromBackend);
+          setState({ invitations: loadedInvites });
         }
       }),
     ]);
+
+    // Tải đơn ứng tuyển thật cho từng tin tuyển dụng của Recruiter
+    if (loadedJobs.length > 0) {
+      const appResults = await Promise.allSettled(
+        loadedJobs.map((j) => apiRequest(`/api/recruiter/jobs/${j.id}/applications?size=50`, { session }))
+      );
+      const collected = [];
+      for (const r of appResults) {
+        if (r.status === "fulfilled" && Array.isArray(r.value?.content)) {
+          collected.push(...r.value.content);
+        }
+      }
+      setState((s) => ({
+        applications: collected.map((a) => mapApplicationFromBackend(a, s.users)),
+      }));
+    }
+
+    // Mở khóa thông tin liên hệ thật từ auth-user-service cho các lời mời đã ACCEPTED
+    const acceptedInvites = loadedInvites.filter((inv) => inv.status === "ACCEPTED");
+    if (acceptedInvites.length > 0) {
+      await Promise.allSettled(
+        acceptedInvites.map((inv) =>
+          apiRequest(`/api/invitations/${inv.id}/contact`, { session }).then((contact) => {
+            if (contact?.candidateId) {
+              setState((s) => {
+                const exists = s.candidates.some((c) => c.id === contact.candidateId);
+                const patched = exists
+                  ? s.candidates.map((c) =>
+                      c.id === contact.candidateId
+                        ? { ...c, fullName: contact.fullName, email: contact.email, phone: contact.phone }
+                        : c
+                    )
+                  : [
+                      ...s.candidates,
+                      {
+                        id: contact.candidateId,
+                        anonCode: `UV-${contact.candidateId}`,
+                        fullName: contact.fullName,
+                        email: contact.email,
+                        phone: contact.phone,
+                        university: contact.university || "",
+                        major: contact.major || "",
+                        skillIds: [],
+                      },
+                    ];
+                return { candidates: patched };
+              });
+            }
+          })
+        )
+      );
+    }
   } else if (session.role === "ADMIN") {
     await Promise.allSettled([
       apiRequest("/api/admin/companies?size=50", { session }).then((data) => {
         const items = data?.content;
-        if (Array.isArray(items) && items.length > 0) {
-          setState((s) => ({ companies: mergeById(s.companies, items.map(mapCompanyFromBackend)) }));
+        if (Array.isArray(items)) {
+          setState({ companies: items.map(mapCompanyFromBackend) });
         }
       }),
       apiRequest("/api/admin/jobs?size=50", { session }).then((data) => {
         const items = data?.content;
-        if (Array.isArray(items) && items.length > 0) {
-          setState((s) => ({ jobs: mergeById(s.jobs, items.map(mapJobFromBackend)) }));
+        if (Array.isArray(items)) {
+          setState({ jobs: items.map(mapJobFromBackend) });
         }
       }),
       apiRequest("/api/admin/reports?size=50", { session }).then((data) => {
         const items = data?.content;
-        if (Array.isArray(items) && items.length > 0) {
-          setState((s) => ({ reports: mergeById(s.reports, items.map(mapReportFromBackend)) }));
+        if (Array.isArray(items)) {
+          setState({ reports: items.map(mapReportFromBackend) });
         }
       }),
       apiRequest("/api/admin/access-logs?size=50", { session }).then((data) => {
         const items = data?.content;
-        if (Array.isArray(items) && items.length > 0) {
-          setState((s) => ({ accessLogs: mergeById(s.accessLogs, items) }));
+        if (Array.isArray(items)) {
+          setState({ accessLogs: items });
         }
       }),
     ]);
@@ -380,11 +443,20 @@ export async function createCheckout(userId, planCode, paymentMethod = "SANDBOX"
 /** Mô phỏng Payment Gateway gọi Webhook. Frontend KHÔNG bao giờ tự đổi trạng thái sang PAID. */
 export async function simulateWebhook(orderCode, outcome = "PAID", { validSignature = true } = {}) {
   if (isRealApiEnabled() && state.session) {
+    const resultCode = outcome === "PAID" ? "SUCCESS" : "FAILED";
+    const tx = state.transactions.find((t) => t.orderCode === orderCode);
     if (!validSignature) {
       try {
         await apiRequest("/api/payments/webhook", {
           method: "POST",
-          body: { orderCode, status: outcome, gatewayTransactionId: "INVALID-SIG-TEST", signature: "invalid-signature" },
+          body: {
+            orderCode,
+            amountVnd: tx?.amountVnd || 39000,
+            gatewayTransactionId: "INVALID-SIG-TEST",
+            resultCode,
+            paymentMethod: tx?.paymentMethod || "SANDBOX",
+            signature: "invalid-signature",
+          },
         });
       } catch (err) {
         toast(err.message || "Webhook bị từ chối: chữ ký bảo mật không hợp lệ.", "danger");
@@ -395,7 +467,7 @@ export async function simulateWebhook(orderCode, outcome = "PAID", { validSignat
       const res = await apiRequest("/api/payments/sandbox/simulate", {
         method: "POST",
         session: state.session,
-        body: { orderCode, outcome },
+        body: { orderCode, resultCode },
       });
       await syncFromBackend(state.session);
       if (outcome === "PAID") toast("Thanh toán thành công – Backend đã xác minh Webhook và kích hoạt gói.");
@@ -533,6 +605,35 @@ export function recruiterQuota(userId) {
   return { used: sub?.discoveryViewsUsed || 0, max: plan?.maxCandidateDiscoveryViews || 0, active: !!sub && sub.status === "ACTIVE" };
 }
 
+export async function loadRecruiterDiscovery() {
+  if (!isRealApiEnabled() || !state.session || state.session.role !== "RECRUITER") return;
+  try {
+    const disc = await apiRequest("/api/recruiter/discovery?size=20", { session: state.session });
+    if (disc) {
+      setState((s) => {
+        const incoming = Array.isArray(disc.candidates)
+          ? disc.candidates.map((c) => mapDiscoverableCandidateFromBackend(c, s.skills))
+          : [];
+        return {
+          candidates: incoming,
+          subscriptions: {
+            ...s.subscriptions,
+            [state.session.id]: {
+              ...(s.subscriptions[state.session.id] || { userId: state.session.id, interviewsUsed: 0 }),
+              planCode: disc.planCode || s.subscriptions[state.session.id]?.planCode,
+              discoveryViewsUsed: disc.distinctCandidatesViewedThisMonth ?? 0,
+            },
+          },
+        };
+      });
+    }
+  } catch (err) {
+    if (err?.status === 429) {
+      toast(err.message || "Phát hiện tần suất xem hồ sơ bất thường, vui lòng thử lại sau.", "warning");
+    }
+  }
+}
+
 export function viewCandidate(recruiterId, candidateId, action = "VIEW_SUMMARY") {
   const seen = state.viewedCandidates[recruiterId] || [];
   const q = recruiterQuota(recruiterId);
@@ -541,9 +642,22 @@ export function viewCandidate(recruiterId, candidateId, action = "VIEW_SUMMARY")
     toast("Đã hết lượt xem hồ sơ trong chu kỳ. Vui lòng nâng cấp gói hoặc chờ chu kỳ tiếp theo.", "danger");
     return { ok: false, error: "QUOTA" };
   }
+  if (isRealApiEnabled() && state.session) {
+    const cand = state.candidates.find((c) => c.id === candidateId);
+    const cvId = cand?.primaryCvId || 5001;
+    apiRequest(`/api/recruiter/discovery/candidates/${candidateId}/cv/${cvId}`, { session: state.session })
+      .then((cvSummary) => {
+        if (cvSummary?.summary) {
+          setState((s) => ({
+            candidates: s.candidates.map((c) => (c.id === candidateId ? { ...c, summary: cvSummary.summary } : c)),
+          }));
+        }
+      })
+      .catch((err) => toast(err.message || "Không thể ghi nhận lượt xem hồ sơ.", "warning"));
+  }
   const id = nextId(state.accessLogs, 80000);
   setState((s) => ({
-    accessLogs: [{ id, recruiterId, candidateId, actionType: action, ipAddress: "115.79.210.45", accessedAt: nowIso(), flagged: false }, ...s.accessLogs],
+    accessLogs: [{ id, recruiterId, candidateId, actionType: action, ipAddress: "127.0.0.1", accessedAt: nowIso(), flagged: false }, ...s.accessLogs],
     viewedCandidates: first ? { ...s.viewedCandidates, [recruiterId]: [...seen, candidateId] } : s.viewedCandidates,
     subscriptions: first ? { ...s.subscriptions, [recruiterId]: { ...s.subscriptions[recruiterId], discoveryViewsUsed: q.used + 1 } } : s.subscriptions,
   }));
@@ -995,6 +1109,14 @@ export function updateTemplate(id, patch) {
 }
 export function updatePlan(id, patch) {
   if (isRealApiEnabled() && state.session) {
+    if (patch.isActive !== undefined && Object.keys(patch).length === 1) {
+      apiRequest(`/api/admin/plans/${id}/status?active=${!!patch.isActive}`, { method: "PATCH", session: state.session })
+        .then((data) => {
+          setState((s) => ({ plans: upsertBy(s.plans, id, mapPlanFromBackend(data, s.plans)) }));
+        })
+        .catch((err) => toast(err.message || "Không thể đổi trạng thái gói dịch vụ.", "danger"));
+      return;
+    }
     const cur = state.plans.find((p) => p.id === id) || {};
     const body = {
       name: patch.name ?? cur.name,

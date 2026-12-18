@@ -19,7 +19,8 @@ File này ghi nhận **toàn bộ các điểm mâu thuẫn đã được chuẩ
 | 06 | 2026-12-11 | Cách tính quota Discovery B2B & ngưỡng chống crawl (UC-04) | Frontend, Admin | Cần báo nhóm |
 | 07 | 2026-12-11 | Tự động hết hạn lời mời `EXPIRED` sau 14 ngày (UC-04 A4) | Frontend | Cần báo nhóm |
 | 08 | 2026-12-11 | Bổ sung hợp đồng Internal API với `cv-service` & `auth-user-service` | `cv-service`, `auth-user-service` | Cần báo nhóm |
-| 09 | 2026-12-14 | Kết nối Frontend qua Next.js `rewrites` proxy (`8083`/`8085`) & cờ `NEXT_PUBLIC_API_MODE=real` | Frontend & API Gateway | Đã nối (chờ báo nhóm) |
+| 09 | 2026-12-14 | Kết nối Frontend qua Next.js `rewrites` proxy (`8083`/`8085`) & cờ `NEXT_PUBLIC_API_MODE=real` | Frontend & API Gateway | Đã nối & kiểm thử E2E |
+| 10 | 2026-12-18 | Bổ sung `DevJobSeedRunner` (`@Profile("dev")`) khởi tạo dữ liệu mẫu khớp tài khoản demo Frontend | Toàn đội khi chạy demo `dev` | Cần báo nhóm |
 
 ---
 
@@ -87,10 +88,16 @@ File này ghi nhận **toàn bộ các điểm mâu thuẫn đã được chuẩ
 - **Cần báo ai:** Bạn làm **`cv-service`** và **`auth-user-service`**.
 
 ### 09. Kết nối Frontend bằng Next.js `rewrites` proxy & cờ `NEXT_PUBLIC_API_MODE=real`
-- **Tài liệu gốc:** Kiến trúc mục tiêu đi qua `api-gateway` (port `8080`), nhưng hiện tại repo nhóm chưa có module `api-gateway` và `frontend/lib/store.js` đang chạy 100% Mock Store.
+- **Tài liệu gốc:** Kiến trúc mục tiêu đi qua `api-gateway` (port `8080`), nhưng hiện tại repo nhóm chưa có module `api-gateway` và Frontend đang chạy Mock Store (`lib/store.js`, `lib/mockData.js`).
 - **Quyết định chọn:**
   1. Bổ sung `rewrites()` trong `frontend/next.config.mjs` chuyển tiếp trực tiếp các endpoint `/api/**` sang `job-recruitment-service` (`8083`) và `subscription-service` (`8085`) ngay trên `localhost:3000` (tránh lỗi CORS; sau này có `api-gateway` chỉ cần đổi 2 biến môi trường `JOB_SERVICE_URL` và `SUBSCRIPTION_SERVICE_URL` sang `http://localhost:8080`).
   2. Tạo `frontend/lib/apiClient.js` tự gắn header `X-User-Id` & `X-User-Role` từ phiên đăng nhập demo và ánh xạ các khác biệt nhỏ về tên/kiểu trường (`Plan.active <-> isActive`, `ReportStatus.REVIEWED <-> REVIEWING`, `Job.requirements`/`benefits` dạng chuỗi <-> mảng dòng).
-  3. Chỉ nối các action thuộc 2 service trong `frontend/lib/store.js` & `frontend/components/subscription-view.jsx` khi bật `NEXT_PUBLIC_API_MODE=real` (mặc định tắt hoặc để `mock` sẽ chạy 100% Mock Store như cũ, không ảnh hưởng phần `auth`, `cv`, `matching`, `interview AI` của các thành viên khác).
+  3. Chỉ nối các action thuộc 2 service trong `frontend/lib/store.js`, `frontend/components/subscription-view.jsx`, `frontend/components/JobsExplorer.jsx`, `frontend/components/ApplyModal.jsx` và `frontend/app/recruiter/discovery/page-client.jsx` khi bật `NEXT_PUBLIC_API_MODE=real` (nếu đổi về `mock` sẽ quay lại 100% dữ liệu tĩnh như cũ, không ảnh hưởng phần `auth`, `cv`, `matching`, `interview AI` của các thành viên khác).
 - **Lý do:** Giúp nhóm chạy demo thực tế Frontend ↔ Backend ↔ MySQL ngay lập tức mà không chờ `api-gateway` và không phá vỡ giao diện mock của các phần chưa nối.
 - **Cần báo ai:** Bạn làm **Frontend** và người dựng **API Gateway**.
+
+### 10. Bổ sung `DevJobSeedRunner` (`@Profile("dev")`) khởi tạo dữ liệu mẫu khớp Frontend
+- **Tài liệu gốc:** Flyway `V2__seed_skills.sql` mới seed 7 kỹ năng chuẩn, chưa có dữ liệu mẫu công ty/tin tuyển dụng/đơn ứng tuyển/báo cáo nên khi nối với Frontend ban đầu `/api/jobs` bị rỗng.
+- **Quyết định chọn:** Thêm `DevJobSeedRunner` (chỉ chạy ở profile `dev` khi bảng `companies` & `jobs` đang trống) để tạo sẵn 3 doanh nghiệp (`2005` Sao Việt `VERIFIED`, `2006` QuickEarn `UNVERIFIED`, `2007` Nam Á `PENDING`), 4 tin tuyển dụng (gồm 1 tin `HIGH_CAUTION` bị báo cáo đòi cọc), 1 đơn ứng tuyển (`502`) và 1 báo cáo mở (`503`). Tuyệt đối không chạy ở profile `test` hoặc `prod`.
+- **Lý do:** Đảm bảo người chấm và cả nhóm chỉ cần bật `dev,dev-stub` là thấy đầy đủ luồng thật trên UI ngay lập tức.
+- **Cần báo ai:** Toàn nhóm khi chạy demo môi trường `dev`.

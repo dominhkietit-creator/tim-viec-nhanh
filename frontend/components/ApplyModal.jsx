@@ -1,6 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { applyJob } from "@/lib/store";
+import { useSession } from "@/lib/hooks";
+import { isRealApiEnabled } from "@/lib/apiClient";
 import {
   CloseIcon,
   CheckCircleIcon,
@@ -10,22 +13,36 @@ import {
 } from "./Icons";
 
 const CV_VERSIONS = [
-  { id: "v3", name: "CV_Frontend_NextJS_v3.pdf", updated: "Cập nhật 2 ngày trước", score: 94 },
-  { id: "v2", name: "CV_Fullstack_Intern_v2.pdf", updated: "Cập nhật 1 tuần trước", score: 86 },
+  { id: 101, name: "CV_Frontend_NextJS_v3.pdf", updated: "Cập nhật 2 ngày trước", score: 94 },
+  { id: 102, name: "CV_Fullstack_Intern_v2.pdf", updated: "Cập nhật 1 tuần trước", score: 86 },
 ];
 
 export default function ApplyModal({ job, onClose }) {
+  const session = useSession();
   const [selectedCv, setSelectedCv] = useState(CV_VERSIONS[0].id);
   const [note, setNote] = useState(
     "Xin chào anh/chị tuyển dụng, em rất ấn tượng với sản phẩm của công ty và tin rằng kinh nghiệm React/Next.js của em phù hợp với vị trí này."
   );
   const [allowAi, setAllowAi] = useState(true);
   const [submitted, setSubmitted] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
   if (!job) return null;
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    setErrorMsg("");
+    if (isRealApiEnabled() && typeof job.id === "number") {
+      if (!session || session.role !== "CANDIDATE") {
+        setErrorMsg("Vui lòng đăng nhập tài khoản Ứng viên (tại /login) trước khi nộp hồ sơ thật.");
+        return;
+      }
+      const res = applyJob(session.id, job.id, Number(selectedCv), note);
+      if (!res?.ok) {
+        setErrorMsg(res?.error || "Không thể nộp hồ sơ vào tin tuyển dụng này.");
+        return;
+      }
+    }
     setSubmitted(true);
   };
 
@@ -88,6 +105,11 @@ export default function ApplyModal({ job, onClose }) {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+            {errorMsg && (
+              <div className="rounded-xl border border-brand-red-border bg-brand-red-soft px-3.5 py-2.5 text-xs font-semibold text-brand-red">
+                {errorMsg}
+              </div>
+            )}
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-ink-secondary">
                 Chọn phiên bản CV ứng tuyển
