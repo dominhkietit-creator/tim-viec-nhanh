@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { JOBS } from "@/lib/mockData";
 import { useSavedJobs } from "@/lib/useSavedJobs";
+import { useStore, hydrateSession, syncFromBackend, getState } from "@/lib/store";
+import { isRealApiEnabled } from "@/lib/apiClient";
 import JobCard from "./JobCard";
 import ApplyModal from "./ApplyModal";
 import {
@@ -23,20 +25,110 @@ import {
 const LOCATIONS = ["Tất cả địa điểm", "Hồ Chí Minh", "Đà Nẵng", "Hải Phòng", "Hà Nội"];
 const CATEGORIES = ["Tất cả ngành", "CNTT", "Marketing", "Thực tập sinh"];
 
+const WORK_TYPE_LABELS = {
+  FULL_TIME: "Toàn thời gian",
+  PART_TIME: "Bán thời gian",
+  INTERNSHIP: "Thực tập sinh",
+  REMOTE: "Làm việc từ xa",
+  HYBRID: "Kết hợp (Hybrid)",
+};
+
+const LEVEL_LABELS = {
+  INTERN: "Thực tập sinh (Intern)",
+  FRESHER: "Fresher",
+  JUNIOR: "Junior",
+  MIDDLE: "Middle",
+  SENIOR: "Senior",
+};
+
+function normalizeLocation(loc) {
+  if (!loc) return "Hồ Chí Minh";
+  return loc.replace(/^TP\.\s*/i, "").trim();
+}
+
+function formatBackendSalary(j) {
+  if (j.salaryNegotiable || (!j.salaryMin && !j.salaryMax)) return "Thỏa thuận";
+  const toM = (v) => Math.round((v / 1_000_000) * 10) / 10;
+  if (j.salaryMin && j.salaryMax) return `${toM(j.salaryMin)} – ${toM(j.salaryMax)} triệu/tháng`;
+  if (j.salaryMin) return `Từ ${toM(j.salaryMin)} triệu/tháng`;
+  return `Tới ${toM(j.salaryMax)} triệu/tháng`;
+}
+
 export default function JobsExplorer() {
   const searchParams = useSearchParams();
+  const storeJobs = useStore((s) => s.jobs);
+  const storeCompanies = useStore((s) => s.companies);
+  const storeSkills = useStore((s) => s.skills);
   const [query, setQuery] = useState(searchParams.get("q") || "");
   const [location, setLocation] = useState(searchParams.get("loc") || "Tất cả địa điểm");
   const [category, setCategory] = useState("Tất cả ngành");
   const [onlyUrgent, setOnlyUrgent] = useState(false);
   const [sortBy, setSortBy] = useState("match");
   const { savedIds, toggleSave } = useSavedJobs();
-  const [selectedId, setSelectedId] = useState(JOBS[0].id);
+  const [selectedId, setSelectedId] = useState(null);
   const [applyingJob, setApplyingJob] = useState(null);
+
+  useEffect(() => {
+    if (!getState().ready) {
+      hydrateSession();
+    } else if (isRealApiEnabled()) {
+      syncFromBackend(getState().session);
+    }
+  }, []);
+
+  const sourceJobs = useMemo(() => {
+    if (!isRealApiEnabled()) return JOBS;
+    const published = storeJobs.filter((j) => j.status === "PUBLISHED");
+    if (published.length === 0) return JOBS;
+
+    return published.map((j) => {
+      const comp = storeCompanies.find((c) => c.id === j.companyId);
+      const companyTitle = j.companyName || comp?.name || `Doanh nghiệp #${j.companyId}`;
+      const skillNames = (j.skills || []).map(
+        (s) => s.skillName || storeSkills.find((k) => k.id === s.skillId)?.name || `#${s.skillId}`
+      );
+      const code = companyTitle
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(-2)
+        .map((w) => w[0])
+        .join("")
+        .toUpperCase()
+        .slice(0, 3) || "TVN";
+      return {
+        id: j.id,
+        slug: j.slug,
+        title: j.title,
+        company: companyTitle,
+        companyBrand: "fpt",
+        companyCode: code,
+        verified: j.companyVerificationStatus === "VERIFIED" || comp?.verificationStatus === "VERIFIED",
+        location: normalizeLocation(j.location),
+        workType: WORK_TYPE_LABELS[j.workType] || j.workType,
+        salary: formatBackendSalary(j),
+        salaryMin: j.salaryMin ? Math.round(j.salaryMin / 1_000_000) : 0,
+        category: j.level === "INTERN" ? "Thực tập sinh" : "CNTT",
+        level: LEVEL_LABELS[j.level] || j.level,
+        postedAgo: j.postedAt || "Mới đăng",
+        urgent: j.riskLevel === "LOW",
+        badgeType: j.riskLevel === "LOW" ? "new" : "top",
+        badgeLabel: j.riskLevel === "LOW" ? "Minh bạch" : j.riskLevel === "NEEDS_VERIFICATION" ? "Cần kiểm chứng" : "Cần cẩn trọng",
+        matchScore: 90,
+        skills: skillNames.length ? skillNames : ["CNTT"],
+        matchedSkills: skillNames,
+        missingSkills: [],
+        summary: j.description,
+        requirements: j.requirements?.length ? j.requirements : ["Trao đổi chi tiết khi phỏng vấn."],
+        benefits: j.benefits?.length ? j.benefits : ["Lương thưởng và quyền lợi theo quy định."],
+        riskLevel: j.riskLevel,
+        riskSignals: j.riskSignals || [],
+      };
+    });
+  }, [storeJobs, storeCompanies, storeSkills]);
 
   const filteredJobs = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = JOBS.filter((job) => {
+    const list = sourceJobs.filter((job) => {
       if (onlyUrgent && !job.urgent) return false;
       if (location !== "Tất cả địa điểm" && job.location !== location) return false;
       if (category !== "Tất cả ngành" && job.category !== category) return false;
@@ -54,7 +146,7 @@ export default function JobsExplorer() {
       return [...list].sort((a, b) => b.salaryMin - a.salaryMin);
     }
     return list;
-  }, [query, location, category, onlyUrgent, sortBy]);
+  }, [sourceJobs, query, location, category, onlyUrgent, sortBy]);
 
   const activeJob =
     filteredJobs.find((j) => j.id === selectedId) || filteredJobs[0] || null;

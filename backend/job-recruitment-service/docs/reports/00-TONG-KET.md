@@ -40,7 +40,10 @@
 Đã cấu hình cầu nối **an toàn, không đụng phần mock của các thành viên khác** và **không dính lỗi CORS**:
 - `frontend/next.config.mjs`: thêm `rewrites()` chuyển tiếp `/api/**` sang `localhost:8085` (`subscription-service`) và `localhost:8083` (`job-recruitment-service`).
 - `frontend/lib/apiClient.js`: bộ gọi HTTP chuẩn `ApiResponse<T>`, tự động đính kèm `X-User-Id` & `X-User-Role` từ phiên đăng nhập hiện tại và ánh xạ DTO về đúng cấu trúc Store.
-- `frontend/lib/store.js` & `frontend/components/subscription-view.jsx`: nối các action của 2 service khi đặt `NEXT_PUBLIC_API_MODE=real` trong `frontend/.env.local` (tắt về `mock` là quay lại 100% dữ liệu tĩnh ban đầu).
+- `frontend/lib/store.js`, `frontend/components/subscription-view.jsx`, `frontend/components/JobsExplorer.jsx`, `frontend/components/ApplyModal.jsx`, `frontend/app/recruiter/discovery/page-client.jsx`: nối đầy đủ các luồng thuộc 2 service khi đặt `NEXT_PUBLIC_API_MODE=real` trong `frontend/.env.local` (đổi về `mock` là quay lại 100% dữ liệu tĩnh ban đầu).
+- **Kết quả kiểm thử E2E trên trình duyệt (`http://localhost:3000`, ngày 18/12/2026):**
+  - Nhà tuyển dụng (`Phạm Thu Hà`): `/recruiter/jobs`, `/recruiter/applications`, `/recruiter/discovery` (3 ứng viên stub + quota B2B), `/recruiter/subscription` (`POST /api/payments/checkout` -> `201`, `POST /api/payments/sandbox/simulate` -> `200`, giao dịch chuyển `PAID` và tự động gia hạn gói tới `16/02/2027` trong MySQL) đều hoạt động ổn định.
+  - Quản trị viên (`/admin/companies`, `/admin/jobs`, `/admin/reports`, `/admin/skills`, `/admin/plans`): hiển thị chính xác toàn bộ dữ liệu thật từ `tvn_job_db` và `tvn_sub_db`, không có lỗi JS console.
 
 ### Hướng dẫn chạy full 3 phần cùng lúc trên máy local
 1. **Bật MySQL** trong Laragon (port `3306`).

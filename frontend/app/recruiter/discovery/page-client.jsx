@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ShieldCheck, Lock, Search, Eye, Send, Mail, Phone, GraduationCap, MapPin, History, Crown, BadgeCheck } from "lucide-react";
 import { Alert, Avatar, Badge, Button, Card, CardHeader, EmptyState, Modal, PageHeader, ProgressBar, Select, SkillChip, Textarea } from "@/components/ui";
-import { useStore, viewCandidate, sendInvitation, recruiterQuota } from "@/lib/store";
+import { useStore, viewCandidate, sendInvitation, recruiterQuota, loadRecruiterDiscovery } from "@/lib/store";
 import { useSession, useMyCompany } from "@/lib/hooks";
 import { useSkillName } from "@/components/job-parts";
 import { EDUCATION, WORK_TYPES, ACTION_TYPE, formatDateTime } from "@/lib/format";
@@ -20,6 +20,10 @@ export default function DiscoveryPage() {
   const viewed = useStore((s) => s.viewedCandidates);
   useStore((s) => s.subscriptions);
   const skillName = useSkillName();
+
+  useEffect(() => {
+    loadRecruiterDiscovery();
+  }, [session.id]);
 
   const myJobs = useMemo(() => jobs.filter((j) => j.companyId === session.companyId && j.status === "PUBLISHED"), [jobs, session.companyId]);
   const [jobId, setJobId] = useState("");

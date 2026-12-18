@@ -83,6 +83,8 @@ export function mapJobFromBackend(j) {
   return {
     id: j.id,
     companyId: j.companyId,
+    companyName: j.companyName || null,
+    companyVerificationStatus: j.companyVerificationStatus || null,
     postedBy: j.postedBy,
     title: j.title,
     slug: j.slug,
@@ -107,10 +109,45 @@ export function mapJobFromBackend(j) {
     skills: Array.isArray(j.skills)
       ? j.skills.map((s) => ({
           skillId: s.skillId,
+          skillName: s.skillName || null,
           isRequired: s.required ?? s.isRequired ?? true,
           weight: s.weight ?? 3,
         }))
       : [],
+  };
+}
+
+export function mapDiscoverableCandidateFromBackend(c, skillsDict = []) {
+  const rawSkills = Array.isArray(c.skills) ? c.skills : [];
+  const skillIds = rawSkills
+    .map((name) => {
+      const lower = String(name).trim().toLowerCase();
+      const found = skillsDict.find(
+        (s) =>
+          s.name?.toLowerCase() === lower ||
+          s.normalizedName?.toLowerCase() === lower ||
+          (Array.isArray(s.aliases) && s.aliases.some((a) => String(a).toLowerCase() === lower))
+      );
+      return found?.id;
+    })
+    .filter(Boolean);
+
+  return {
+    id: c.candidateId,
+    anonCode: `UV-${c.candidateId}`,
+    university: c.university || "",
+    major: c.major || "",
+    educationLevel: c.educationLevel || "COLLEGE",
+    graduationYear: 2026,
+    desiredPosition: c.desiredPosition || "",
+    desiredLocation: c.desiredLocation || "",
+    desiredWorkType: c.desiredWorkType || "INTERNSHIP",
+    primaryCvId: c.primaryCvId || null,
+    skillIds,
+    skillNames: rawSkills,
+    experienceMonths: c.experienceMonths ?? 0,
+    projectCount: 1,
+    summary: rawSkills.length ? `Kỹ năng nổi bật: ${rawSkills.join(", ")}.` : "Ứng viên sẵn sàng nhận lời mời phù hợp.",
   };
 }
 
