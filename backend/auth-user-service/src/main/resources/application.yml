@@ -1,0 +1,47 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: auth-user-service
+  datasource:
+    url: jdbc:mysql://localhost:3306/tvn_user_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Ho_Chi_Minh
+    username: root
+    password: 123456
+  jpa:
+    show-sql: true
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+    open-in-view: false
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: ducphuong24032020@gmail.com
+    password: csan iuru gdec ubir
+    properties.mail.smtp.auth: true
+    properties.mail.smtp.starttls.enable: true
+
+
+jwt:
+  # >= 32 ky tu. api-gateway phai dung CHUNG secret nay de verify token
+  secret: ${JWT_SECRET:change-me-please-use-a-long-random-secret-key-123456}
+  access-expiration-ms: 900000
+  refresh-expiration-ms: 604800000
+  verify-expiration-ms: 86400000      # token xác thực email: 24 giờ
+  reset-expiration-ms: 1800000        # token đặt lại mật khẩu: 30 phút
+
+app:
+  frontend-url: http://localhost:3000   # dùng để tạo liên kết trong email
+  mail:
+    from: no-reply@tvn.vn
+  dev:
+    expose-tokens: true                 # CHỈ DEV: trả token trong response để test Postman. Tắt khi triển khai thật
+  admin:                                # tài khoản ADMIN tạo sẵn khi khởi động (để trống email/password để tắt)
+    email: ${ADMIN_EMAIL:admin@tvn.vn}
+    password: ${ADMIN_PASSWORD:Admin@123456}
+    full-name: Quan tri vien
+
+# (Tuỳ chọn) gửi email thật qua SMTP, ví dụ Gmail (dùng App Password):
