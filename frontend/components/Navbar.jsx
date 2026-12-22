@@ -1,62 +1,205 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
-import { ArrowUpRight, ChevronDown, Menu, X } from "lucide-react";
-import { Logo } from "./logo";
-import { homeOf, logout, useStore } from "@/lib/store";
-import { portalGroups } from "@/lib/portal-navigation";
+import {
+  JobConnectLogo,
+  HomeIcon,
+  SearchIcon,
+  SparklesIcon,
+  ClipboardIcon,
+  HeartIcon,
+  BellIcon,
+  ChevronDownIcon,
+  MenuIcon,
+  CloseIcon,
+} from "./Icons";
+
+const NAV_ITEMS = [
+  { href: "/", label: "Trang chủ", icon: HomeIcon },
+  { href: "/jobs", label: "Tìm việc nhanh", icon: SearchIcon },
+  { href: "/ai-studio", label: "Trợ lý AI", icon: SparklesIcon, badge: "Mới" },
+  { href: "/my-jobs", label: "Việc của tôi", icon: ClipboardIcon },
+  { href: "/saved", label: "Lưu việc", icon: HeartIcon },
+  { href: "/notifications", label: "Thông báo", icon: BellIcon, count: 3 },
+];
 
 export default function Navbar() {
-  const path = usePathname();
-  const session = useStore((state) => state.session);
-  const ready = useStore((state) => state.ready);
-  const [menu, setMenu] = useState({ path: "", mobile: false, group: null });
-  const open = menu.path === path && menu.mobile;
-  const activeGroup = menu.path === path ? menu.group : null;
-  const close = () => setMenu({ path, mobile: false, group: null });
+  const pathname = usePathname();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
 
-  return <header className="portal-header" onKeyDown={(event) => {
-    if (event.key !== "Escape") return;
-    if (activeGroup !== null) {
-      document.getElementById("portal-group-trigger-" + activeGroup)?.focus();
-      setMenu({ path, mobile: open, group: null });
-    } else if (open) {
-      document.getElementById("portal-menu-trigger")?.focus();
-      close();
-    }
-  }}>
-    <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3">Đến nội dung chính</a>
-    <div className="tvn-wrap portal-header-inner">
-      <Logo />
-      <button id="portal-menu-trigger" type="button" aria-label={open ? "Đóng menu" : "Mở menu"} aria-expanded={open} aria-controls="main-nav" onClick={() => setMenu({ path, mobile: !open, group: null })} className="tvn-secondary xl:hidden">
-        {open ? <X className="size-5" aria-hidden /> : <Menu className="size-5" aria-hidden />}
-      </button>
-      <nav id="main-nav" aria-label="Điều hướng chính" className={open ? "portal-nav portal-nav-open" : "portal-nav"}>
-        {portalGroups.map(([label, links], index) => <div className="portal-nav-group" key={label} onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget) && activeGroup === index) setMenu({ path, mobile: open, group: null });
-        }}>
-          <button id={"portal-group-trigger-" + index} type="button" aria-expanded={activeGroup === index} aria-controls={"portal-group-" + index} className="portal-nav-link" onClick={() => setMenu({ path, mobile: open, group: activeGroup === index ? null : index })}>
-            {label}<ChevronDown className="size-3.5" aria-hidden />
+  return (
+    <header className="sticky top-0 z-40 border-b border-line/80 bg-surface/95 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        {/* Left Brand: JobConnect */}
+        <Link href="/" className="flex shrink-0 items-center gap-2.5 group">
+          <JobConnectLogo className="h-9 w-9 transition-transform duration-200 group-hover:scale-105" />
+          <span className="text-[22px] font-extrabold tracking-tight leading-none">
+            <span className="text-[#12263F]">Job</span>
+            <span className="text-brand-red">Connect</span>
+          </span>
+        </Link>
+
+        {/* Center Navigation Pills matching mockup */}
+        <nav className="hidden lg:flex items-center gap-1.5" aria-label="Điều hướng chính">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active =
+              item.href === "/"
+                ? pathname === "/"
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
+
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`relative inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-all ${
+                  active
+                    ? "bg-brand-blue text-white shadow-sm shadow-brand-blue/30"
+                    : "text-[#1E334D] hover:bg-brand-blue-soft/70 hover:text-brand-blue-dark"
+                }`}
+              >
+                <Icon
+                  className={`h-4 w-4 ${
+                    active ? "text-white" : "text-[#3B5573]"
+                  }`}
+                />
+                <span>{item.label}</span>
+
+                {item.badge && (
+                  <span className="absolute -right-1 -top-1.5 rounded-full bg-brand-red px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white shadow-xs">
+                    {item.badge}
+                  </span>
+                )}
+
+                {item.count && (
+                  <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-red px-1 text-[11px] font-extrabold leading-none text-white">
+                    {item.count}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* Right User Profile Avatar + Quick Menu */}
+        <div className="relative flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setProfileOpen((prev) => !prev)}
+            className="hidden sm:inline-flex items-center gap-2 rounded-full border border-line bg-canvas p-1 pr-2.5 transition-colors hover:border-brand-blue-border hover:bg-surface cursor-pointer"
+            aria-label="Menu tài khoản"
+          >
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-brand-blue to-[#1A658C] text-xs font-extrabold text-white ring-2 ring-brand-blue-soft">
+              MA
+            </div>
+            <ChevronDownIcon className="h-4 w-4 text-ink-secondary" />
           </button>
-          <ul id={"portal-group-" + index} className="portal-dropdown" hidden={activeGroup !== index}>
-            {links.map(([href, title, description]) => <li key={href}><Link href={href} aria-current={path === href ? "page" : undefined} onClick={close}><strong>{title}</strong><span>{description}</span></Link></li>)}
-          </ul>
-        </div>)}
-        <Link href="/employers" className="portal-nav-link" onClick={close}>Nhà tuyển dụng <ArrowUpRight className="size-3.5" aria-hidden /></Link>
-        <div className="portal-nav-account">
-          {session ? <>
-            {session.role !== "CANDIDATE" && <Link href={homeOf(session.role)} onClick={close} className="portal-nav-link">Khu vực làm việc</Link>}
-            <Link href="/profile" className="portal-button portal-button-outline" onClick={close}>{session.fullName}</Link>
-            <button type="button" className="portal-nav-link" onClick={() => { logout(); close(); }}>Đăng xuất</button>
-          </> : <>
-            <Link href="/login" className="portal-button portal-button-outline" onClick={close}>Đăng nhập</Link>
-            <Link href="/register" className="portal-button" onClick={close}>Đăng ký</Link>
-          </>}
-          {!ready && <span className="sr-only" role="status">Đang xác thực phiên</span>}
+
+          {profileOpen && (
+            <div className="absolute right-0 top-13 z-50 w-56 rounded-2xl border border-line bg-surface p-2 shadow-xl">
+              <div className="border-b border-line px-3 py-2.5">
+                <p className="text-sm font-extrabold text-ink">Nguyễn Minh Anh</p>
+                <p className="text-xs text-ink-muted">Sinh viên · Gói Free</p>
+              </div>
+              <div className="mt-1 space-y-0.5 text-sm">
+                <Link
+                  href="/my-jobs"
+                  onClick={() => setProfileOpen(false)}
+                  className="block rounded-xl px-3 py-2 font-semibold text-ink-secondary hover:bg-brand-blue-soft hover:text-brand-blue-dark"
+                >
+                  Hồ sơ & CV của tôi
+                </Link>
+                <Link
+                  href="/recruiter"
+                  onClick={() => setProfileOpen(false)}
+                  className="block rounded-xl px-3 py-2 font-semibold text-ink-secondary hover:bg-brand-blue-soft hover:text-brand-blue-dark"
+                >
+                  Cổng Nhà tuyển dụng
+                </Link>
+                <Link
+                  href="/pricing"
+                  onClick={() => setProfileOpen(false)}
+                  className="flex items-center justify-between rounded-xl px-3 py-2 font-semibold text-ink-secondary hover:bg-brand-blue-soft hover:text-brand-blue-dark"
+                >
+                  <span>Nâng cấp gói Pro</span>
+                  <span className="rounded-full bg-brand-red px-1.5 py-0.5 text-[10px] font-bold text-white">
+                    HOT
+                  </span>
+                </Link>
+                <Link
+                  href="/auth"
+                  onClick={() => setProfileOpen(false)}
+                  className="block rounded-xl px-3 py-2 font-semibold text-brand-red hover:bg-brand-red-soft"
+                >
+                  Đăng nhập / Đổi tài khoản
+                </Link>
+              </div>
+            </div>
+          )}
+
+          {/* Mobile Hamburger */}
+          <button
+            type="button"
+            onClick={() => setMobileOpen((prev) => !prev)}
+            className="inline-flex items-center justify-center rounded-xl border border-line bg-canvas p-2 text-ink lg:hidden"
+            aria-label="Mở menu"
+          >
+            {mobileOpen ? <CloseIcon className="h-5 w-5" /> : <MenuIcon className="h-5 w-5" />}
+          </button>
         </div>
-      </nav>
-    </div>
-  </header>;
+      </div>
+
+      {/* Mobile Navigation Drawer */}
+      {mobileOpen && (
+        <div className="border-t border-line bg-surface px-4 pb-5 pt-3 lg:hidden">
+          <div className="grid grid-cols-2 gap-2">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active =
+                item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  className={`flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold ${
+                    active
+                      ? "bg-brand-blue text-white"
+                      : "bg-canvas text-ink-secondary hover:bg-brand-blue-soft"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span className="truncate">{item.label}</span>
+                  {item.count && (
+                    <span className="ml-auto rounded-full bg-brand-red px-1.5 py-0.5 text-[10px] font-bold text-white">
+                      {item.count}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </div>
+          <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
+            <Link
+              href="/recruiter"
+              onClick={() => setMobileOpen(false)}
+              className="flex-1 rounded-xl border border-line bg-canvas py-2 text-center text-xs font-bold text-ink"
+            >
+              Nhà tuyển dụng
+            </Link>
+            <Link
+              href="/pricing"
+              onClick={() => setMobileOpen(false)}
+              className="flex-1 rounded-xl bg-brand-red py-2 text-center text-xs font-bold text-white"
+            >
+              Gói Pro / B2B
+            </Link>
+          </div>
+        </div>
+      )}
+    </header>
+  );
 }
