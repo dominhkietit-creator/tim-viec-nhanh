@@ -117,8 +117,8 @@ public class PaymentServiceImpl implements PaymentService {
      * Đối soát Webhook từ cổng thanh toán theo đúng chuẩn FR-09 / UC-05 / Mục 6.3.3:
      * 1. Xác minh chữ ký bảo mật (sai -> từ chối, không kích hoạt).
      * 2. Lấy giao dịch bằng khóa bi quan ({@code SELECT ... FOR UPDATE}) theo {@code orderCode}.
-     * 3. Idempotency: nếu giao dịch đã xử lý ({@code PAID}/{@code FAILED}/{@code REFUNDED}) -> trả kết quả ngay, không cộng dồn.
-     * 4. Đối soát số tiền ({@code amountVnd}).
+     * 3. Kiểm tra kênh, số tiền và mã kết quả trước khi xử lý thông báo lặp.
+     * 4. Với đơn đã xử lý, đối chiếu mã giao dịch và kết quả đã lưu.
      * 5. Lưu {@code webhookPayload}, chuyển trạng thái qua máy trạng thái và kích hoạt/gia hạn gói trong cùng 1 transaction.
      */
     @Override
@@ -140,10 +140,22 @@ public class PaymentServiceImpl implements PaymentService {
                         ErrorCode.TRANSACTION_NOT_FOUND,
                         "Không tìm thấy đơn hàng với mã: " + webhook.orderCode()));
 
-        // Bước 3: Kiểm tra Idempotency (UC-05 A3)
+        if (tx.getPaymentMethod() != method) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Kênh thanh toán không khớp đơn hàng");
+        }
+        if (!Objects.equals(tx.getAmountVnd(), webhook.amountVnd())) {
+            throw new BusinessException(ErrorCode.PAYMENT_AMOUNT_MISMATCH);
+        }
+        String result = webhook.resultCode().trim();
+        boolean success = "SUCCESS".equalsIgnoreCase(result);
+        if (!success && !"FAILED".equalsIgnoreCase(result)) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Kết quả thanh toán không được hỗ trợ");
+        }
         if (tx.getStatus() != PaymentStatus.PENDING) {
-            log.info("Bỏ qua Webhook lặp lại cho orderCode={} (trạng thái hiện tại: {})",
-                    tx.getOrderCode(), tx.getStatus());
+            boolean previouslyPaid = tx.getStatus() == PaymentStatus.PAID || tx.getStatus() == PaymentStatus.REFUNDED;
+            if (success != previouslyPaid || !Objects.equals(tx.getGatewayTransactionId(), webhook.gatewayTransactionId().trim())) {
+                throw new BusinessException(ErrorCode.CONFLICT, "Thông báo không khớp giao dịch đã xử lý");
+            }
             return WebhookResultResponse.builder()
                     .orderCode(tx.getOrderCode())
                     .status(tx.getStatus())
@@ -152,18 +164,10 @@ public class PaymentServiceImpl implements PaymentService {
                     .build();
         }
 
-        // Bước 4: Đối soát số tiền thanh toán với đơn hàng gốc (UC-05 E1)
-        if (!Objects.equals(tx.getAmountVnd(), webhook.amountVnd())) {
-            log.warn("CẢNH BÁO BẢO MẬT: Số tiền Webhook ({}) không khớp đơn hàng {} ({})",
-                    webhook.amountVnd(), tx.getOrderCode(), tx.getAmountVnd());
-            throw new BusinessException(ErrorCode.PAYMENT_AMOUNT_MISMATCH);
-        }
-
-        // Bước 5: Lưu thông tin đối soát (không lưu chữ ký/secret nhạy cảm vào log)
         tx.setGatewayTransactionId(webhook.gatewayTransactionId().trim());
         tx.setWebhookPayload(serializeAuditPayload(webhook));
 
-        if ("SUCCESS".equalsIgnoreCase(webhook.resultCode().trim())) {
+        if (success) {
             tx.transitionTo(PaymentStatus.PAID);
             tx.setPaidAt(Instant.now());
             paymentTransactionRepository.save(tx);
@@ -210,7 +214,8 @@ public class PaymentServiceImpl implements PaymentService {
 
         SandboxPaymentGateway sandboxGateway = (SandboxPaymentGateway) paymentGatewayFactory
                 .getGateway(PaymentMethod.SANDBOX);
-        String gatewayTxId = "SBX-" + System.currentTimeMillis();
+        String gatewayTxId = tx.getGatewayTransactionId() == null
+                ? "SBX-" + tx.getOrderCode() : tx.getGatewayTransactionId();
         String resultCode = request.resultCode().trim().toUpperCase();
         String signature = sandboxGateway.signPayload(tx.getOrderCode(), tx.getAmountVnd(), gatewayTxId, resultCode);
 

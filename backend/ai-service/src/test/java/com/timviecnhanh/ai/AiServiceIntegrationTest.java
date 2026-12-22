@@ -41,7 +41,7 @@ class AiServiceIntegrationTest {
         assertThat(service.analyze(42L,7L,"analyze-0001").id()).isEqualTo(a.id());
         assertThat(service.analyze(42L,7L,"analyze-0002").id()).isEqualTo(a.id());
         assertThat(analyses.count()).isEqualTo(1);
-        assertThat(a.engine()).isEqualTo("RULES-v1");
+        assertThat(a.engine()).isEqualTo("RULES-v1:cv-v2");
         assertThat(a.extraction().email()).isEqualTo("a@example.com");
         verify(audit,times(1)).record(eq(42L),eq("CV_PARSE"),anyString(),any(),eq(true));
     }

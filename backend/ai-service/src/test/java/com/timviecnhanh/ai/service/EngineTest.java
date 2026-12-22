@@ -10,6 +10,18 @@ import static org.assertj.core.api.Assertions.*;
 
 class EngineTest {
     ObjectMapper json=new ObjectMapper();
+    @Test void onlyCvValuesProvideEvidenceAndSpacingDoesNotHideSkills() throws Exception {
+        var content=json.readTree("""
+            {"java":false,"projects":[{"description":"Spring\\n  Boot, phan tich du lieu, C#"}]}
+            """);
+        var cv=new CvData(1L,42L,1,"BUILDER",content,List.of(),0,0);
+        var skills=List.of(new Skill(1L,"Java",List.of()),new Skill(2L,"Spring Boot",List.of()),
+                new Skill(3L,"Data Analysis",List.of("Phân tích dữ liệu")),new Skill(4L,"C",List.of()));
+        var data=new CvExtractor().extract(cv,null,skills);
+        assertThat(data.skills()).extracting(Skill::id).containsExactly(2L,3L);
+        var job=new JobData(9L,1,"Developer","INTERN","FULL_TIME","HCM",0,List.of(1L,2L),List.of(3L));
+        assertThat(new MatchingEngine().compare(cv,data,job).overallScore()).isEqualTo(57.1);
+    }
     @Test void skillAliasesUseBoundariesRatherThanSubstringMatches() {
         CvExtractor extractor=new CvExtractor();
         assertThat(extractor.matches("JavaScript and CSS",new Skill(1L,"Java",List.of()))).isFalse();

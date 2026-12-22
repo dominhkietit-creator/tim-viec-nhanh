@@ -31,6 +31,14 @@ public class AiController {
     @PostMapping("/cvs/{cvId}/matches/{jobId}") public ApiResponse<MatchView> match(Authentication a,@PathVariable Long cvId,@PathVariable Long jobId) { return ApiResponse.ok(service.match(user(a),cvId,jobId)); }
     @PostMapping("/cvs/{cvId}/recommendations") public ApiResponse<List<MatchView>> recommend(Authentication a,@PathVariable Long cvId) { return ApiResponse.ok(service.recommend(user(a),cvId)); }
     @GetMapping("/matches/{id}") public ApiResponse<MatchView> matchDetail(Authentication a,@PathVariable Long id) { return ApiResponse.ok(service.matchDetail(user(a),id)); }
+    @GetMapping("/matches/{id}/smart-score")
+    public ApiResponse<SmartMatch> smartScore(Authentication a, @PathVariable Long id) {
+        return ApiResponse.ok(service.smartMatch(user(a),id));
+    }
+    @GetMapping("/matches/{id}/skill-gap")
+    public ApiResponse<SkillGapView> skillGap(Authentication a, @PathVariable Long id) {
+        return ApiResponse.ok(service.skillGap(user(a), id));
+    }
     @PutMapping("/matches/{id}/feedback") public ApiResponse<Void> feedback(Authentication a,@PathVariable Long id,@Valid @RequestBody MatchFeedback input) { service.matchFeedback(user(a),id,input); return ApiResponse.ok(null); }
     @PostMapping("/interviews") @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<SessionView> start(Authentication a,@Valid @RequestBody StartInterview input,

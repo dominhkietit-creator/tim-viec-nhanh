@@ -18,6 +18,10 @@ public class CvController {
     @GetMapping public ApiResponse<PageView<CvView>> list(Authentication auth,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
         return ApiResponse.ok(service.list(user(auth),page,size));
     }
+    @GetMapping("/{id}/check")
+    public ApiResponse<CvCheck> check(Authentication auth,@PathVariable Long id) {
+        return ApiResponse.ok(service.check(user(auth),id));
+    }
     @GetMapping("/{id}") public ApiResponse<CvView> detail(Authentication auth,@PathVariable Long id) { return ApiResponse.ok(service.detail(user(auth),id)); }
     @PostMapping @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<CvView> create(Authentication auth,@Valid @RequestBody CvInput input) { return ApiResponse.ok(service.create(user(auth),input)); }

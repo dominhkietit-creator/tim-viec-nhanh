@@ -1,6 +1,13 @@
 package com.timviecnhanh.subscription.persistence;
 
 import com.timviecnhanh.subscription.payment.entity.PaymentTransaction;
+import com.timviecnhanh.subscription.payment.dto.request.PaymentWebhookRequest;
+import com.timviecnhanh.subscription.payment.gateway.PaymentGatewayFactory;
+import com.timviecnhanh.subscription.payment.gateway.SandboxPaymentGateway;
+import com.timviecnhanh.subscription.payment.service.impl.PaymentServiceImpl;
+import com.timviecnhanh.subscription.subscription.service.impl.SubscriptionServiceImpl;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
 import com.timviecnhanh.subscription.payment.enums.PaymentMethod;
 import com.timviecnhanh.subscription.payment.enums.PaymentStatus;
 import com.timviecnhanh.subscription.payment.repository.PaymentTransactionRepository;
@@ -76,7 +83,7 @@ class SubscriptionSchemaAndRepositoryMysqlTest {
     @DisplayName("Trừ AI Credits nguyên tử hoạt động đúng khi đủ số dư và trả về 0 khi không đủ")
     void consumeAiCreditsAtomicallyShouldEnforceNonNegativeBalance() {
         SubscriptionPlan proPlan = planRepository.findByCode("PRO_STUDENT_MONTHLY").orElseThrow();
-        Instant now = Instant.now();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 
         UserSubscription sub = userSubscriptionRepository.saveAndFlush(UserSubscription.builder()
                 .userId(9001L)
@@ -87,8 +94,13 @@ class SubscriptionSchemaAndRepositoryMysqlTest {
                 .endDate(now.plus(30, ChronoUnit.DAYS))
                 .build());
 
-        int updated1 = userSubscriptionRepository.consumeAiCreditsAtomically(sub.getId(), 3);
-        int updated2 = userSubscriptionRepository.consumeAiCreditsAtomically(sub.getId(), 3);
+        Instant start = sub.getStartDate();
+        assertThat(userSubscriptionRepository.consumeAiCreditsAtomically(sub.getId(), 1, start.minusSeconds(1))).isZero();
+        assertThat(userSubscriptionRepository.consumeAiCreditsAtomically(sub.getId(), 1, sub.getEndDate())).isZero();
+        assertThat(userSubscriptionRepository.consumeAiCreditsAtomically(sub.getId(), -1, start)).isZero();
+        int updated1 = userSubscriptionRepository.consumeAiCreditsAtomically(sub.getId(), 3, start);
+        assertThat(userSubscriptionRepository.remainingCredits(sub.getId())).isEqualTo(2);
+        int updated2 = userSubscriptionRepository.consumeAiCreditsAtomically(sub.getId(), 3, start);
         entityManager.clear();
 
         assertThat(updated1).isEqualTo(1);
@@ -101,7 +113,7 @@ class SubscriptionSchemaAndRepositoryMysqlTest {
     @DisplayName("Đánh dấu hết hạn hàng loạt chỉ ảnh hưởng gói ACTIVE đã quá end_date")
     void markExpiredSubscriptionsShouldOnlyExpirePastEndDate() {
         SubscriptionPlan proPlan = planRepository.findByCode("PRO_STUDENT_MONTHLY").orElseThrow();
-        Instant now = Instant.now();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 
         UserSubscription expiredCandidate = userSubscriptionRepository.saveAndFlush(UserSubscription.builder()
                 .userId(9002L)
@@ -164,5 +176,33 @@ class SubscriptionSchemaAndRepositoryMysqlTest {
 
         assertThatThrownBy(() -> paymentTransactionRepository.saveAndFlush(duplicate))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void successfulCallbackReplayDoesNotExtendSubscriptionTwice() {
+        var plan = planRepository.findByCode("PRO_STUDENT_MONTHLY").orElseThrow();
+        var gateway = new SandboxPaymentGateway("test-only", "http://localhost/test");
+        var service = new PaymentServiceImpl(planRepository, paymentTransactionRepository,
+                new PaymentGatewayFactory(List.of(gateway)),
+                new SubscriptionServiceImpl(userSubscriptionRepository, planRepository), new ObjectMapper());
+        String code = "TVN-REPLAY-TEST";
+        paymentTransactionRepository.saveAndFlush(PaymentTransaction.builder()
+                .userId(9901L).plan(plan).orderCode(code).amountVnd(39000)
+                .paymentMethod(PaymentMethod.SANDBOX).status(PaymentStatus.PENDING).build());
+        var request = new PaymentWebhookRequest(code, 39000, "SBX-REPLAY", "SUCCESS", PaymentMethod.SANDBOX,
+                gateway.signPayload(code, 39000, "SBX-REPLAY", "SUCCESS"));
+        assertThat(service.handleWebhook(request).alreadyProcessed()).isFalse();
+        entityManager.flush();
+        entityManager.clear();
+        var first = userSubscriptionRepository.findFirstActiveByUserId(9901L, Instant.now().plusSeconds(2)).orElseThrow();
+        var originalEnd = first.getEndDate();
+        var originalCredits = first.getAiCreditsRemaining();
+        assertThat(service.handleWebhook(request).alreadyProcessed()).isTrue();
+        entityManager.flush();
+        entityManager.clear();
+        var after = userSubscriptionRepository.findFirstActiveByUserId(9901L, Instant.now().plusSeconds(2)).orElseThrow();
+        assertThat(after.getId()).isEqualTo(first.getId());
+        assertThat(after.getEndDate()).isEqualTo(originalEnd);
+        assertThat(after.getAiCreditsRemaining()).isEqualTo(originalCredits);
     }
 }

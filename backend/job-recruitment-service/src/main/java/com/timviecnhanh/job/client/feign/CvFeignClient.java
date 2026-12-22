@@ -4,6 +4,10 @@ import com.timviecnhanh.job.client.dto.CvSummaryDTO;
 import com.timviecnhanh.job.common.dto.ApiResponse;
 import com.timviecnhanh.job.config.FeignInternalTokenConfig;
 import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import java.util.List;
+import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
@@ -16,6 +20,12 @@ import org.springframework.web.bind.annotation.PathVariable;
         configuration = FeignInternalTokenConfig.class
 )
 public interface CvFeignClient {
+
+    @PostMapping("/internal/cvs/primary-ids")
+    ApiResponse<Map<Long,Long>> primaryIds(@RequestBody List<Long> userIds);
+
+    @GetMapping("/internal/cvs/{cvId}/owned-by/{userId}")
+    ApiResponse<Boolean> belongsTo(@PathVariable("cvId") Long cvId, @PathVariable("userId") Long userId);
 
     @GetMapping("/internal/cvs/{cvId}/summary")
     ApiResponse<CvSummaryDTO> getCvSummary(@PathVariable("cvId") Long cvId);

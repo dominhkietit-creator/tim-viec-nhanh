@@ -13,6 +13,9 @@ import java.util.Optional;
  */
 public interface CompanyRepository extends JpaRepository<Company, Long> {
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    Optional<Company> findForDiscoveryByOwnerUserId(Long ownerUserId);
+
     Optional<Company> findByOwnerUserId(Long ownerUserId);
 
     boolean existsByOwnerUserId(Long ownerUserId);

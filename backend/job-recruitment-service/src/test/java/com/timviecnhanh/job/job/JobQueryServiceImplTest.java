@@ -31,6 +31,9 @@ import org.springframework.data.jpa.domain.Specification;
 
 import java.time.Instant;
 import java.util.List;
+import com.timviecnhanh.job.job.risk.JobRiskEvaluator;
+import com.timviecnhanh.job.job.risk.rules.CredentialRequestRiskRule;
+import com.timviecnhanh.job.report.repository.JobReportRepository;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -50,11 +53,13 @@ class JobQueryServiceImplTest {
     @Mock private JobRepository jobRepository;
     @Mock private JobSkillRepository jobSkillRepository;
 
+    @Mock private JobReportRepository reports;
     private JobQueryServiceImpl queryService;
 
     @BeforeEach
     void setUp() {
-        queryService = new JobQueryServiceImpl(jobRepository, jobSkillRepository, new JobMapper());
+        queryService = new JobQueryServiceImpl(jobRepository, jobSkillRepository, new JobMapper(),
+                new JobRiskEvaluator(List.of(new CredentialRequestRiskRule()), reports, jobRepository));
     }
 
     @Test
@@ -116,5 +121,24 @@ class JobQueryServiceImplTest {
         assertThat(snapshots.get(0).version()).isEqualTo(3);
         assertThat(snapshots.get(0).requiredSkillIds()).containsExactly(1L);
         assertThat(snapshots.get(0).preferredSkillIds()).containsExactly(9L);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"Gửi mã OTP", "CUNG CAP MAT KHAU", "Không yêu cầu gửi OTP. Hãy gửi CVV"})
+    void oldListingGetsCurrentWarningOnDetail(String text) {
+        Job job = Job.builder().id(800L).company(Company.builder().id(101L).name("ABC").build())
+                .status(JobStatus.PUBLISHED).riskLevel(RiskLevel.LOW).requirements(text).build();
+        when(jobRepository.findBySlug("old")).thenReturn(Optional.of(job));
+        var detail = queryService.getPublishedJobBySlug("old");
+        assertThat(detail.riskLevel()).isEqualTo(RiskLevel.HIGH_CAUTION);
+        assertThat(detail.riskSignals()).hasSize(1);
+        assertThat(job.getRiskLevel()).isEqualTo(RiskLevel.LOW);
+    }
+
+    @Test
+    void securityAdviceIsNotACredentialRequest() {
+        Job job = Job.builder().description("Không bao giờ chia sẻ mã OTP. Không yêu cầu ứng viên cung cấp mật khẩu.").build();
+        assertThat(new CredentialRequestRiskRule().evaluate(
+                new com.timviecnhanh.job.job.risk.JobRiskContext(job, null, 0))).isEmpty();
     }
 }

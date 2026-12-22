@@ -54,12 +54,16 @@ public class JobRiskEvaluator {
      * Tính toán và gán trực tiếp {@code riskLevel} & {@code riskSignals} lên Entity {@link Job}.
      */
     public void applyRiskAssessment(Job job) {
+        JobRiskAssessment assessment = assessCurrent(job);
+        job.setRiskLevel(assessment.riskLevel());
+        job.setRiskSignals(new ArrayList<>(assessment.riskSignals()));
+    }
+
+    public JobRiskAssessment assessCurrent(Job job) {
         long openReports = (job.getId() == null)
                 ? 0L
                 : jobReportRepository.countByJobIdAndStatus(job.getId(), ReportStatus.OPEN);
-        JobRiskAssessment assessment = evaluate(new JobRiskContext(job, job.getCompany(), openReports));
-        job.setRiskLevel(assessment.riskLevel());
-        job.setRiskSignals(new ArrayList<>(assessment.riskSignals()));
+        return evaluate(new JobRiskContext(job, job.getCompany(), openReports));
     }
 
     /**

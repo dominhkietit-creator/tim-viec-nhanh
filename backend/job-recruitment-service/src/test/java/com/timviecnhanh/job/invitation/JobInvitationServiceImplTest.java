@@ -145,9 +145,9 @@ class JobInvitationServiceImplTest {
                 .job(publishedJob())
                 .recruiterId(20L)
                 .candidateId(1001L)
-                .status(InvitationStatus.SENT)
+                .createdAt(Instant.now()).status(InvitationStatus.SENT)
                 .build();
-        when(invitationRepository.findWithJobById(5L)).thenReturn(Optional.of(inv));
+        when(invitationRepository.findForUpdateById(5L)).thenReturn(Optional.of(inv));
         when(invitationRepository.save(any(JobInvitation.class))).thenAnswer(a -> a.getArgument(0));
 
         InvitationResponse res = invitationService.respondToInvitation(
@@ -164,9 +164,9 @@ class JobInvitationServiceImplTest {
                 .job(publishedJob())
                 .recruiterId(20L)
                 .candidateId(1001L)
-                .status(InvitationStatus.SENT)
+                .createdAt(Instant.now()).status(InvitationStatus.SENT)
                 .build();
-        when(invitationRepository.findWithJobById(5L)).thenReturn(Optional.of(inv));
+        when(invitationRepository.findForUpdateById(5L)).thenReturn(Optional.of(inv));
 
         assertThatThrownBy(() -> invitationService.respondToInvitation(
                 5L, 9999L, RespondInvitationRequest.builder().status(InvitationStatus.ACCEPTED).build()))
@@ -228,5 +228,18 @@ class JobInvitationServiceImplTest {
         int count = invitationService.expireOverdueInvitations();
 
         assertThat(count).isEqualTo(4);
+    }
+
+    @Test
+    void expiredInvitationCannotUnlockContactBeforeSchedulerRuns() {
+        JobInvitation inv = JobInvitation.builder().id(5L).candidateId(1001L)
+                .createdAt(Instant.EPOCH).status(InvitationStatus.SENT).build();
+        when(invitationRepository.findForUpdateById(5L)).thenReturn(Optional.of(inv));
+        assertThatThrownBy(() -> invitationService.respondToInvitation(5L, 1001L,
+                RespondInvitationRequest.builder().status(InvitationStatus.ACCEPTED).build()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.INVALID_STATE_TRANSITION);
+        assertThat(inv.getContactSharedAt()).isNull();
+        verify(invitationRepository, never()).save(any());
     }
 }

@@ -18,7 +18,17 @@ public final class Contracts {
     public record CvData(Long id,Long candidateId,int version,String sourceType,JsonNode structuredContent,
                          List<CvSkill> skills,int totalExperienceMonths,int projectCount) {}
     public record JobData(Long jobId,Integer version,String title,String level,String workType,String location,
-                          Integer minExperienceMonths,List<Long> requiredSkillIds,List<Long> preferredSkillIds) {}
+                          Integer minExperienceMonths,List<Long> requiredSkillIds,List<Long> preferredSkillIds,
+                          String minEducation) {
+        public JobData(Long jobId,Integer version,String title,String level,String workType,String location,
+                       Integer minExperienceMonths,List<Long> requiredSkillIds,List<Long> preferredSkillIds) {
+            this(jobId,version,title,level,workType,location,minExperienceMonths,requiredSkillIds,preferredSkillIds,null);
+        }
+    }
+    public record Preferences(String educationLevel,String desiredPosition,String desiredLocation,String desiredWorkType) {}
+    public record Criterion(String key,int weight,Double score,String explanation) {}
+    public record SmartMatch(Long matchId,String algorithm,Double overallScore,int evaluatedWeight,
+                             int declaredProjects,List<Criterion> criteria) {}
     public record Quota(Integer maxMatchResults,Integer monthlyAiInterviews,Integer aiCreditsRemaining,
                         String planCode,String planName,boolean activePaidPlan) {
         public Quota(Integer maxMatchResults,Integer monthlyAiInterviews,Integer aiCreditsRemaining) {
@@ -42,6 +52,11 @@ public final class Contracts {
                             List<Long> matchedSkills,List<Long> missingSkills,String explanation,
                             String algorithm,Instant computedAt) {}
     public record MatchFeedback(@NotNull Boolean helpful,@Size(max=500) String note) {}
+    public record SkillLabel(Long id, String name) {}
+    public record SkillGapView(Long matchId, Long cvId, Long jobId,
+                               List<SkillLabel> matchedRequired, List<SkillLabel> missingRequired,
+                               List<SkillLabel> matchedPreferred, List<SkillLabel> missingPreferred,
+                               Integer experienceGapMonths, String guidance) {}
     public enum InterviewType { TECHNICAL, BEHAVIORAL, MIXED }
     public enum Difficulty { INTERN, FRESHER, JUNIOR }
     public enum SessionStatus { IN_PROGRESS, COMPLETED, ABANDONED }

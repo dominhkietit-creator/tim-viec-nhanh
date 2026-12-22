@@ -105,4 +105,26 @@ class ExternalServiceGatewayTest {
         CandidateContactDTO contact = stub.getCandidateContact(1001L);
         assertThat(contact.getEmail()).contains("1001");
     }
+
+    @Test
+    void checksOnlyCvOwnershipWithoutFetchingTheSummary() {
+        when(cvFeignClient.belongsTo(99L, 5L)).thenReturn(ApiResponse.ok(true));
+        when(cvFeignClient.belongsTo(99L, 6L)).thenReturn(ApiResponse.ok(false));
+        assertThat(feignGateway.ownsCv(5L, 99L)).isTrue();
+        assertThat(feignGateway.ownsCv(6L, 99L)).isFalse();
+    }
+
+    @Test
+    void missingOwnershipResponseCannotAuthorizeApplication() {
+        assertThatThrownBy(() -> feignGateway.ownsCv(5L, 99L)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void rejectsCvIdsOutsideTheRequestedPageAndDuplicateOwnership() {
+        var ids = List.of(1001L,1002L);
+        when(cvFeignClient.primaryIds(ids)).thenReturn(ApiResponse.ok(java.util.Map.of(1003L, 9L)))
+                .thenReturn(ApiResponse.ok(java.util.Map.of(1001L, 8L, 1002L, 8L)));
+        assertThatThrownBy(() -> feignGateway.primaryCvIds(ids)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> feignGateway.primaryCvIds(ids)).isInstanceOf(BusinessException.class);
+    }
 }

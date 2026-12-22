@@ -122,7 +122,7 @@ class JobSchemaAndRepositoryMysqlTest {
         assertThat(jobReportRepository.countByJobIdAndStatus(job.getId(), ReportStatus.OPEN)).isEqualTo(1);
 
         // Ứng tuyển lần đầu thành công
-        applicationRepository.saveAndFlush(Application.builder()
+        Application pending = applicationRepository.saveAndFlush(Application.builder()
                 .job(job)
                 .candidateId(1001L)
                 .cvId(201L)
@@ -130,6 +130,8 @@ class JobSchemaAndRepositoryMysqlTest {
                 .build());
 
         // Lời mời + kiểm tra tồn tại
+        assertThat(applicationRepository.findForUpdateById(pending.getId()).orElseThrow().getStatus())
+                .isEqualTo(ApplicationStatus.PENDING);
         jobInvitationRepository.saveAndFlush(JobInvitation.builder()
                 .job(job)
                 .recruiterId(2005L)
@@ -159,6 +161,11 @@ class JobSchemaAndRepositoryMysqlTest {
                 .recruiterId(2005L).candidateId(501L).actionType(AccessActionType.VIEW_CV).ipAddress("127.0.0.1").build());
         accessLogRepository.saveAndFlush(CandidateAccessLog.builder()
                 .recruiterId(2005L).candidateId(502L).actionType(AccessActionType.VIEW_SUMMARY).ipAddress("127.0.0.1").build());
+
+        accessLogRepository.saveAndFlush(CandidateAccessLog.builder()
+                .recruiterId(2005L).candidateId(503L).actionType(AccessActionType.SEND_INVITATION).build());
+        assertThat(accessLogRepository.viewedIds(2005L, java.util.List.of(501L,502L,503L), monthStart))
+                .containsExactlyInAnyOrder(501L,502L);
 
         long distinctCount = accessLogRepository.countDistinctCandidatesViewedSince(2005L, monthStart);
         long totalViews = accessLogRepository.countByRecruiterIdAndAccessedAtAfter(2005L, monthStart);

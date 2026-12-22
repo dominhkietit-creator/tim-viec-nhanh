@@ -11,6 +11,8 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.Locale;
 
 /**
@@ -111,14 +113,30 @@ public class StubExternalServiceGateway implements ExternalServiceGateway {
     @Override
     public CvSummaryDTO getCvSummary(Long cvId) {
         log.debug("[dev-stub] Trả tóm tắt CV giả lập cho cvId={}", cvId);
+        var owner = SAMPLE_CANDIDATES.stream().filter(c -> c.getPrimaryCvId().equals(cvId))
+                .findFirst().orElseThrow(() -> new IllegalArgumentException("Unknown sample CV"));
         return CvSummaryDTO.builder()
                 .cvId(cvId)
-                .candidateId(1001L)
+                .candidateId(owner.getCandidateId())
                 .title("CV Thực tập sinh Java Spring Boot (Stub)")
                 .skills(List.of("Java", "Spring Boot", "MySQL"))
                 .summary("Sinh viên năm cuối CNTT có kinh nghiệm xây dựng REST API với Spring Boot.")
                 .primary(true)
                 .build();
+    }
+
+    @Override
+    public Map<Long,Long> primaryCvIds(List<Long> userIds) {
+        Map<Long,Long> ids = new HashMap<>();
+        SAMPLE_CANDIDATES.stream().filter(c -> userIds.contains(c.getCandidateId()))
+                .forEach(c -> ids.put(c.getCandidateId(),c.getPrimaryCvId()));
+        return ids;
+    }
+
+    @Override
+    public boolean ownsCv(Long userId, Long cvId) {
+        return SAMPLE_CANDIDATES.stream().anyMatch(candidate ->
+                candidate.getCandidateId().equals(userId) && candidate.getPrimaryCvId().equals(cvId));
     }
 
     private boolean matchesIgnoreCase(String value, String filter) {

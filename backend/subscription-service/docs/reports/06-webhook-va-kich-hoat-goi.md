@@ -22,7 +22,8 @@ Xây dựng hoàn chỉnh luồng đối soát Webhook thanh toán bảo mật (
 
 ## 4. Quy tắc nghiệp vụ & bảo mật đã áp dụng
 - **Xác minh chữ ký trước khi chạm CSDL (UC-05 E1):** Chữ ký sai → trả `400 SUB_400_SIGNATURE`, log cảnh báo, không thay đổi trạng thái đơn và không kích hoạt gói.
-- **Khóa bi quan & Idempotency (Mục 6.3.3 / UC-05 A3):** Dùng `findByOrderCodeForUpdate` (`SELECT ... FOR UPDATE`); nếu đơn đã ở trạng thái `PAID`/`FAILED`/`REFUNDED` thì trả `alreadyProcessed = true` ngay, không cộng dồn ngày hay AI Credits lần 2.
+- Backend khóa đơn theo `orderCode`, kiểm tra kênh, số tiền và kết quả trước khi nhận diện thông báo lặp. Với đơn đã xử lý, chỉ trả `alreadyProcessed=true` khi mã giao dịch và kết quả khớp. Gửi lại thông báo thành công ban đầu sau khi hoàn tiền vẫn giữ trạng thái `REFUNDED`. Mã giao dịch hoặc kết quả mâu thuẫn trả HTTP 409.
+- Chỉ nhận `SUCCESS` và `FAILED`. Kênh không khớp hoặc mã kết quả ngoài danh sách trả HTTP 400 và giữ nguyên trạng thái. Giới hạn mã đơn 80 ký tự, mã giao dịch của cổng 120 ký tự.
 - **Đối soát số tiền:** Nếu `webhook.amountVnd != tx.amountVnd` → trả `400 SUB_400_AMOUNT`, không kích hoạt gói.
 - **Toàn vẹn giao dịch:** Chuyển `payment_transactions.status` sang `PAID` và kích hoạt/gia hạn `user_subscriptions` nằm trong cùng 1 `@Transactional`.
 - **Quy tắc gia hạn / đổi gói:** Cùng gói → cộng dồn `durationDays` từ `endDate` hiện tại + cộng `bonusAiCredits`; khác gói → chuyển gói cũ `CANCELLED`, tạo gói mới `ACTIVE` và bảo toàn credits cũ + cộng credits mới.

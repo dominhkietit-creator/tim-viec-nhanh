@@ -47,4 +47,13 @@ public class ApplicationResponse {
                 .updatedAt(application.getUpdatedAt())
                 .build();
     }
+
+    public static ApplicationResponse forRecruiter(Application application) {
+        ApplicationResponse response = from(application);
+        if (application.getStatus() == ApplicationStatus.WITHDRAWN) {
+            response.cvId = null;
+            response.coverLetter = null;
+        }
+        return response;
+    }
 }

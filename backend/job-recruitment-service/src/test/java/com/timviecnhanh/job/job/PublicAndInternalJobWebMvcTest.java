@@ -47,7 +47,7 @@ class PublicAndInternalJobWebMvcTest {
     void publicJobSearchAndDetailShouldReturn200() throws Exception {
         JobResponse job = JobResponse.builder()
                 .id(801L).slug("java-intern-801").title("Java Intern")
-                .status(JobStatus.PUBLISHED).riskLevel(RiskLevel.LOW).build();
+                .status(JobStatus.PUBLISHED).riskLevel(RiskLevel.HIGH_CAUTION).riskSignals(List.of("Không cung cấp OTP")).build();
         when(jobQueryService.searchPublishedJobs(any())).thenReturn(PageResponse.<JobResponse>builder()
                 .content(List.of(job)).page(0).size(20).totalElements(1).totalPages(1).last(true).build());
         when(jobQueryService.getPublishedJobBySlug("java-intern-801")).thenReturn(job);
@@ -58,7 +58,9 @@ class PublicAndInternalJobWebMvcTest {
 
         mockMvc.perform(get("/api/jobs/java-intern-801"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.title").value("Java Intern"));
+                .andExpect(jsonPath("$.data.title").value("Java Intern"))
+                .andExpect(jsonPath("$.data.riskLevel").value("HIGH_CAUTION"))
+                .andExpect(jsonPath("$.data.riskSignals[0]").value("Không cung cấp OTP"));
     }
 
     @Test

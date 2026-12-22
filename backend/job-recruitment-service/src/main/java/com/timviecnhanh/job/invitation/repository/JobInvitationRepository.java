@@ -23,6 +23,9 @@ public interface JobInvitationRepository extends JpaRepository<JobInvitation, Lo
     @EntityGraph(attributePaths = {"job", "job.company"})
     Optional<JobInvitation> findWithJobById(Long id);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    Optional<JobInvitation> findForUpdateById(Long id);
+
     @EntityGraph(attributePaths = {"job", "job.company"})
     Page<JobInvitation> findAllByCandidateIdOrderByCreatedAtDesc(Long candidateId, Pageable pageable);
 

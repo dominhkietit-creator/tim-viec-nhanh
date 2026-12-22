@@ -6,6 +6,7 @@ import com.timviecnhanh.job.client.dto.DiscoverableCandidateDTO;
 import com.timviecnhanh.job.client.dto.SubscriptionQuotaDTO;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Cổng giao tiếp thống nhất với các microservice nội bộ ({@code subscription-service},
@@ -42,4 +43,8 @@ public interface ExternalServiceGateway {
      * Lấy thông tin tóm tắt CV từ {@code cv-service}.
      */
     CvSummaryDTO getCvSummary(Long cvId);
+
+    Map<Long,Long> primaryCvIds(List<Long> userIds);
+
+    boolean ownsCv(Long userId, Long cvId);
 }

@@ -15,10 +15,11 @@ import java.util.regex.Pattern;
 public class CvExtractor {
     public Extraction extract(CvData cv,byte[] pdf,List<Skill> dictionary) {
         String text=text(cv,pdf);
+        String evidence=normalize(text).replaceAll("(?U)\\s+", " ");
         Set<Long> declared=new HashSet<>();
         if(cv.skills()!=null) cv.skills().forEach(s -> declared.add(s.skillId()));
-        List<Skill> detected=dictionary.stream().filter(s -> declared.contains(s.id()) || matches(text,s)).toList();
-        List<String> sections=new ArrayList<>(); String normalized=normalize(text);
+        List<Skill> detected=dictionary.stream().filter(s -> declared.contains(s.id()) || matches(evidence,s)).toList();
+        List<String> sections=new ArrayList<>(); String normalized=evidence;
         Map<String,List<String>> markers=new LinkedHashMap<>();
         markers.put("education",List.of("education","hoc van","school","university"));
         markers.put("experience",List.of("experience","kinh nghiem"));
@@ -36,8 +37,18 @@ public class CvExtractor {
         String phone=find(text,"(?<!\\d)(?:\\+84|0)[ .-]?(?:\\d[ .-]?){8,10}(?!\\d)");
         return new Extraction(name,email,phone,detected,sections,"UPLOAD".equals(cv.sourceType()));
     }
+    private void collectValues(JsonNode node, StringJoiner values) {
+        if (node == null) return;
+        if (node.isTextual()) values.add(node.textValue());
+        else if (node.isContainerNode()) node.forEach(child -> collectValues(child, values));
+    }
+
     String text(CvData cv,byte[] bytes) {
-        if(!"UPLOAD".equals(cv.sourceType())) return cv.structuredContent()==null?"":cv.structuredContent().toString();
+        if(!"UPLOAD".equals(cv.sourceType())) {
+            StringJoiner values=new StringJoiner(" | ");
+            collectValues(cv.structuredContent(), values);
+            return values.toString();
+        }
         if(bytes==null || bytes.length>10*1024*1024) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"PDF vượt giới hạn");
         try(var document=Loader.loadPDF(bytes)) {
             if(document.isEncrypted() || !document.getCurrentAccessPermission().canExtractContent())
@@ -52,7 +63,7 @@ public class CvExtractor {
     }
     boolean matches(String text,Skill skill) {
         List<String> aliases=new ArrayList<>(); aliases.add(skill.name()); if(skill.aliases()!=null) aliases.addAll(skill.aliases());
-        return aliases.stream().filter(s -> s!=null && !s.isBlank()).anyMatch(s -> Pattern.compile("(?<![\\p{L}\\p{N}_])"+Pattern.quote(s)+"(?![\\p{L}\\p{N}_+#])",Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE).matcher(text).find());
+        return aliases.stream().filter(s -> s!=null && !s.isBlank()).anyMatch(s -> Pattern.compile("(?<![\\p{L}\\p{N}_])"+Pattern.quote(normalize(s).strip().replaceAll("(?U)\\s+", " "))+"(?![\\p{L}\\p{N}_+#])",Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE).matcher(text).find());
     }
     private String find(String text,String regex) { var matcher=Pattern.compile(regex).matcher(text); return matcher.find()?matcher.group(matcher.groupCount()>0?1:0).strip():null; }
     public static String normalize(String text) { return Normalizer.normalize(text,Normalizer.Form.NFD).replaceAll("\\p{M}","").replace('đ','d').replace('Đ','D').toLowerCase(Locale.ROOT); }

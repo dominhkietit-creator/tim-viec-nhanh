@@ -43,6 +43,39 @@ public class CvService {
         Long primary=primary(userId);
         return new PageView<>(result.getContent().stream().map(c -> view(c,primary)).toList(),result.getNumber(),result.getSize(),result.getTotalElements(),result.getTotalPages());
     }
+    public boolean belongsTo(Long id, Long userId) {
+        return cvs.existsByIdAndCandidateId(id, userId);
+    }
+    public CvCheck check(Long userId, Long id) {
+        CvView cv = detail(userId,id);
+        if ("UPLOAD".equals(cv.sourceType())) {
+            return new CvCheck(id,cv.version(),cv.sourceType(),List.of(
+                    "Chưa kiểm tra nội dung PDF. Hãy thử chọn và sao chép văn bản trong tệp trước khi phân tích AI."));
+        }
+        List<String> tips = new ArrayList<>();
+        JsonNode content = cv.structuredContent();
+        JsonNode personal = content.path("personal");
+        if (personal.path("title").asText("").isBlank())
+            tips.add("Ghi rõ vị trí ứng tuyển để người đọc hiểu mục tiêu của bạn.");
+        if (personal.path("email").asText("").isBlank() && personal.path("phone").asText("").isBlank())
+            tips.add("Bổ sung email hoặc số điện thoại để nhà tuyển dụng có thể liên hệ.");
+        if (cv.skills().isEmpty())
+            tips.add("Chọn kỹ năng đã sử dụng từ danh mục để hệ thống đối chiếu với tin tuyển dụng.");
+        int projects = 0;
+        boolean evidence = false;
+        for (JsonNode project : content.path("projects")) {
+            if (!project.path("name").asText("").isBlank()) projects++;
+            if (!project.path("detail").asText("").isBlank()) evidence = true;
+        }
+        for (JsonNode entry : content.path("experience")) {
+            if (!entry.path("detail").asText("").isBlank()) evidence = true;
+        }
+        if (!evidence) tips.add("Mô tả công việc cụ thể bạn đã làm và kết quả trong một dự án hoặc kỳ thực tập.");
+        if (projects != cv.projectCount())
+            tips.add("Kiểm tra số dự án đã khai báo và số dự án có tên trong CV. Hai số đang khác nhau.");
+        return new CvCheck(id,cv.version(),cv.sourceType(),List.copyOf(tips));
+    }
+
     public CvView detail(Long userId,Long id) { return view(owned(userId,id),primary(userId)); }
     @Transactional
     public CvView updateSkills(Long userId,Long id,SkillUpdate input) {
@@ -82,9 +115,10 @@ public class CvService {
     private void replaceSkills(Cv cv,List<SkillInput> incoming) {
         if(incoming.stream().map(SkillInput::skillId).distinct().count()!=incoming.size())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Không được lặp kỹ năng trong một CV");
+        var names=external.skillNames(incoming.stream().map(SkillInput::skillId).toList());
         var replacements=incoming.stream().map(s -> {
             CvSkill row=new CvSkill(); row.setCvId(cv.getId()); row.setSkillId(s.skillId());
-            row.setSkillName(external.skillName(s.skillId())); row.setProficiency(s.proficiency()); row.setYears(s.years()); return row;
+            row.setSkillName(names.get(s.skillId())); row.setProficiency(s.proficiency()); row.setYears(s.years()); return row;
         }).toList();
         skills.deleteByCvId(cv.getId()); skills.flush(); skills.saveAllAndFlush(replacements);
     }
@@ -126,6 +160,18 @@ public class CvService {
         String accent=template==null?"#329DD2":readTree(template.getLayoutConfig()).path("accent").asText("#329DD2");
         return pdf.render(old.title(),old.structuredContent(),old.skills().stream().map(SkillView::skillName).toList(),accent);
     }
+    public Map<Long,Long> primaryCvIds(List<Long> userIds) {
+        if (userIds == null || userIds.isEmpty() || userIds.size() > 50
+                || userIds.stream().anyMatch(id -> id == null || id <= 0)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cần từ 1 đến 50 mã ứng viên hợp lệ");
+        }
+        Map<Long,Long> result = new HashMap<>();
+        for (CvOwner owner : owners.findPrimaryOwners(new HashSet<>(userIds))) {
+            result.put(owner.getCandidateId(), owner.getPrimaryCvId());
+        }
+        return result;
+    }
+
     public Summary primarySummary(Long candidateId) {
         Long id=primary(candidateId);
         if(id==null) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Ứng viên chưa chọn CV chính");
@@ -163,12 +209,17 @@ public class CvService {
         return new Summary(id,cv.getCandidateId(),"CV ứng viên #"+cv.getCandidateId(),names,
             cv.getTotalExperienceMonths()+" tháng kinh nghiệm; "+cv.getProjectCount()+" dự án.",Objects.equals(primary(cv.getCandidateId()),id));
     }
-    public CvView aiData(Long id) {
+    private Cv authorizedAiCv(Long id) {
         Cv cv=cvs.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Không tìm thấy CV"));
-        external.requireConsent(cv.getCandidateId(),true); return view(cv,primary(cv.getCandidateId()));
+        external.requireConsent(cv.getCandidateId(),true);
+        return cv;
+    }
+    public CvView aiData(Long id) {
+        Cv cv=authorizedAiCv(id);
+        return view(cv,primary(cv.getCandidateId()));
     }
     public byte[] aiFile(Long id) {
-        CvView view=aiData(id); return bytes(owned(view.candidateId(),id));
+        return bytes(authorizedAiCv(id));
     }
     private void snapshot(Cv cv) {
         CvRevision row=new CvRevision(); row.setCvId(cv.getId()); row.setVersion(cv.getVersion()); row.setTitle(cv.getTitle());

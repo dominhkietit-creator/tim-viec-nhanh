@@ -32,6 +32,8 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Cài đặt nghiệp vụ Candidate Discovery (UC-04) với 4 lớp bảo vệ bắt buộc:
@@ -72,7 +74,7 @@ public class CandidateDiscoveryServiceImpl implements CandidateDiscoveryService 
             int size,
             String clientIp) {
 
-        verifyRecruiterEligibilityAndRateLimit(recruiterUserId);
+        int remainingWindow = verifyRecruiterEligibilityAndRateLimit(recruiterUserId);
 
         SubscriptionQuotaDTO quota = externalServiceGateway.getRecruiterQuota(recruiterUserId);
         int monthlyLimit = (quota.getMaxCandidateDiscoveryViews() != null)
@@ -96,18 +98,16 @@ public class CandidateDiscoveryServiceImpl implements CandidateDiscoveryService 
         String sanitizedIp = sanitizeIp(clientIp);
         long runningUsed = usedViews;
 
+        List<Long> ids = fetched.stream().map(DiscoverableCandidateDTO::getCandidateId)
+                .filter(id -> id != null && id > 0).distinct().limit(safeSize).toList();
+        Set<Long> previouslyViewed = ids.isEmpty() ? Set.of()
+                : new HashSet<>(accessLogRepository.viewedIds(recruiterUserId, ids, monthStart));
+        Set<Long> pending = new HashSet<>(ids);
         for (DiscoverableCandidateDTO candidate : fetched) {
-            if (candidate.getCandidateId() == null) {
-                continue;
-            }
-            boolean alreadyViewedThisMonth = accessLogRepository
-                    .existsByRecruiterIdAndCandidateIdAndAccessedAtAfter(
-                            recruiterUserId, candidate.getCandidateId(), monthStart);
-
-            if (!alreadyViewedThisMonth) {
-                if (runningUsed >= monthlyLimit) {
-                    break;
-                }
+            if (allowed.size() >= remainingWindow) break;
+            if (!pending.remove(candidate.getCandidateId())) continue;
+            if (!previouslyViewed.contains(candidate.getCandidateId())) {
+                if (runningUsed >= monthlyLimit) continue;
                 runningUsed++;
             }
 
@@ -121,6 +121,10 @@ public class CandidateDiscoveryServiceImpl implements CandidateDiscoveryService 
         }
 
         if (!logsToSave.isEmpty()) {
+            // Enrich only the anonymous profiles admitted by both quota checks.
+            var primaryIds = externalServiceGateway.primaryCvIds(
+                    allowed.stream().map(DiscoverableCandidateDTO::getCandidateId).toList());
+            allowed.forEach(candidate -> candidate.setPrimaryCvId(primaryIds.get(candidate.getCandidateId())));
             accessLogRepository.saveAll(logsToSave);
         }
 
@@ -146,9 +150,9 @@ public class CandidateDiscoveryServiceImpl implements CandidateDiscoveryService 
                 ? quota.getMaxCandidateDiscoveryViews()
                 : 0;
         Instant monthStart = currentUtcMonthStart();
-        boolean alreadyViewedThisMonth = accessLogRepository
-                .existsByRecruiterIdAndCandidateIdAndAccessedAtAfter(recruiterUserId, candidateId, monthStart);
-
+        if (monthlyLimit <= 0) throw new BusinessException(ErrorCode.DISCOVERY_QUOTA_EXCEEDED);
+        boolean alreadyViewedThisMonth = accessLogRepository.viewedIds(recruiterUserId, List.of(candidateId), monthStart)
+                .contains(candidateId);
         if (!alreadyViewedThisMonth) {
             long usedViews = accessLogRepository.countDistinctCandidatesViewedSince(recruiterUserId, monthStart);
             if (monthlyLimit <= 0 || usedViews >= monthlyLimit) {
@@ -157,7 +161,7 @@ public class CandidateDiscoveryServiceImpl implements CandidateDiscoveryService 
         }
 
         CvSummaryDTO summary = externalServiceGateway.getCvSummary(cvId);
-        if (!candidateId.equals(summary.getCandidateId())) {
+        if (!candidateId.equals(summary.getCandidateId()) || !cvId.equals(summary.getCvId()) || !summary.isPrimary()) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "CV không thuộc ứng viên được yêu cầu");
         }
         accessLogRepository.save(CandidateAccessLog.builder()
@@ -180,15 +184,15 @@ public class CandidateDiscoveryServiceImpl implements CandidateDiscoveryService 
         return PageResponse.from(result.map(CandidateAccessLogResponse::from));
     }
 
-    private void verifyRecruiterEligibilityAndRateLimit(Long recruiterUserId) {
-        Company company = companyRepository.findByOwnerUserId(recruiterUserId)
+    private int verifyRecruiterEligibilityAndRateLimit(Long recruiterUserId) {
+        Company company = companyRepository.findForDiscoveryByOwnerUserId(recruiterUserId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.COMPANY_NOT_VERIFIED));
 
         if (!company.isVerified()) {
             throw new BusinessException(ErrorCode.COMPANY_NOT_VERIFIED);
         }
 
-        if (!jobRepository.existsByCompanyIdAndStatus(company.getId(), JobStatus.PUBLISHED)) {
+        if (!jobRepository.hasOpenJob(company.getId(), JobStatus.PUBLISHED, Instant.now())) {
             throw new BusinessException(ErrorCode.FORBIDDEN,
                     "Doanh nghiệp cần có ít nhất 1 tin tuyển dụng đang công khai (PUBLISHED) để sử dụng Candidate Discovery");
         }
@@ -200,6 +204,7 @@ public class CandidateDiscoveryServiceImpl implements CandidateDiscoveryService 
                     recruiterUserId, recentViews, rateLimitWindowMinutes);
             throw new BusinessException(ErrorCode.DISCOVERY_RATE_LIMIT_EXCEEDED);
         }
+        return rateLimitMaxViews - (int) recentViews;
     }
 
     private Instant currentUtcMonthStart() {
