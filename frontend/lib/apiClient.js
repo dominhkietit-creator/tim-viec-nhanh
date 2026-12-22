@@ -4,21 +4,21 @@
 //  Bật bằng biến môi trường NEXT_PUBLIC_API_MODE=real trong .env.local.
 // =====================================================================
 
-export function isRealApiEnabled() {
-  return process.env.NEXT_PUBLIC_API_MODE === "real";
-}
-
 /**
  * Gọi API backend chuẩn hóa theo phong bì ApiResponse<T>.
  * Tự động gắn header X-User-Id và X-User-Role theo phiên đăng nhập hiện tại
  * (khớp chuẩn Gateway-Offloaded Authentication của backend).
  */
-export async function apiRequest(path, { method = "GET", body, session } = {}) {
-  const headers = { Accept: "application/json" };
-  if (body !== undefined) {
+export async function apiRequest(path, { method = "GET", body, session, idempotencyKey, signal, onFeedback } = {}) {
+  const headers = { Accept: onFeedback ? "application/x-ndjson" : "application/json" };
+  const form = body instanceof FormData;
+  if (body !== undefined && !form) {
     headers["Content-Type"] = "application/json";
   }
-  if (session?.id && session?.role) {
+  if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
+  if (session?.accessToken) {
+    headers.Authorization = `Bearer ${session.accessToken}`;
+  } else if (session?.id && session?.role) {
     headers["X-User-Id"] = String(session.id);
     headers["X-User-Role"] = String(session.role);
   }
@@ -26,9 +26,14 @@ export async function apiRequest(path, { method = "GET", body, session } = {}) {
   const res = await fetch(path, {
     method,
     headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: form ? body : body !== undefined ? JSON.stringify(body) : undefined,
     cache: "no-store",
+    signal,
   });
+
+  if (res.ok && onFeedback && res.headers.get("content-type")?.includes("application/x-ndjson")) {
+    return readInterviewStream(res.body, onFeedback);
+  }
 
   let payload = null;
   try {
@@ -44,9 +49,49 @@ export async function apiRequest(path, { method = "GET", body, session } = {}) {
     throw err;
   }
 
-  return payload?.data;
+  return payload && Object.hasOwn(payload, "data") ? payload.data : payload;
 }
 
+async function readInterviewStream(body, onFeedback) {
+  if (!body) throw new Error("Máy chủ chưa trả lời phỏng vấn.");
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let pending = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      pending += decoder.decode(value, { stream: true });
+      const lines = pending.split("\n");
+      pending = lines.pop();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const event = JSON.parse(line);
+        if (event.type === "feedback") onFeedback(event.text);
+        if (event.type === "result") return event.data;
+        if (event.type === "error") throw new Error(event.message);
+      }
+    }
+    throw new Error("Kết nối bị gián đoạn khi nhận câu hỏi tiếp theo.");
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
+export async function listApiPages(path, options) {
+  const first = await apiRequest(`${path}?size=50`, options);
+  const jobs = [...(first?.content ?? [])];
+  for (let page = 1; page < first?.totalPages; page++) {
+    const result = await apiRequest(`${path}?size=50&page=${page}`, options);
+    jobs.push(...result.content);
+  }
+  return jobs;
+}
+
+export function listPublishedJobs() {
+  return listApiPages("/api/jobs");
+}
 // ------------------------------- DTO Mappers (Backend -> Frontend Store) -------------------------------
 
 export function mapPlanFromBackend(p, fallbackPlans = []) {
@@ -137,17 +182,17 @@ export function mapDiscoverableCandidateFromBackend(c, skillsDict = []) {
     anonCode: `UV-${c.candidateId}`,
     university: c.university || "",
     major: c.major || "",
-    educationLevel: c.educationLevel || "COLLEGE",
-    graduationYear: 2026,
+    educationLevel: c.educationLevel,
+    graduationYear: c.graduationYear,
     desiredPosition: c.desiredPosition || "",
     desiredLocation: c.desiredLocation || "",
-    desiredWorkType: c.desiredWorkType || "INTERNSHIP",
+    desiredWorkType: c.desiredWorkType,
     primaryCvId: c.primaryCvId || null,
     skillIds,
     skillNames: rawSkills,
-    experienceMonths: c.experienceMonths ?? 0,
-    projectCount: 1,
-    summary: rawSkills.length ? `Kỹ năng nổi bật: ${rawSkills.join(", ")}.` : "Ứng viên sẵn sàng nhận lời mời phù hợp.",
+    experienceMonths: c.experienceMonths,
+    projectCount: c.projectCount,
+    summary: c.summary || (rawSkills.length ? rawSkills.join(", ") : ""),
   };
 }
 
@@ -196,6 +241,9 @@ export function mapInvitationFromBackend(inv) {
   return {
     id: inv.id,
     jobId: inv.jobId,
+    jobTitle: inv.jobTitle,
+    jobSlug: inv.jobSlug,
+    companyName: inv.companyName,
     recruiterId: inv.recruiterId,
     candidateId: inv.candidateId,
     message: inv.message || "",

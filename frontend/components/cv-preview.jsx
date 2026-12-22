@@ -3,6 +3,15 @@ import { Mail, Phone, MapPin } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { PROFICIENCY, cx } from "@/lib/format";
 
+function Section({ title, children, accent }) {
+  return (
+    <section className="mb-4">
+      <h4 className="mb-1.5 border-b pb-1 text-[11px] font-bold uppercase tracking-wider" style={{ color: accent, borderColor: accent + "55" }}>{title}</h4>
+      {children}
+    </section>
+  );
+}
+
 export function CvPreview({ content, template }) {
   const skills = useStore((s) => s.skills);
   if (!content) return null;
@@ -12,27 +21,22 @@ export function CvPreview({ content, template }) {
   const p = content.personal || {};
   const skillName = (id) => skills.find((k) => k.id === id)?.name || `#${id}`;
 
-  const Section = ({ title, children }) => (
-    <section className="mb-4">
-      <h4 className="mb-1.5 border-b pb-1 text-[11px] font-bold uppercase tracking-wider" style={{ color: accent, borderColor: accent + "55" }}>{title}</h4>
-      {children}
-    </section>
-  );
   const main = (
     <>
-      {p.summary && <Section title="Mục tiêu nghề nghiệp"><p className="text-[11px] leading-relaxed text-slate-700">{p.summary}</p></Section>}
-      {content.experience?.length > 0 && <Section title="Kinh nghiệm">{content.experience.map((e, i) => (
+      {p.summary && <Section accent={accent} title="Mục tiêu nghề nghiệp"><p className="text-[11px] leading-relaxed text-slate-700">{p.summary}</p></Section>}
+      {content.experience?.length > 0 && <Section accent={accent} title="Kinh nghiệm">{content.experience.map((e, i) => (
         <div key={i} className="mb-2 text-[11px]"><p className="font-semibold text-slate-800">{e.role} · {e.company}</p><p className="text-slate-500">{e.period}</p><p className="text-slate-700">{e.detail}</p></div>))}</Section>}
-      {content.projects?.length > 0 && <Section title="Dự án">{content.projects.map((e, i) => (
+      {content.projects?.length > 0 && <Section accent={accent} title="Dự án">{content.projects.map((e, i) => (
         <div key={i} className="mb-2 text-[11px]"><p className="font-semibold text-slate-800">{e.name}</p><p className="text-slate-500">{e.tech}</p><p className="text-slate-700">{e.detail}</p></div>))}</Section>}
-      {content.education?.length > 0 && <Section title="Học vấn">{content.education.map((e, i) => (
+      {content.education?.length > 0 && <Section accent={accent} title="Học vấn">{content.education.map((e, i) => (
         <div key={i} className="mb-1.5 text-[11px]"><p className="font-semibold text-slate-800">{e.school}</p><p className="text-slate-600">{e.major} · {e.period}</p><p className="text-slate-500">{e.detail}</p></div>))}</Section>}
     </>
   );
   const side = (
     <>
-      {content.skills?.length > 0 && <Section title="Kỹ năng"><ul className="space-y-1">{content.skills.map((s) => <li key={s.skillId} className="flex justify-between text-[11px] text-slate-700"><span>{skillName(s.skillId)}</span><span className="text-slate-400">{PROFICIENCY[s.proficiency]}</span></li>)}</ul></Section>}
-      {content.certificates?.length > 0 && <Section title="Chứng chỉ">{content.certificates.map((c, i) => <p key={i} className="text-[11px] text-slate-700">{c.name} ({c.year})</p>)}</Section>}
+      {content.technicalSkills && <Section accent={accent} title="Kỹ năng kỹ thuật"><p className="whitespace-pre-line break-words text-[11px] text-slate-700">{content.technicalSkills}</p></Section>}
+      {content.skills?.length > 0 && <Section accent={accent} title="Kỹ năng"><ul className="space-y-1">{content.skills.map((s) => <li key={s.skillId} className="flex justify-between text-[11px] text-slate-700"><span>{skillName(s.skillId)}</span><span className="text-slate-400">{PROFICIENCY[s.proficiency]}</span></li>)}</ul></Section>}
+      {content.certificates?.length > 0 && <Section accent={accent} title="Chứng chỉ">{content.certificates.map((c, i) => <p key={i} className="text-[11px] text-slate-700">{c.name} ({c.year})</p>)}</Section>}
     </>
   );
 

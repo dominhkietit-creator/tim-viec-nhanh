@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Menu, X, LogOut, ChevronDown, Crown, Globe, Repeat, ShieldCheck } from "lucide-react";
+import { Menu, X, LogOut, ChevronDown, Crown, Globe, ShieldCheck } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { Avatar, Badge } from "@/components/ui";
 import { NAV } from "@/lib/nav";
 import { cx, ROLE_LABEL } from "@/lib/format";
-import { useStore, logout, loginAs, homeOf } from "@/lib/store";
+import { useStore, logout, homeOf } from "@/lib/store";
 import { useSession, useReady, useIsPro } from "@/lib/hooks";
 
 function useBadges(session) {
@@ -50,7 +50,6 @@ function SidebarNav({ role, badges, onNavigate }) {
 function AccountMenu({ session }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
-  const demos = useStore((s) => s.demoAccounts);
   return (
     <div className="relative">
       <button onClick={() => setOpen(!open)} className="flex items-center gap-2 rounded-xl py-1 pl-1 pr-2 hover:bg-slate-100" aria-expanded={open} aria-haspopup="menu">
@@ -65,19 +64,7 @@ function AccountMenu({ session }) {
         <>
           <button className="fixed inset-0 z-30 cursor-default" aria-label="Đóng menu" onClick={() => setOpen(false)} />
           <div role="menu" className="animate-pop-in absolute right-0 z-40 mt-2 w-80 rounded-2xl bg-white p-2 shadow-pop ring-1 ring-slate-200">
-            <p className="flex items-center gap-1.5 px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-slate-400"><Repeat className="size-3.5" /> Chuyển nhanh tài khoản demo</p>
-            {demos.map((d) => (
-              <button key={d.key} role="menuitem"
-                onClick={() => { loginAs(d.key); setOpen(false); router.push(homeOf(d.role)); }}
-                className={cx("flex w-full items-start gap-3 rounded-xl px-3 py-2 text-left hover:bg-slate-50", d.key === session.key && "bg-primary-50/60")}>
-                <Avatar name={d.fullName} size="sm" tone={d.role === "ADMIN" ? "danger" : "primary"} />
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium text-slate-800">{d.label}</span>
-                  <span className="block truncate text-xs text-slate-500">{d.desc}</span>
-                </span>
-              </button>
-            ))}
-            <div className="my-1 border-t border-slate-100" />
+            <Link href="/profile" role="menuitem" className="block rounded-xl px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">Hồ sơ cá nhân</Link>
             <Link href="/" role="menuitem" className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"><Globe className="size-4" /> Về trang chủ</Link>
             <button role="menuitem" onClick={() => { logout(); router.push("/"); }} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-danger-600 hover:bg-danger-50"><LogOut className="size-4" /> Đăng xuất</button>
           </div>
@@ -94,15 +81,15 @@ export function AppShell({ role, children }) {
   const pathname = usePathname();
   const isPro = useIsPro();
   const badges = useBadges(session);
-  const [drawer, setDrawer] = useState(false);
+  const [drawerPath, setDrawerPath] = useState(null);
+  const drawer = drawerPath === pathname;
+  const setDrawer = (open) => setDrawerPath(open ? pathname : null);
 
   useEffect(() => {
     if (!ready) return;
     if (!session) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     else if (session.role !== role) router.replace(homeOf(session.role));
   }, [ready, session, role, router, pathname]);
-
-  useEffect(() => setDrawer(false), [pathname]);
 
   if (!ready || !session || session.role !== role) {
     return (

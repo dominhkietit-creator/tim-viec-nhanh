@@ -26,7 +26,7 @@ export default function AdminReports() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2"><Badge tone="danger">{REASON_CODE[r.reasonCode]}</Badge><StatusBadge map={REPORT_STATUS} value={r.status} /></div>
-                  <Link href={`/jobs/${j?.id}`} className="mt-2 block font-semibold text-slate-900 hover:text-primary-600">{j?.title}</Link>
+                  <Link href={`/jobs?job=${j?.id}`} className="mt-2 block font-semibold text-slate-900 hover:text-primary-600">{j?.title}</Link>
                   <p className="mt-0.5 text-xs text-slate-500">Báo cáo bởi {u?.fullName || `#${r.reporterUserId}`} · {formatDateTime(r.createdAt)}</p>
                 </div>
                 {j && <div className="flex items-center gap-2"><RiskBadge level={j.riskLevel} /><Badge>{j.status === "HIDDEN" ? "Đã ẩn" : "Đang hiển thị"}</Badge></div>}

@@ -1,6 +1,5 @@
 package com.example.authuser.service;
 
-import com.example.authuser.dto.ChangePasswordRequest;
 import com.example.authuser.dto.UpdateUserRequest;
 import com.example.authuser.dto.UserResponse;
 import com.example.authuser.entity.User;
@@ -47,18 +46,6 @@ public class UserService {
             u.setAvatarUrl(req.avatarUrl().isBlank() ? null : req.avatarUrl().trim());
         }
         return UserResponse.from(u);
-    }
-
-    @Transactional
-    public void changePassword(Long userId, ChangePasswordRequest req) {
-        User u = find(userId);
-        if (!encoder.matches(req.currentPassword(), u.getPasswordHash())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mật khẩu hiện tại không đúng");
-        }
-        if (req.currentPassword().equals(req.newPassword())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mật khẩu mới phải khác mật khẩu hiện tại");
-        }
-        u.setPasswordHash(encoder.encode(req.newPassword()));
     }
 
     /** Xóa mềm: đặt deleted_at, tắt toàn bộ consent để ẩn khỏi Discovery/AI. */

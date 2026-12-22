@@ -22,7 +22,7 @@ export default function AdminJobs() {
           <thead><tr><Th>Tin</Th><Th>Doanh nghiệp</Th><Th>Trạng thái</Th><Th>Rủi ro & lý do</Th><Th className="text-right">Thao tác</Th></tr></thead>
           <tbody>{shown.map((j) => (
             <tr key={j.id}>
-              <Td className="max-w-60"><Link href={`/jobs/${j.id}`} className="font-medium text-slate-900 hover:text-primary-600">{j.title}</Link></Td>
+              <Td className="max-w-60"><Link href={`/jobs?job=${j.id}`} className="font-medium text-slate-900 hover:text-primary-600">{j.title}</Link></Td>
               <Td>{companies.find((c) => c.id === j.companyId)?.name}</Td>
               <Td><StatusBadge map={JOB_STATUS} value={j.status} /></Td>
               <Td className="max-w-72"><RiskBadge level={j.riskLevel} />{j.riskSignals.length > 0 && <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-xs text-slate-500">{j.riskSignals.map((s) => <li key={s}>{s}</li>)}</ul>}</Td>

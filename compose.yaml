@@ -1,0 +1,185 @@
+name: tim-viec-nhanh
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-backend-env: &backend-env
+  DB_USERNAME: tvn_app
+  DB_PASSWORD: ${MYSQL_PASSWORD:?Run start-docker.cmd first to create .env}
+  INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?Run start-docker.cmd first to create .env}
+  AUTH_USER_SERVICE_URL: http://auth-user-service:8081
+  CV_SERVICE_URL: http://cv-service:8082
+  JOB_SERVICE_URL: http://job-recruitment-service:8083
+  AI_SERVICE_URL: http://ai-service:8084
+  SUBSCRIPTION_SERVICE_URL: http://subscription-service:8085
+  EUREKA_ENABLED: "false"
+  SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
+  SERVER_TOMCAT_THREADS_MAX: "50"
+  JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=65.0 -Dfile.encoding=UTF-8 -Duser.timezone=UTC
+
+x-backend: &backend
+  restart: always
+  init: true
+  mem_limit: ${BACKEND_MEMORY_LIMIT:-768m}
+  logging: *logging
+  networks: [app]
+  depends_on:
+    mysql:
+      condition: service_healthy
+  stop_grace_period: 30s
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: always
+    mem_limit: ${MYSQL_MEMORY_LIMIT:-1g}
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Run start-docker.cmd first to create .env}
+      MYSQL_DATABASE: tvn_user_db
+      MYSQL_USER: tvn_app
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Run start-docker.cmd first to create .env}
+      TZ: UTC
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --max-allowed-packet=32M
+      - --innodb-buffer-pool-size=256M
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker/mysql:/docker-entrypoint-initdb.d:ro
+    networks: [app]
+    logging: *logging
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD="$${MYSQL_PASSWORD}" mysql --protocol=TCP --host=127.0.0.1 --user="$${MYSQL_USER}" --database=tvn_ai_db --execute="SELECT 1" > /dev/null 2>&1']
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 20
+
+  auth-user-service:
+    <<: *backend
+    image: tim-viec-nhanh/auth-user-service:local
+    build:
+      context: ./backend
+      args: {SERVICE: auth-user-service}
+    environment:
+      <<: *backend-env
+      SERVER_PORT: "8081"
+      DB_URL: jdbc:mysql://mysql:3306/tvn_user_db?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+      JWT_SECRET: ${JWT_SECRET:?Run start-docker.cmd first to create .env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@tvn.vn}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Run start-docker.cmd first to create .env}
+      APP_FRONTEND_URL: http://localhost:${FRONTEND_PORT:-3000}
+      SPRING_PROFILES_ACTIVE: smtp
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@tvn.example.test}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+      MAIL_STARTTLS: ${MAIL_STARTTLS:-false}
+      MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
+    networks: [app, mail]
+
+  mailpit:
+    image: axllent/mailpit:v1.27.4
+    restart: always
+    ports:
+      - 127.0.0.1:${MAILPIT_PORT:-8025}:8025
+    networks: [mail]
+    logging: *logging
+
+  cv-service:
+    <<: *backend
+    image: tim-viec-nhanh/cv-service:local
+    build:
+      context: ./backend
+      args: {SERVICE: cv-service}
+    environment:
+      <<: *backend-env
+      SERVER_PORT: "8082"
+      DB_URL: jdbc:mysql://mysql:3306/tvn_cv_db?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+      CV_PDF_FONT_PATH: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+
+  job-recruitment-service:
+    <<: *backend
+    image: tim-viec-nhanh/job-recruitment-service:local
+    build:
+      context: ./backend
+      args: {SERVICE: job-recruitment-service}
+    environment:
+      <<: *backend-env
+      SERVER_PORT: "8083"
+      DB_URL: jdbc:mysql://mysql:3306/tvn_job_db?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+
+  ai-service:
+    <<: *backend
+    image: tim-viec-nhanh/ai-service:local
+    build:
+      context: ./backend
+      args: {SERVICE: ai-service}
+    environment:
+      <<: *backend-env
+      SERVER_PORT: "8084"
+      DB_URL: jdbc:mysql://mysql:3306/tvn_ai_db?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+      AI_MODE: ${AI_MODE:-RULES}
+      AI_DAILY_REQUEST_LIMIT: ${AI_DAILY_REQUEST_LIMIT:-100}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-4-hydrogen}
+
+  subscription-service:
+    <<: *backend
+    image: tim-viec-nhanh/subscription-service:local
+    build:
+      context: ./backend
+      args: {SERVICE: subscription-service}
+    environment:
+      <<: *backend-env
+      SERVER_PORT: "8085"
+      DB_URL: jdbc:mysql://mysql:3306/tvn_sub_db?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+      PAYMENT_SANDBOX_SECRET: ${PAYMENT_SANDBOX_SECRET:?Run start-docker.cmd first to create .env}
+      SPRING_PROFILES_ACTIVE: ${SUBSCRIPTION_PROFILES:-sandbox}
+      PAYMENT_RETURN_BASE_URL: http://localhost:${FRONTEND_PORT:-3000}/pricing/result
+
+  frontend:
+    image: tim-viec-nhanh/frontend:local
+    build:
+      context: ./frontend
+      args:
+        SITE_URL: ${SITE_URL:-http://localhost:3000}
+        AUTH_USER_SERVICE_URL: http://auth-user-service:8081
+        CV_SERVICE_URL: http://cv-service:8082
+        JOB_SERVICE_URL: http://job-recruitment-service:8083
+        AI_SERVICE_URL: http://ai-service:8084
+        SUBSCRIPTION_SERVICE_URL: http://subscription-service:8085
+    restart: always
+    init: true
+    mem_limit: ${FRONTEND_MEMORY_LIMIT:-768m}
+    environment:
+      AUTH_USER_SERVICE_URL: http://auth-user-service:8081
+      CV_SERVICE_URL: http://cv-service:8082
+      JOB_SERVICE_URL: http://job-recruitment-service:8083
+      SUBSCRIPTION_SERVICE_URL: http://subscription-service:8085
+      SITE_URL: ${SITE_URL:-http://localhost:3000}
+    ports:
+      - 127.0.0.1:${FRONTEND_PORT:-3000}:3000
+    networks: [app]
+    logging: *logging
+    depends_on:
+      auth-user-service: {condition: service_healthy}
+      cv-service: {condition: service_healthy}
+      job-recruitment-service: {condition: service_healthy}
+      ai-service: {condition: service_healthy}
+      subscription-service: {condition: service_healthy}
+
+networks:
+  app:
+    driver: bridge
+  mail:
+    driver: bridge
+
+volumes:
+  mysql-data:

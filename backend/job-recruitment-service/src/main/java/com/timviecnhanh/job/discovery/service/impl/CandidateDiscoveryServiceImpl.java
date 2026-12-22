@@ -157,6 +157,9 @@ public class CandidateDiscoveryServiceImpl implements CandidateDiscoveryService 
         }
 
         CvSummaryDTO summary = externalServiceGateway.getCvSummary(cvId);
+        if (!candidateId.equals(summary.getCandidateId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "CV không thuộc ứng viên được yêu cầu");
+        }
         accessLogRepository.save(CandidateAccessLog.builder()
                 .recruiterId(recruiterUserId)
                 .candidateId(candidateId)

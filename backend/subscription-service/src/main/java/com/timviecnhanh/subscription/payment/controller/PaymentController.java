@@ -12,6 +12,8 @@ import com.timviecnhanh.subscription.payment.dto.response.WebhookResultResponse;
 import com.timviecnhanh.subscription.payment.service.PaymentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -26,6 +28,9 @@ import org.springframework.web.bind.annotation.*;
 public class PaymentController {
 
     private final PaymentService paymentService;
+    private final Environment environment;
+
+    public record PaymentDetail(PaymentTransactionResponse transaction, boolean sandboxEnabled) {}
 
     /**
      * Khởi tạo đơn hàng thanh toán gói Pro/B2B ở trạng thái PENDING (Tài liệu 6.1 — STT 19).
@@ -56,5 +61,13 @@ public class PaymentController {
             @RequestParam(defaultValue = "20") int size) {
         CurrentUser currentUser = SecurityUtils.requireCurrentUser();
         return ApiResponse.ok(paymentService.getMyPayments(currentUser.userId(), page, size));
+    }
+
+    @GetMapping("/me/{orderCode}")
+    public ApiResponse<PaymentDetail> getMyPayment(@PathVariable String orderCode) {
+        CurrentUser currentUser = SecurityUtils.requireCurrentUser();
+        return ApiResponse.ok(new PaymentDetail(
+                paymentService.getMyPayment(currentUser.userId(), orderCode),
+                environment.acceptsProfiles(Profiles.of(SandboxPaymentController.PROFILE))));
     }
 }

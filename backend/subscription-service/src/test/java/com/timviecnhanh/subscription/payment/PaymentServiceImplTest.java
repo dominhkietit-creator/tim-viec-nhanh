@@ -298,7 +298,7 @@ class PaymentServiceImplTest {
         PaymentTransaction tx = PaymentTransaction.builder()
                 .id(5003L).userId(1001L).orderCode("TVN20261208004")
                 .amountVnd(39000).paymentMethod(PaymentMethod.SANDBOX).status(PaymentStatus.PENDING).build();
-        when(paymentTransactionRepository.findByOrderCode("TVN20261208004")).thenReturn(Optional.of(tx));
+        when(paymentTransactionRepository.findByOrderCodeForUpdate("TVN20261208004")).thenReturn(Optional.of(tx));
 
         assertThatThrownBy(() -> paymentService.simulateSandboxCallback(
                 new CurrentUser(9999L, UserRole.CANDIDATE),

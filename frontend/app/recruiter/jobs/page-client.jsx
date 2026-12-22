@@ -23,7 +23,7 @@ export default function RecruiterJobs() {
             <thead><tr><Th>Vị trí</Th><Th>Trạng thái</Th><Th>Rủi ro</Th><Th>Lương</Th><Th>Đơn</Th><Th>Ver.</Th><Th>Hạn nộp</Th><Th className="text-right">Thao tác</Th></tr></thead>
             <tbody>{mine.map((j) => (
               <tr key={j.id} className="hover:bg-slate-50/60">
-                <Td className="max-w-64"><Link href={`/jobs/${j.id}`} className="font-medium text-slate-900 hover:text-primary-600">{j.title}</Link></Td>
+                <Td className="max-w-64"><Link href={`/jobs?job=${j.id}`} className="font-medium text-slate-900 hover:text-primary-600">{j.title}</Link></Td>
                 <Td><StatusBadge map={JOB_STATUS} value={j.status} /></Td>
                 <Td><RiskBadge level={j.riskLevel} /></Td>
                 <Td className="whitespace-nowrap">{formatSalary(j)}</Td>
@@ -34,7 +34,7 @@ export default function RecruiterJobs() {
                   <div className="flex justify-end gap-1.5">
                     {j.status === "DRAFT" && <Button size="sm" variant="soft" icon={Send} onClick={() => setJobStatus(j.id, "PENDING_REVIEW")}>Gửi duyệt</Button>}
                     {j.status === "PUBLISHED" && <Button size="sm" variant="secondary" icon={XCircle} onClick={() => setJobStatus(j.id, "CLOSED")}>Đóng tin</Button>}
-                    <Button size="sm" variant="ghost" icon={Eye} href={`/jobs/${j.id}`} aria-label="Xem tin" />
+                    <Button size="sm" variant="ghost" icon={Eye} href={`/jobs?job=${j.id}`} aria-label="Xem tin" />
                   </div>
                 </Td>
               </tr>))}</tbody>

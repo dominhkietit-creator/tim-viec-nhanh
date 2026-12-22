@@ -194,7 +194,7 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public WebhookResultResponse simulateSandboxCallback(CurrentUser currentUser, SandboxSimulateRequest request) {
-        PaymentTransaction tx = paymentTransactionRepository.findByOrderCode(request.orderCode().trim())
+        PaymentTransaction tx = paymentTransactionRepository.findByOrderCodeForUpdate(request.orderCode().trim())
                 .orElseThrow(() -> new BusinessException(
                         ErrorCode.TRANSACTION_NOT_FOUND,
                         "Không tìm thấy đơn hàng với mã: " + request.orderCode()));
@@ -230,7 +230,20 @@ public class PaymentServiceImpl implements PaymentService {
         PageRequest pageable = PageRequest.of(PageResponse.sanitizePage(page), PageResponse.sanitizeSize(size));
         Page<PaymentTransactionResponse> mappedPage = paymentTransactionRepository
                 .findAllByUserIdOrderByCreatedAtDesc(userId, pageable)
-                .map(tx -> PaymentTransactionResponse.builder()
+                .map(this::toTransactionResponse);
+        return PageResponse.from(mappedPage);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PaymentTransactionResponse getMyPayment(Long userId, String orderCode) {
+        return paymentTransactionRepository.findByOrderCodeAndUserId(orderCode, userId)
+                .map(this::toTransactionResponse)
+                .orElseThrow(() -> new BusinessException(ErrorCode.TRANSACTION_NOT_FOUND));
+    }
+
+    private PaymentTransactionResponse toTransactionResponse(PaymentTransaction tx) {
+        return PaymentTransactionResponse.builder()
                         .id(tx.getId())
                         .orderCode(tx.getOrderCode())
                         .planCode(tx.getPlan().getCode())
@@ -241,8 +254,7 @@ public class PaymentServiceImpl implements PaymentService {
                         .gatewayTransactionId(tx.getGatewayTransactionId())
                         .paidAt(tx.getPaidAt())
                         .createdAt(tx.getCreatedAt())
-                        .build());
-        return PageResponse.from(mappedPage);
+                        .build();
     }
 
     private String serializeAuditPayload(PaymentWebhookRequest webhook) {

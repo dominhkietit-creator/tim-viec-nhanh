@@ -32,7 +32,7 @@ export function JobCard({ job, company, href, footer, skillKinds }) {
     <Card className="p-5 transition hover:shadow-pop">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <Link href={href || `/jobs/${job.id}`} className="line-clamp-2 text-base font-semibold text-slate-900 hover:text-primary-600">{job.title}</Link>
+          <Link href={href || `/jobs?job=${job.id}`} className="line-clamp-2 text-base font-semibold text-slate-900 hover:text-primary-600">{job.title}</Link>
           <p className="mt-1 text-sm text-slate-600"><CompanyName company={company} /></p>
         </div>
         <RiskBadge level={job.riskLevel} />

@@ -33,6 +33,20 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class CandidateDiscoveryServiceImplTest {
 
+    @Test
+    void cvSummaryMustBelongToRequestedCandidate() {
+        when(companyRepository.findByOwnerUserId(20L)).thenReturn(Optional.of(verifiedCompany()));
+        when(jobRepository.existsByCompanyIdAndStatus(10L, JobStatus.PUBLISHED)).thenReturn(true);
+        when(externalServiceGateway.getRecruiterQuota(20L)).thenReturn(
+                SubscriptionQuotaDTO.builder().maxCandidateDiscoveryViews(30).build());
+        when(externalServiceGateway.getCvSummary(99L)).thenReturn(
+                com.timviecnhanh.job.client.dto.CvSummaryDTO.builder().cvId(99L).candidateId(1002L).build());
+        assertThatThrownBy(() -> discoveryService.viewCandidateCvSummary(20L,1001L,99L,"127.0.0.1"))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException)e).getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN);
+        verify(accessLogRepository,never()).save(any());
+    }
+
     @Mock
     private CompanyRepository companyRepository;
 
