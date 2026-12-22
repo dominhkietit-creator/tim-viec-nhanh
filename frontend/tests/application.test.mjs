@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { afterEach, test } from "node:test";
+
+// Resolve the application's Next.js aliases without adding a test dependency.
+async function loadStore() {
+  const root = new URL("../", import.meta.url);
+  let source = await readFile(new URL("lib/store.js", root), "utf8");
+  source = source.replace(/from "react"/g, `from ${JSON.stringify(import.meta.resolve("react"))}`);
+  source = source.replace(/from "@\/(.*?)";/g, (_, path) => {
+    const url = new URL(path.endsWith(".json") ? path : `${path}.js`, root);
+    return `from ${JSON.stringify(url.href)}${path.endsWith(".json") ? ' with { type: "json" }' : ""};`;
+  });
+  return import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}#${Math.random()}`);
+}
+
+const originalFetch = globalThis.fetch;
+const originalMode = process.env.NEXT_PUBLIC_API_MODE;
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+  if (originalMode === undefined) delete process.env.NEXT_PUBLIC_API_MODE;
+  else process.env.NEXT_PUBLIC_API_MODE = originalMode;
+});
+
+test("an application remains pending until the backend confirms it", async () => {
+  process.env.NEXT_PUBLIC_API_MODE = "real";
+  const store = await loadStore();
+  store.setState({ session: { id: 42, role: "CANDIDATE" }, applications: [] });
+  let respond;
+  globalThis.fetch = () => new Promise((resolve) => { respond = resolve; });
+  let finished = false;
+  const pending = store.applyJob(42, 7, 5, "Hello").then((result) => { finished = true; return result; });
+  await Promise.resolve();
+  assert.equal(finished, false);
+  assert.equal(store.getState().applications.length, 0);
+  respond(Response.json({ success: true, data: { id: 9, candidateId: 42, jobId: 7, cvId: 5, status: "PENDING" } }));
+  assert.deepEqual(await pending, { ok: true });
+  assert.equal(store.getState().applications[0].id, 9);
+});
+
+test("a rejected application returns an error without creating a local success", async () => {
+  process.env.NEXT_PUBLIC_API_MODE = "real";
+  const store = await loadStore();
+  store.setState({ session: { id: 42, role: "CANDIDATE" }, applications: [] });
+  globalThis.fetch = async () => Response.json({ success: false, message: "Job closed" }, { status: 409 });
+  assert.deepEqual(await store.applyJob(42, 7, 5, "Hello"), { ok: false, error: "Job closed" });
+  assert.equal(store.getState().applications.length, 0);
+  assert.equal(store.getState().toasts.length, 0);
+});
+
+test("duplicate applications are rejected before making a network request", async () => {
+  process.env.NEXT_PUBLIC_API_MODE = "real";
+  const store = await loadStore();
+  store.setState({ session: { id: 42, role: "CANDIDATE" }, applications: [{ candidateId: 42, jobId: 7, status: "PENDING" }] });
+  globalThis.fetch = async () => { assert.fail("Duplicate request sent"); };
+  assert.equal((await store.applyJob(42, 7, 5, "Hello")).ok, false);
+});
+
+test("company saving waits for persistence before allowing verification", async () => {
+  process.env.NEXT_PUBLIC_API_MODE = "real";
+  const store = await loadStore();
+  store.setState({ session: { id: 42, role: "RECRUITER" }, companies: [] });
+  let respond;
+  globalThis.fetch = () => new Promise((resolve) => { respond = resolve; });
+  const saving = store.saveCompany(7, { name: "Example" });
+  assert.equal(store.getState().companies.length, 0);
+  respond(Response.json({ success: true, data: { id: 7, name: "Example", ownerUserId: 42 } }));
+  assert.equal(await saving, true);
+  assert.equal(store.getState().companies[0].name, "Example");
+  assert.equal(store.getState().session.companyId, 7);
+});
+
+test("company saving exposes failure so verification can be cancelled", async () => {
+  process.env.NEXT_PUBLIC_API_MODE = "real";
+  const store = await loadStore();
+  store.setState({ session: { id: 42, role: "RECRUITER" }, companies: [] });
+  globalThis.fetch = async () => Response.json({ success: false, message: "Invalid tax code" }, { status: 400 });
+  assert.equal(await store.saveCompany(7, { name: "Example" }), false);
+  assert.equal(store.getState().companies.length, 0);
+});

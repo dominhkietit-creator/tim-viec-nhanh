@@ -17,13 +17,15 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Controller giả lập callback thanh toán Sandbox phục vụ kiểm thử và demo cuộc thi MVP.
- * Bảo mật: được gắn {@code @Profile({"dev", "test"})} nên HOÀN TOÀN KHÔNG TỒN TẠI trên môi trường {@code prod}.
+ * Callback thử nghiệm chỉ được bật trong các profile phi sản xuất.
  */
-@Profile({"dev", "test"})
+@Profile(SandboxPaymentController.PROFILE)
 @RestController
 @RequestMapping("/api/payments/sandbox")
 @RequiredArgsConstructor
 public class SandboxPaymentController {
+
+    static final String PROFILE = "(dev | test | sandbox) & !prod";
 
     private final PaymentService paymentService;
 

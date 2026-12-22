@@ -20,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
@@ -67,6 +68,12 @@ public class CandidateService {
         return new ConsentResponse(p.isConsentCvAnalysis(), p.isConsentRecruiterDiscovery(), p.getConsentUpdatedAt());
     }
 
+    @Transactional(readOnly = true)
+    public ConsentResponse getConsents(Long userId) {
+        CandidateProfile p = findActive(userId);
+        return new ConsentResponse(p.isConsentCvAnalysis(), p.isConsentRecruiterDiscovery(), p.getConsentUpdatedAt());
+    }
+
     // ---------------------------------------------------------------- API nội bộ
     @Transactional(readOnly = true)
     public CandidateRefDTO findByUser(Long userId) {
@@ -76,16 +83,33 @@ public class CandidateService {
 
     @Transactional(readOnly = true)
     public List<AnonymousCandidateDTO> discoverable() {
+        return discoverable(null, null, null, null, 0, 50);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AnonymousCandidateDTO> discoverable(String position, String location, String workType,
+                                                   String skill, int page, int size) {
+        // Skills belong to the CV service; do not claim an unverified skill match.
+        if (skill != null && !skill.isBlank()) return List.of();
+        int safeSize = Math.min(Math.max(size, 1), 50);
         return profileRepo.findDiscoverable().stream()
-                .map(p -> new AnonymousCandidateDTO(p.getId(), p.getUniversity(), p.getMajor(),
-                        p.getDesiredPosition(), p.getDesiredLocation()))
+                .filter(p -> contains(p.getDesiredPosition(), position))
+                .filter(p -> contains(p.getDesiredLocation(), location))
+                .filter(p -> workType == null || workType.isBlank()
+                        || (p.getDesiredWorkType() != null && p.getDesiredWorkType().name().equalsIgnoreCase(workType.trim())))
+                .sorted(java.util.Comparator.comparing(p -> p.getUser().getId()))
+                .skip((long) Math.max(page, 0) * safeSize)
+                .limit(safeSize)
+                .map(p -> new AnonymousCandidateDTO(p.getUser().getId(), p.getUniversity(), p.getMajor(),
+                        p.getDesiredPosition(), p.getDesiredLocation(),
+                        p.getEducationLevel() == null ? null : p.getEducationLevel().name(),
+                        p.getDesiredWorkType() == null ? null : p.getDesiredWorkType().name()))
                 .toList();
     }
 
     @Transactional(readOnly = true)
-    public CandidateContactDTO contact(Long candidateId) {
-        CandidateProfile p = profileRepo.findById(candidateId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy ứng viên"));
+    public CandidateContactDTO contact(Long candidateUserId) {
+        CandidateProfile p = findActive(candidateUserId);
         User u = p.getUser();
         return new CandidateContactDTO(u.getFullName(), u.getEmail(), u.getPhone());
     }
@@ -98,5 +122,10 @@ public class CandidateService {
 
     private static String blankToNull(String s) {
         return (s == null || s.isBlank()) ? null : s.trim();
+    }
+
+    private static boolean contains(String value, String filter) {
+        return filter == null || filter.isBlank()
+                || (value != null && value.toLowerCase(Locale.ROOT).contains(filter.trim().toLowerCase(Locale.ROOT)));
     }
 }

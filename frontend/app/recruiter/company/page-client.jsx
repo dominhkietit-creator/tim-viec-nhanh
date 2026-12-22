@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Save, BadgeCheck, ShieldCheck, Clock, XCircle, Send } from "lucide-react";
 import { Alert, Button, Card, CardHeader, Input, PageHeader, StatusBadge, Textarea } from "@/components/ui";
 import { saveCompany, submitVerification } from "@/lib/store";
@@ -9,9 +9,23 @@ import { VERIFY_STATUS, formatDate } from "@/lib/format";
 
 export default function CompanyPage() {
   const company = useMyCompany();
+  if (!company) return null;
+  return <CompanyForm key={company.id} company={company} />;
+}
+
+function CompanyForm({ company }) {
   const [f, setF] = useState(company);
-  useEffect(() => setF(company), [company]);
-  if (!company || !f) return null;
+  const [saving, setSaving] = useState(false);
+  const save = async (verify = false) => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const saved = await saveCompany(company.id, f);
+      if (saved && verify) submitVerification(company.id);
+    } finally {
+      setSaving(false);
+    }
+  };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const st = company.verificationStatus;
   const ready = f.name && f.taxCode && f.address;
@@ -31,7 +45,7 @@ export default function CompanyPage() {
             <Input wrapperClassName="sm:col-span-2" label="Địa chỉ văn phòng" required value={f.address} onChange={set("address")} />
             <Textarea wrapperClassName="sm:col-span-2" label="Giới thiệu công ty" value={f.description} onChange={set("description")} />
           </div>
-          <div className="flex justify-end border-t border-slate-100 px-5 py-3"><Button icon={Save} onClick={() => saveCompany(company.id, f)}>Lưu thông tin</Button></div>
+          <div className="flex justify-end border-t border-slate-100 px-5 py-3"><Button icon={Save} disabled={saving} onClick={() => save()}>Lưu thông tin</Button></div>
         </Card>
 
         <div className="space-y-4">
@@ -45,7 +59,7 @@ export default function CompanyPage() {
             </div>
             {["UNVERIFIED", "REJECTED"].includes(st) && (
               <>
-                <Button className="mt-4 w-full" icon={Send} disabled={!ready} onClick={() => { saveCompany(company.id, f); submitVerification(company.id); }}>Nộp hồ sơ xác minh</Button>
+                <Button className="mt-4 w-full" icon={Send} disabled={!ready || saving} onClick={() => save(true)}>Nộp hồ sơ xác minh</Button>
                 {!ready && <p className="mt-2 text-xs text-slate-500">Cần điền tên, mã số thuế và địa chỉ.</p>}
               </>
             )}

@@ -34,4 +34,6 @@ public interface PaymentService {
      * Lấy lịch sử giao dịch thanh toán có phân trang của chính người dùng đang đăng nhập.
      */
     PageResponse<PaymentTransactionResponse> getMyPayments(Long userId, int page, int size);
+
+    PaymentTransactionResponse getMyPayment(Long userId, String orderCode);
 }

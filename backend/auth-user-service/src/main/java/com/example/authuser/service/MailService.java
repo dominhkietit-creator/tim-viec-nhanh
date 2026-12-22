@@ -34,11 +34,22 @@ public class MailService {
                         + link + "\n\nNếu bạn không đăng ký tài khoản, hãy bỏ qua email này.");
     }
 
-    public void sendPasswordReset(String to, String fullName, String token) {
-        String link = frontendUrl + "/reset-password?token=" + token;
-        send(to, "[Tìm Việc Nhanh] Đặt lại mật khẩu",
-                "Xin chào " + fullName + ",\n\nBạn vừa yêu cầu đặt lại mật khẩu. Liên kết có hiệu lực 30 phút:\n"
-                        + link + "\n\nNếu không phải bạn yêu cầu, hãy bỏ qua email này.");
+    public boolean sendPasswordOtp(String to, String otp, boolean change) {
+        JavaMailSender sender = senderProvider.getIfAvailable();
+        if (sender == null) return false;
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(from);
+        message.setTo(to);
+        message.setSubject("[Tìm Việc Nhanh] Mã xác nhận " + (change ? "đổi mật khẩu" : "đặt lại mật khẩu"));
+        message.setText("Mã OTP của bạn: " + otp + "\n\nMã có hiệu lực 10 phút và chỉ dùng một lần. "
+                + "Nếu bạn không yêu cầu, hãy bỏ qua email này.");
+        try {
+            sender.send(message);
+            return true;
+        } catch (org.springframework.mail.MailException e) {
+            log.warn("Không gửi được email OTP: {}", e.getClass().getSimpleName());
+            return false;
+        }
     }
 
     private void send(String to, String subject, String body) {

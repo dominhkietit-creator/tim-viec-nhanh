@@ -1,6 +1,8 @@
 package com.timviecnhanh.subscription.payment.repository;
 
 import com.timviecnhanh.subscription.payment.entity.PaymentTransaction;
+import com.timviecnhanh.subscription.payment.enums.PaymentMethod;
+import com.timviecnhanh.subscription.payment.enums.PaymentStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -17,7 +19,8 @@ import java.util.Optional;
  */
 public interface PaymentTransactionRepository extends JpaRepository<PaymentTransaction, Long> {
 
-    Optional<PaymentTransaction> findByOrderCode(String orderCode);
+    @EntityGraph(attributePaths = "plan")
+    Optional<PaymentTransaction> findByOrderCodeAndUserId(String orderCode, Long userId);
 
     /**
      * Truy vấn giao dịch kèm khóa bi quan (SELECT ... FOR UPDATE) phục vụ đối soát Webhook (Tài liệu 6.3.3).
@@ -30,4 +33,18 @@ public interface PaymentTransactionRepository extends JpaRepository<PaymentTrans
 
     @EntityGraph(attributePaths = "plan")
     Page<PaymentTransaction> findAllByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
+
+    @EntityGraph(attributePaths = "plan")
+    @Query("""
+            SELECT tx FROM PaymentTransaction tx
+            WHERE (:userId IS NULL OR tx.userId = :userId)
+              AND (:orderCode IS NULL OR tx.orderCode = :orderCode)
+              AND (:gatewayRef IS NULL OR tx.gatewayTransactionId = :gatewayRef)
+              AND (:status IS NULL OR tx.status = :status)
+              AND (:method IS NULL OR tx.paymentMethod = :method)
+            ORDER BY tx.createdAt DESC, tx.id DESC
+            """)
+    Page<PaymentTransaction> findForReconciliation(@Param("userId") Long userId,
+            @Param("orderCode") String orderCode, @Param("gatewayRef") String gatewayRef,
+            @Param("status") PaymentStatus status, @Param("method") PaymentMethod method, Pageable pageable);
 }

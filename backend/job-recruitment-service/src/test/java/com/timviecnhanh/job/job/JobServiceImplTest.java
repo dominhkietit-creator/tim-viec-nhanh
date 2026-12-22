@@ -10,7 +10,6 @@ import com.timviecnhanh.job.job.dto.request.JobSkillItemRequest;
 import com.timviecnhanh.job.job.dto.request.UpsertJobRequest;
 import com.timviecnhanh.job.job.dto.response.JobResponse;
 import com.timviecnhanh.job.job.entity.Job;
-import com.timviecnhanh.job.job.entity.JobSkill;
 import com.timviecnhanh.job.job.enums.EducationLevel;
 import com.timviecnhanh.job.job.enums.JobLevel;
 import com.timviecnhanh.job.job.enums.JobStatus;

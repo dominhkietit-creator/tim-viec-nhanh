@@ -1,6 +1,8 @@
 package com.example.authuser.controller;
 
 import com.example.authuser.dto.AnonymousCandidateDTO;
+import com.example.authuser.dto.ApiResponse;
+import com.example.authuser.dto.ConsentResponse;
 import com.example.authuser.dto.CandidateContactDTO;
 import com.example.authuser.dto.CandidateRefDTO;
 import com.example.authuser.service.CandidateService;
@@ -17,9 +19,20 @@ public class InternalCandidateController {
 
     private final CandidateService candidateService;
 
+    @GetMapping("/{userId}/consents")
+    public ApiResponse<ConsentResponse> consents(@PathVariable Long userId) {
+        return ApiResponse.ok(candidateService.getConsents(userId));
+    }
+
     @GetMapping("/discoverable")
-    public List<AnonymousCandidateDTO> discoverable() {
-        return candidateService.discoverable();
+    public ApiResponse<List<AnonymousCandidateDTO>> discoverable(
+            @RequestParam(required = false) String position,
+            @RequestParam(required = false) String location,
+            @RequestParam(required = false) String workType,
+            @RequestParam(required = false) String skill,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(candidateService.discoverable(position, location, workType, skill, page, size));
     }
 
     /** Đổi userId (từ header X-User-Id) sang candidateId mà job-recruitment-service lưu. */
@@ -29,7 +42,7 @@ public class InternalCandidateController {
     }
 
     @GetMapping("/{id}/contact")
-    public CandidateContactDTO contact(@PathVariable Long id) {
-        return candidateService.contact(id);
+    public ApiResponse<CandidateContactDTO> contact(@PathVariable Long id) {
+        return ApiResponse.ok(candidateService.contact(id));
     }
 }

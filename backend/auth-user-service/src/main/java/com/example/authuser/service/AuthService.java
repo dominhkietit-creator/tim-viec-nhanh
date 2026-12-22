@@ -33,8 +33,6 @@ public class AuthService {
 
     private static final String GENERIC_VERIFY_MSG =
             "Nếu email tồn tại và chưa được xác thực, chúng tôi đã gửi hướng dẫn xác thực tới email đó.";
-    private static final String GENERIC_FORGOT_MSG =
-            "Nếu email tồn tại trong hệ thống, chúng tôi đã gửi hướng dẫn đặt lại mật khẩu tới email đó.";
 
     private final UserRepository userRepo;
     private final CandidateProfileRepository profileRepo;
@@ -89,6 +87,26 @@ public class AuthService {
     }
 
     @Transactional(readOnly = true)
+    public UserInfo accessSession(String authorization) {
+        try {
+            if (!authorization.startsWith("Bearer ")) {
+                throw new JwtException("missing access token");
+            }
+            Claims claims = jwt.parse(authorization.substring(7));
+            if (!JwtService.TYPE_ACCESS.equals(claims.get("type", String.class))) {
+                throw new JwtException("invalid token type");
+            }
+            User user = userRepo.findById(Long.valueOf(claims.getSubject()))
+                    .filter(account -> account.getStatus() == UserStatus.ACTIVE)
+                    .orElseThrow(() -> new JwtException("user invalid"));
+            if (!jwt.matchesCredentialsVersion(claims, user)) throw new JwtException("credentials changed");
+            return new UserInfo(user.getId(), user.getEmail(), user.getFullName(), user.getRole());
+        } catch (JwtException | IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Phiên đăng nhập không hợp lệ");
+        }
+    }
+
+    @Transactional(readOnly = true)
     public AuthResponse refresh(String refreshToken) {
         try {
             Claims c = jwt.parse(refreshToken);
@@ -98,6 +116,7 @@ public class AuthService {
             User u = userRepo.findById(Long.valueOf(c.getSubject()))
                     .filter(x -> x.getStatus() == UserStatus.ACTIVE)
                     .orElseThrow(() -> new JwtException("user invalid"));
+            if (!jwt.matchesCredentialsVersion(c, u)) throw new JwtException("credentials changed");
             return toResponse(u);
         } catch (JwtException | IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token không hợp lệ");
@@ -143,35 +162,6 @@ public class AuthService {
             }
         }
         return new MessageResponse(GENERIC_VERIFY_MSG, devToken);
-    }
-
-    // ---------------------------------------------------------------- quên / đặt lại mật khẩu
-    @Transactional(readOnly = true)
-    public MessageResponse forgotPassword(String email) {
-        String devToken = null;
-        Optional<User> opt = userRepo.findByEmail(email.trim().toLowerCase());
-        if (opt.isPresent() && opt.get().getStatus() == UserStatus.ACTIVE) {
-            User u = opt.get();
-            String token = jwt.resetPasswordToken(u);
-            mailService.sendPasswordReset(u.getEmail(), u.getFullName(), token);
-            if (exposeTokens) {
-                devToken = token;
-            }
-        }
-        return new MessageResponse(GENERIC_FORGOT_MSG, devToken);
-    }
-
-    @Transactional
-    public MessageResponse resetPassword(String token, String newPassword) {
-        Resolved r = resolve(token, JwtService.TYPE_RESET_PASSWORD);
-        User u = r.user();
-        // token chỉ dùng 1 lần: sau khi mật khẩu đổi, dấu vân tay không còn khớp
-        if (!JwtService.fingerprint(u.getPasswordHash()).equals(r.claims().get("ph", String.class))) {
-            throw invalidToken();
-        }
-        u.setPasswordHash(encoder.encode(newPassword));
-        userRepo.save(u);
-        return MessageResponse.of("Đặt lại mật khẩu thành công");
     }
 
     // ---------------------------------------------------------------- tiện ích

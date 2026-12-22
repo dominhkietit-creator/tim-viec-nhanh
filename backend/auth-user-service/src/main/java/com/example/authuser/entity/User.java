@@ -7,10 +7,12 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
+import java.time.Instant;
 
 @Entity
 @Table(name = "users")
@@ -18,6 +20,7 @@ import java.time.LocalDateTime;
 @Setter
 @NoArgsConstructor
 @SQLRestriction("deleted_at IS NULL")
+@DynamicUpdate
 public class User {
 
     @Id
@@ -29,6 +32,20 @@ public class User {
 
     @Column(nullable = false)
     private String passwordHash;
+
+    @Column(nullable = false, columnDefinition = "int default 0")
+    private int credentialsVersion;
+
+    @Column(length = 64)
+    private String passwordOtpDigest;
+
+    @Column(length = 10)
+    private String passwordOtpPurpose;
+
+    private Instant passwordOtpSentAt;
+
+    @Column(nullable = false, columnDefinition = "int default 0")
+    private int passwordOtpAttempts;
 
     @Column(nullable = false, length = 120)
     private String fullName;

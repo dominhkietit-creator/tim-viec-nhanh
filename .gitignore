@@ -10,9 +10,10 @@ frontend/.env*
 **/.idea/
 **/*.iml
 
-# Environment variables
+# Local environment files at any depth. Commit placeholder templates only.
 .env
-**/.env
+.env.*
+!.env.example
 
 # Uploaded files
 uploads/

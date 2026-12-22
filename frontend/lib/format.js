@@ -48,7 +48,7 @@ export const REASON_CODE = {
   OTHER: "Lý do khác",
 };
 export const FEATURE_TYPE = { CV_PARSE: "Bóc tách CV", CV_IMPROVE: "Góp ý CV", MATCH_EXPLAIN: "Giải thích Matching", MOCK_INTERVIEW: "Phỏng vấn thử" };
-export const PAYMENT_METHOD = { SANDBOX: "Sandbox", VNPAY: "VNPay", MOMO: "MoMo", BANK: "Chuyển khoản" };
+export const PAYMENT_METHOD = { SANDBOX: "Sandbox", VNPAY: "VNPay", MOMO: "MoMo", BANK_TRANSFER: "Chuyển khoản" };
 
 export const RISK = {
   LOW: { label: "Rủi ro thấp", tone: "success" },

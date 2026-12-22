@@ -9,11 +9,14 @@ import com.example.authuser.dto.RefreshRequest;
 import com.example.authuser.dto.RegisterRequest;
 import com.example.authuser.dto.ResetPasswordRequest;
 import com.example.authuser.dto.VerifyEmailRequest;
+import com.example.authuser.dto.UserInfo;
 import com.example.authuser.service.AuthService;
+import com.example.authuser.service.PasswordOtpService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -21,6 +24,7 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+    private final PasswordOtpService passwordOtp;
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
@@ -31,6 +35,11 @@ public class AuthController {
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest req) {
         return authService.login(req);
+    }
+
+    @GetMapping("/session")
+    public UserInfo session(@RequestHeader(value = "Authorization", defaultValue = "") String authorization) {
+        return authService.accessSession(authorization);
     }
 
     @PostMapping("/refresh")
@@ -56,11 +65,15 @@ public class AuthController {
 
     @PostMapping("/forgot-password")
     public MessageResponse forgotPassword(@Valid @RequestBody EmailRequest req) {
-        return authService.forgotPassword(req.email());
+        passwordOtp.requestReset(req.email());
+        return MessageResponse.of("Nếu tài khoản có thể đặt lại mật khẩu, mã OTP sẽ được gửi tới email.");
     }
 
     @PostMapping("/reset-password")
     public MessageResponse resetPassword(@Valid @RequestBody ResetPasswordRequest req) {
-        return authService.resetPassword(req.token(), req.newPassword());
+        if (!passwordOtp.reset(req.email(), req.otp(), req.newPassword())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mã OTP không hợp lệ, đã hết hạn hoặc hết lượt thử");
+        }
+        return MessageResponse.of("Đặt lại mật khẩu thành công");
     }
 }

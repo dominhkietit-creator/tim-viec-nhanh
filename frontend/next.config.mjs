@@ -1,12 +1,19 @@
+import { fileURLToPath } from "node:url";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Docker builds run on Linux; local Windows builds keep their existing output.
+  output: process.env.DOCKER_BUILD === "1" ? "standalone" : undefined,
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {
-    turbopackPluginRuntimeStrategy: "forceWorkerThreads",
+    ...(process.env.DOCKER_BUILD === "1" ? { cpus: 2 } : {}),
+    // Give the AI service time to return its own result or inference timeout.
+    proxyTimeout: 150_000,
   },
   turbopack: {
+    root: fileURLToPath(new URL(".", import.meta.url)),
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
@@ -18,6 +25,7 @@ const nextConfig = {
   async redirects() {
     return [
       { source: "/admin", destination: "/admin/dashboard", permanent: false },
+      { source: "/plans", destination: "/pricing", permanent: false },
     ];
   },
 
@@ -30,7 +38,21 @@ const nextConfig = {
   async rewrites() {
     const subUrl = process.env.SUBSCRIPTION_SERVICE_URL || "http://localhost:8085";
     const jobUrl = process.env.JOB_SERVICE_URL || "http://localhost:8083";
+    const authUrl = process.env.AUTH_USER_SERVICE_URL || "http://localhost:8081";
+    const cvUrl = process.env.CV_SERVICE_URL || "http://localhost:8082";
+    const aiUrl = process.env.AI_SERVICE_URL || "http://localhost:8084";
     return [
+      // Explicit public API prefixes only: /internal/** is never proxied.
+      { source: "/api/auth/:path*", destination: `${authUrl}/api/auth/:path*` },
+      { source: "/api/users/:path*", destination: `${authUrl}/api/users/:path*` },
+      { source: "/api/admin/users/:path*", destination: `${authUrl}/api/admin/users/:path*` },
+      { source: "/api/candidates/me", destination: `${authUrl}/api/candidates/me` },
+      { source: "/api/candidates/me/consents", destination: `${authUrl}/api/candidates/me/consents` },
+      { source: "/api/cvs/:path*", destination: `${cvUrl}/api/cvs/:path*` },
+      { source: "/api/cv-templates/:path*", destination: `${cvUrl}/api/cv-templates/:path*` },
+      { source: "/api/admin/cv-templates/:path*", destination: `${cvUrl}/api/admin/cv-templates/:path*` },
+      { source: "/api/ai/:path*", destination: `${aiUrl}/api/ai/:path*` },
+      { source: "/api/admin/ai/:path*", destination: `${aiUrl}/api/admin/ai/:path*` },
       // subscription-service (Port 8085)
       { source: "/api/plans/:path*", destination: `${subUrl}/api/plans/:path*` },
       { source: "/api/plans", destination: `${subUrl}/api/plans` },
@@ -38,6 +60,8 @@ const nextConfig = {
       { source: "/api/payments/:path*", destination: `${subUrl}/api/payments/:path*` },
       { source: "/api/admin/plans/:path*", destination: `${subUrl}/api/admin/plans/:path*` },
       { source: "/api/admin/plans", destination: `${subUrl}/api/admin/plans` },
+      { source: "/api/admin/payments", destination: `${subUrl}/api/admin/payments` },
+      { source: "/api/saved-jobs/:path*", destination: `${jobUrl}/api/saved-jobs/:path*` },
 
       // job-recruitment-service (Port 8083)
       { source: "/api/skills/:path*", destination: `${jobUrl}/api/skills/:path*` },

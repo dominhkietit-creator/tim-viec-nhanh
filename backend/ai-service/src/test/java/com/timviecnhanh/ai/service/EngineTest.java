@@ -1,0 +1,51 @@
+package com.timviecnhanh.ai.service;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.timviecnhanh.ai.api.Contracts.*;
+import org.apache.pdfbox.pdmodel.*;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
+import java.io.ByteArrayOutputStream;
+import java.util.List;
+import static org.assertj.core.api.Assertions.*;
+
+class EngineTest {
+    ObjectMapper json=new ObjectMapper();
+    @Test void skillAliasesUseBoundariesRatherThanSubstringMatches() {
+        CvExtractor extractor=new CvExtractor();
+        assertThat(extractor.matches("JavaScript and CSS",new Skill(1L,"Java",List.of()))).isFalse();
+        assertThat(extractor.matches("C++ developer",new Skill(1L,"C",List.of()))).isFalse();
+        assertThat(extractor.matches("reactjs project",new Skill(1L,"React",List.of("ReactJS")))).isTrue();
+    }
+    @Test void emptyRequirementsProduceUnknownScoreInsteadOfInventedPerfectMatch() throws Exception {
+        CvData cv=new CvData(1L,42L,1,"BUILDER",json.readTree("{}"),List.of(),0,0);
+        var score=new MatchingEngine().compare(cv,new Extraction(null,null,null,List.of(),List.of(),false),
+            new JobData(9L,1,"Role","INTERN","INTERNSHIP","HCM",0,List.of(),List.of()));
+        assertThat(score.overallScore()).isNull(); assertThat(score.skillScore()).isNull(); assertThat(score.experienceScore()).isNull();
+    }
+    @Test void matchingDoesNotUseNameAgeOrGender() throws Exception {
+        CvData cv=new CvData(1L,42L,1,"BUILDER",json.readTree("{\"personal\":{\"name\":\"A\",\"age\":21,\"gender\":\"X\"}}"),List.of(),12,0);
+        var job=new JobData(9L,1,"Java","INTERN","FULL_TIME","HCM",12,List.of(1L),List.of());
+        var evidence=new Extraction("A",null,null,List.of(new Skill(1L,"Java",List.of())),List.of(),false);
+        assertThat(new MatchingEngine().compare(cv,evidence,job).overallScore()).isEqualTo(100);
+    }
+    @Test void imageOnlyPdfRequiresOcrInsteadOfPretendingItWasParsed() throws Exception {
+        try(var document=new PDDocument();var output=new ByteArrayOutputStream()) {
+            document.addPage(new PDPage()); document.save(output);
+            CvData cv=new CvData(1L,42L,1,"UPLOAD",json.readTree("{}"),List.of(),0,0);
+            assertThatThrownBy(() -> new CvExtractor().extract(cv,output.toByteArray(),List.of())).isInstanceOfSatisfying(ResponseStatusException.class,e -> assertThat(e.getStatusCode().value()).isEqualTo(422));
+        }
+    }
+    @Test void practiceScoreIsBoundedAndQuestionBankIsFinite() {
+        var engine=new InterviewEngine();
+        var questions=engine.questions(new JobData(9L,1,"Java","INTERN","INTERNSHIP","HCM",0,List.of(1L),List.of()),List.of(new Skill(1L,"Java",List.of())),InterviewType.MIXED,Difficulty.INTERN,6);
+        assertThat(questions).hasSize(6);
+        assertThat(questions.stream().map(Question::text).distinct().count()).isEqualTo(6);
+        assertThat(engine.practiceScore(questions.get(0),"Em chưa biết")).isBetween(0d,100d);
+    }
+    @Test void emptyBuilderSectionsAreNotMistakenForCompletedContent() throws Exception {
+        CvData cv=new CvData(1L,42L,1,"BUILDER",json.readTree("{\"education\":[],\"projects\":[]}"),List.of(),0,0);
+        assertThat(new CvExtractor().extract(cv,null,List.of()).sections()).isEmpty();
+        var questions=new InterviewEngine().questions(new JobData(9L,1,"Role","INTERN","FULL_TIME","HCM",0,List.of(),List.of()),List.of(),InterviewType.TECHNICAL,Difficulty.JUNIOR,8);
+        assertThat(questions.stream().map(Question::text).distinct().count()).isEqualTo(8);
+    }
+}
