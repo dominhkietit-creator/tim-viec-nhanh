@@ -19,7 +19,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata = {
-  title: "JobConnect — Tìm Việc Nhanh | Trợ lý nghề nghiệp AI cho sinh viên",
+  title: "Tìm Việc Nhanh | Trợ lý nghề nghiệp AI cho sinh viên",
   description:
     "Phân tích CV, đối sánh việc làm có giải thích, luyện phỏng vấn theo JD và kết nối doanh nghiệp hai chiều an toàn.",
 };

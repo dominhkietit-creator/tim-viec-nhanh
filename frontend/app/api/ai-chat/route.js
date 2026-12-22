@@ -1,102 +1,58 @@
 import { JOBS } from "@/lib/mockData";
 import { runCopilotLocal } from "@/lib/copilotEngine";
 
-async function tryGeminiReply({ message, history, pathname, localFallback }) {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return null;
-
-  const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
-  const jobContext = JOBS.slice(0, 12)
-    .map(
-      (j) =>
-        `- ${j.title} | ${j.company} (${j.verified ? "Đã xác minh" : "Chưa xác minh"}) | ${j.location} | ${j.salary} | Học vấn tối thiểu: ${j.minEducationLabel} | Các bậc lương: ${j.salaryTiers
-          .map((t) => `${t.levelLabel} (${t.educationLabel}): ${t.salaryText}`)
-          .join("; ")}`
-    )
-    .join("\n");
-
-  const systemText =
-    "Bạn là AI Copilot của nền tảng tuyển dụng sinh viên JobConnect (Tìm Việc Nhanh). " +
-    "Trả lời bằng tiếng Việt tự nhiên, ngắn gọn (tối đa 5 câu), thân thiện và trung thực. " +
-    "Chỉ trích dẫn việc làm và khung lương có trong DỮ LIỆU HỆ THỐNG bên dưới, không bịa tin tuyển dụng ảo. " +
-    "Nguyên tắc: không viết CV hộ sáo rỗng, luôn khuyến khích minh chứng thực tế.\n\n" +
-    `Trang người dùng đang xem: ${pathname}\n` +
-    `DỮ LIỆU VIỆC LÀM THẬT:\n${jobContext}`;
-
-  const recentTurns = (Array.isArray(history) ? history.slice(-6) : [])
-    .filter((m) => m && typeof m.text === "string" && m.text.trim())
-    .map((m) => ({
-      role: m.role === "user" ? "user" : "model",
-      parts: [{ text: m.text.slice(0, 800) }],
-    }));
-
-  const body = {
-    systemInstruction: { parts: [{ text: systemText }] },
-    contents: [...recentTurns, { role: "user", parts: [{ text: message.slice(0, 1200) }] }],
-    generationConfig: { temperature: 0.4, maxOutputTokens: 450 },
-  };
-
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      }
-    );
-    clearTimeout(timer);
-    if (!res.ok) return null;
-    const json = await res.json();
-    const replyText = json?.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text || "")
-      .join("")
-      .trim();
-    if (!replyText) return null;
-
-    return {
-      ...localFallback,
-      text: replyText,
-      engine: `GEMINI:${model}`,
-    };
-  } catch {
-    return null;
-  }
-}
+const jobContext = (jobs) => jobs.map((job) => ({
+  title: job.title,
+  company: job.company,
+  location: job.location,
+  salary: job.salary,
+  education: job.minEducationLabel,
+  salaryTiers: job.salaryTiers.map((tier) => [tier.levelLabel, tier.educationLabel, tier.salaryText]),
+}));
 
 export async function POST(request) {
+  const userId = request.headers.get("x-user-id");
+  const role = request.headers.get("x-user-role");
+  if (!userId || role !== "CANDIDATE") {
+    return Response.json({ message: "Hãy đăng nhập bằng tài khoản ứng viên để dùng trợ lý AI." }, { status: userId ? 403 : 401 });
+  }
+
+  const body = await request.json().catch(() => null);
+  const message = typeof body?.message === "string" ? body.message.trim() : "";
+  if (!message || message.length > 1200) {
+    return Response.json({ message: "Tin nhắn cần có từ 1 đến 1.200 ký tự." }, { status: 400 });
+  }
+
+  const negotiation = body.mode === "negotiate";
+  const selectedJob = negotiation && JOBS.slice(0, 5).find((job) => job.id === body.jobId);
+  if (negotiation && !selectedJob) {
+    return Response.json({ message: "Vui lòng chọn vị trí để luyện thương lượng lương." }, { status: 400 });
+  }
+
+  const pathname = typeof body.pathname === "string" ? body.pathname.slice(0, 200) : "/";
+  const history = Array.isArray(body.history) ? body.history.slice(-6)
+    .filter((turn) => typeof turn?.text === "string")
+    .map((turn) => ({ role: turn.role === "user" ? "user" : "assistant", text: turn.text.slice(0, 500) })) : [];
+  const local = negotiation ? null : runCopilotLocal({ message, pathname });
+  const contextJobs = selectedJob ? [selectedJob] : JOBS;
+  const context = JSON.stringify({ pathname, history, message, sampleJobs: jobContext(contextJobs) });
+  const service = process.env.AI_SERVICE_URL || "http://localhost:8084";
   try {
-    const body = await request.json();
-    const message = typeof body?.message === "string" ? body.message.trim() : "";
-    const pathname = typeof body?.pathname === "string" ? body.pathname : "/";
-    const history = Array.isArray(body?.history) ? body.history : [];
-
-    const localResult = runCopilotLocal({ message, pathname });
-    const geminiResult = await tryGeminiReply({
-      message,
-      history,
-      pathname,
-      localFallback: localResult,
+    const upstream = await fetch(new URL("/api/ai/chat", service), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-User-Id": userId, "X-User-Role": role },
+      body: JSON.stringify({ negotiation, context }),
+      signal: AbortSignal.timeout(125000),
     });
-
-    return Response.json(geminiResult || localResult, {
-      headers: { "Cache-Control": "no-store" },
-    });
+    const result = await upstream.json();
+    if (!upstream.ok) return Response.json({ message: result.message }, { status: upstream.status });
+    return Response.json({
+      ...result.data,
+      jobs: local?.jobs ?? [],
+      actions: local?.actions ?? [],
+      switchMode: local?.switchMode,
+    }, { headers: { "Cache-Control": "no-store" } });
   } catch {
-    return Response.json(
-      {
-        text: "Mình đang gặp trục trặc nhỏ khi xử lý tin nhắn, bạn thử gửi lại giúp mình nhé!",
-        jobs: [],
-        actions: [],
-        engine: "COPILOT-FALLBACK",
-      },
-      { status: 200 }
-    );
+    return Response.json({ message: "Chưa kết nối được dịch vụ AI. Vui lòng thử lại." }, { status: 502 });
   }
 }

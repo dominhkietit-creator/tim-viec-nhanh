@@ -87,6 +87,23 @@ public class AiService {
         limit(userId);
         return tracked(userId,feature,() -> engine.coach(task,context,fallback));
     }
+    @Transactional
+    public ChatReply chat(Long userId, ChatInput input) {
+        if (!engine.key().startsWith("GEMINI:")) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Trợ lý chat AI chưa được cấu hình Gemini.");
+        }
+        lock(userId);
+        String task = input.negotiation()
+            ? "Đóng vai HR giả lập để luyện thương lượng lương. Phản hồi lập luận mới nhất, chỉ dùng khung lương mẫu đã cho, rồi đặt một câu hỏi tiếp theo. Không đưa ra cam kết tuyển dụng."
+            : "Bạn là Copilot Tìm Việc Nhanh. Trả lời tin nhắn cuối. Với câu hỏi việc làm hoặc lương, chỉ dựa vào danh sách mẫu và nói rõ đó là dữ liệu mẫu.";
+        Generation result = generate(userId, "COPILOT_CHAT", task, input.context(), null);
+        Coaching coaching = result.coaching();
+        List<String> reply = new ArrayList<>();
+        reply.add(coaching.feedback());
+        coaching.suggestions().forEach(suggestion -> reply.add("• " + suggestion));
+        if (!coaching.suggestedAnswer().isBlank()) reply.add(coaching.suggestedAnswer());
+        return new ChatReply(String.join("\n", reply), result.engine());
+    }
     private Generation tracked(Long userId,String feature,Supplier<Generation> call) {
         try { Generation result=call.get(); audit.record(userId,feature,result.engine(),result,true); return result; }
         catch(RuntimeException e) { audit.record(userId,feature,engine.key(),null,false); throw e; }

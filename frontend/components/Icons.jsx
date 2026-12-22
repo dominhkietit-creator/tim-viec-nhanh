@@ -1,4 +1,4 @@
-export function JobConnectLogo({ className = "w-9 h-9" }) {
+export function TimViecNhanhLogo({ className = "w-9 h-9" }) {
   return (
     <svg
       viewBox="0 0 40 40"

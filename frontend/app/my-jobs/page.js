@@ -205,7 +205,7 @@ export default function MyJobsPage() {
                       : "border-line bg-canvas text-ink-secondary"
                   }`}
                 >
-                  Xanh JobConnect (#329DD2)
+                  Xanh Tìm Việc Nhanh (#329DD2)
                 </button>
                 <button
                   type="button"

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { JobConnectLogo } from "./Icons";
+import { TimViecNhanhLogo } from "./Icons";
 
 export default function Footer() {
   return (
@@ -8,10 +8,10 @@ export default function Footer() {
         <div className="grid grid-cols-1 gap-8 md:grid-cols-12">
           <div className="md:col-span-4">
             <Link href="/" className="flex items-center gap-2.5">
-              <JobConnectLogo className="h-8 w-8" />
+              <TimViecNhanhLogo className="h-8 w-8" />
               <span className="text-xl font-extrabold tracking-tight">
-                <span className="text-[#12263F]">Job</span>
-                <span className="text-brand-red">Connect</span>
+                <span className="text-[#12263F]">Tìm Việc</span>{" "}
+                <span className="text-brand-red">Nhanh</span>
               </span>
             </Link>
             <p className="mt-3 max-w-sm text-xs leading-6 text-ink-secondary">
@@ -120,7 +120,7 @@ export default function Footer() {
         </div>
 
         <div className="mt-8 flex flex-col items-center justify-between gap-3 border-t border-line pt-5 text-xs text-ink-muted sm:flex-row">
-          <p>© 2026 JobConnect · Tìm Việc Nhanh. Nền tảng tuyển dụng AI cho sinh viên Việt Nam.</p>
+          <p>© 2026 Tìm Việc Nhanh. Nền tảng tuyển dụng AI cho sinh viên Việt Nam.</p>
           <p className="font-semibold text-ink-secondary">An toàn · Minh bạch · Hai chiều</p>
         </div>
       </div>

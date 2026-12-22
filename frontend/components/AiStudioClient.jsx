@@ -72,7 +72,7 @@ export default function AiStudioClient() {
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-red px-3 py-1 text-xs font-extrabold text-white">
               <SparklesIcon className="h-3.5 w-3.5" />
-              Trợ lý AI JobConnect · Mới
+              Trợ lý AI Tìm Việc Nhanh · Mới
             </span>
             <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#12263F] sm:text-3xl">
               Trung tâm AI Nghề nghiệp cho Sinh viên

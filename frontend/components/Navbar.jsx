@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  JobConnectLogo,
+  TimViecNhanhLogo,
   HomeIcon,
   SearchIcon,
   SparklesIcon,
@@ -33,12 +33,12 @@ export default function Navbar() {
   return (
     <header className="sticky top-0 z-40 border-b border-line/80 bg-surface/95 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        {/* Left Brand: JobConnect */}
+        {/* Left Brand: Tìm Việc Nhanh */}
         <Link href="/" className="flex shrink-0 items-center gap-2.5 group">
-          <JobConnectLogo className="h-9 w-9 transition-transform duration-200 group-hover:scale-105" />
+          <TimViecNhanhLogo className="h-9 w-9 transition-transform duration-200 group-hover:scale-105" />
           <span className="text-[22px] font-extrabold tracking-tight leading-none">
-            <span className="text-[#12263F]">Job</span>
-            <span className="text-brand-red">Connect</span>
+            <span className="text-[#12263F]">Tìm Việc</span>{" "}
+            <span className="text-brand-red">Nhanh</span>
           </span>
         </Link>
 
