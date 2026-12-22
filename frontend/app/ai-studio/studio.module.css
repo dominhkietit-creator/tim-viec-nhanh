@@ -1,0 +1,62 @@
+.studio {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  --career-paper: var(--surface-canvas);
+  --career-ink: var(--ink-primary);
+  --career-muted: var(--ink-secondary);
+  --career-forest: var(--brand-blue-dark);
+  --career-deep: #134f70;
+  --career-lime: white;
+  --career-mint: var(--brand-blue-soft);
+  --career-line: var(--border-subtle);
+  --career-edge: var(--border-strong);
+  --career-sans: var(--font-jakarta), system-ui, sans-serif;
+  --career-shadow: var(--shadow-card);
+}
+
+.studio :global(.candidate-sidebar .candidate-destinations a[aria-current]) {
+  box-shadow: inset 3px 0 var(--brand-blue);
+}
+
+.studio :global(.career-ai-content .st-context) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 260px);
+  align-items: center;
+}
+
+.studio :global(.st-ai-job) {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.studio :global(.career-ai-content .st-tabs) {
+  flex-wrap: wrap;
+}
+
+.studio :global(.st-tabs button) {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.studio :global(.career-ai-content .portal-text-link) {
+  color: var(--brand-blue-dark);
+  font-weight: 650;
+  text-underline-offset: 3px;
+}
+
+.studio :global(.career-ai-content .portal-text-link:hover) {
+  text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+  .studio :global(.career-ai-content .st-context) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .studio :global(.st-ai-job) {
+    grid-column: 1 / -1;
+    max-width: none;
+  }
+}

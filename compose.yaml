@@ -163,6 +163,7 @@ services:
       CV_SERVICE_URL: http://cv-service:8082
       JOB_SERVICE_URL: http://job-recruitment-service:8083
       SUBSCRIPTION_SERVICE_URL: http://subscription-service:8085
+      AI_SERVICE_URL: http://ai-service:8084
       SITE_URL: ${SITE_URL:-http://localhost:3000}
     ports:
       - 127.0.0.1:${FRONTEND_PORT:-3000}:3000

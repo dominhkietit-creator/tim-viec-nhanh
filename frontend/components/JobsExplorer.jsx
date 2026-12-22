@@ -458,7 +458,7 @@ export default function JobsExplorer() {
                           type="button"
                           onClick={() =>
                             window.dispatchEvent(
-                              new CustomEvent("jobconnect:open-chat", {
+                              new CustomEvent("tim-viec-nhanh:open-chat", {
                                 detail: { mode: "negotiate" },
                               })
                             )

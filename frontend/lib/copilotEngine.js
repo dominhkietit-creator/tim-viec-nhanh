@@ -215,7 +215,7 @@ export function runCopilotLocal({ message, pathname = "/" }) {
     )
   ) {
     return {
-      text: "Chào bạn! Mình là **AI Copilot của JobConnect (Tìm Việc Nhanh)** — trợ lý đồng hành cùng sinh viên 24/7.\n\nMình có thể giúp bạn ngay 4 việc:\n• Tìm việc thật theo ngành, tỉnh/thành, mức lương & trình độ học vấn\n• Tra cứu khung lương phân bậc của từng doanh nghiệp\n• Soi nhanh câu CV khuôn mẫu & gợi ý sửa bằng trải nghiệm thật\n• Tập Deal lương & phỏng vấn với HR ảo\n\nBạn muốn bắt đầu từ đâu nào?",
+      text: "Chào bạn! Mình là **AI Copilot của Tìm Việc Nhanh** — trợ lý đồng hành cùng sinh viên 24/7.\n\nMình có thể giúp bạn ngay 4 việc:\n• Tìm việc thật theo ngành, tỉnh/thành, mức lương & trình độ học vấn\n• Tra cứu khung lương phân bậc của từng doanh nghiệp\n• Soi nhanh câu CV khuôn mẫu & gợi ý sửa bằng trải nghiệm thật\n• Tập Deal lương & phỏng vấn với HR ảo\n\nBạn muốn bắt đầu từ đâu nào?",
       jobs: [],
       actions: [
         { label: "Tìm việc nhanh", href: "/jobs" },

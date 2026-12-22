@@ -4,10 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { JOBS } from "@/lib/mockData";
-import {
-  evaluateSalaryNegotiation,
-  getContextSuggestions,
-} from "@/lib/copilotEngine";
+import { getContextSuggestions } from "@/lib/copilotEngine";
+import { apiRequest } from "@/lib/apiClient";
+import { useSession } from "@/lib/hooks";
 import {
   CloseIcon,
   SparklesIcon,
@@ -44,7 +43,7 @@ function makeWelcomeMessage(pathname) {
   if (pathname?.startsWith("/jobs")) {
     return {
       role: "ai",
-      text: "Chào bạn! Mình là **AI Copilot JobConnect**. Bạn đang xem danh sách việc làm — cần mình lọc việc theo ngành/tỉnh, tra **khung lương theo học vấn** hay chuyển sang **Tập Deal Lương với HR ảo** không?",
+      text: "Chào bạn! Mình là **AI Copilot Tìm Việc Nhanh**. Mình có thể giúp bạn lọc việc trong danh sách mẫu, tra **khung lương theo học vấn** hoặc **tập thương lượng lương với HR ảo**.",
       jobs: [],
       actions: [],
     };
@@ -59,7 +58,7 @@ function makeWelcomeMessage(pathname) {
   }
   return {
     role: "ai",
-    text: "Xin chào! Mình là **AI Copilot của Tìm Việc Nhanh**. Bạn có thể gõ hoặc bấm **Micro** nói tiếng Việt để tìm việc thật, tra khung lương theo học vấn hoặc tập deal lương với HR ảo!",
+    text: "Xin chào! Mình là **AI Copilot của Tìm Việc Nhanh**. Bạn có thể gõ hoặc bấm **Micro** để hỏi về danh sách việc làm mẫu, tra khung lương hoặc tập thương lượng lương với HR ảo.",
     jobs: [],
     actions: [],
   };
@@ -78,7 +77,13 @@ function makeNegotiationIntro(job) {
 }
 
 export default function AiQuickChat() {
+  const session = useSession();
+  return <ChatPanel key={session?.id ?? "guest"} session={session} />;
+}
+
+function ChatPanel({ session }) {
   const pathname = usePathname();
+  const canChat = session?.role === "CANDIDATE" && Boolean(session.accessToken);
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState("copilot"); // "copilot" | "negotiate"
   const [messages, setMessages] = useState(() => [makeWelcomeMessage("/")]);
@@ -105,8 +110,8 @@ export default function AiQuickChat() {
         setMode("negotiate");
       }
     };
-    window.addEventListener("jobconnect:open-chat", onOpenEvent);
-    return () => window.removeEventListener("jobconnect:open-chat", onOpenEvent);
+    window.addEventListener("tim-viec-nhanh:open-chat", onOpenEvent);
+    return () => window.removeEventListener("tim-viec-nhanh:open-chat", onOpenEvent);
   }, []);
 
   // Smooth auto-scroll on new messages
@@ -168,41 +173,26 @@ export default function AiQuickChat() {
 
   const sendMessage = async (rawText) => {
     const trimmed = (rawText || "").trim();
-    if (!trimmed || loading) return;
+    if (!trimmed || loading || !canChat) return;
     setInput("");
     setVoiceNote("");
 
-    if (mode === "negotiate") {
-      const evalRes = evaluateSalaryNegotiation(negJob, trimmed);
-      setNegMessages((prev) => [
-        ...prev,
-        { role: "user", text: trimmed },
-        { role: "ai", text: evalRes.text, score: evalRes.score, jobs: [], actions: [] },
-      ]);
-      return;
-    }
-
-    const nextHistory = [...messages, { role: "user", text: trimmed }];
-    setMessages(nextHistory);
+    const setHistory = mode === "negotiate" ? setNegMessages : setMessages;
+    setHistory([...activeMessages, { role: "user", text: trimmed }]);
     setLoading(true);
 
     try {
-      const res = await fetch("/api/ai-chat", {
+      const data = await apiRequest("/api/ai-chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: trimmed,
-          pathname,
-          history: nextHistory.slice(-6).map((m) => ({ role: m.role, text: m.text })),
-        }),
+        session,
+        body: { message: trimmed, pathname, mode, jobId: negJobId, history: activeMessages.slice(-6) },
       });
-      const data = await res.json();
 
       if (data.switchMode === "negotiate") {
         setMode("negotiate");
       }
 
-      setMessages((prev) => [
+      setHistory((prev) => [
         ...prev,
         {
           role: "ai",
@@ -212,16 +202,10 @@ export default function AiQuickChat() {
           engine: data.engine,
         },
       ]);
-    } catch {
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "ai",
-          text: "Kết nối hơi chập chờn một chút — bạn thử gửi lại giúp mình nhé!",
-          jobs: [],
-          actions: [],
-        },
-      ]);
+    } catch (error) {
+      setHistory(activeMessages);
+      setInput(trimmed);
+      setVoiceNote(error.message);
     } finally {
       setLoading(false);
     }
@@ -258,7 +242,7 @@ export default function AiQuickChat() {
               <SparklesIcon className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-sm font-extrabold leading-tight">AI Copilot JobConnect</p>
+              <p className="text-sm font-extrabold leading-tight">AI Copilot Tìm Việc Nhanh</p>
               <p className="text-[11px] text-white/85">
                 Hiểu dữ liệu việc làm thật · Hỗ trợ giọng nói
               </p>
@@ -268,6 +252,7 @@ export default function AiQuickChat() {
             <button
               type="button"
               onClick={handleReset}
+              disabled={loading}
               title="Làm mới hội thoại"
               className="rounded-full p-1.5 text-white/85 hover:bg-white/15 hover:text-white cursor-pointer"
             >
@@ -324,6 +309,7 @@ export default function AiQuickChat() {
               <button
                 key={j.id}
                 type="button"
+                disabled={loading}
                 onClick={() => {
                   setNegJobId(j.id);
                   setNegMessages([makeNegotiationIntro(j)]);
@@ -429,7 +415,7 @@ export default function AiQuickChat() {
         )}
 
         {/* Contextual Quick Prompts */}
-        {mode === "copilot" && !loading && (
+        {mode === "copilot" && canChat && !loading && (
           <div className="flex flex-wrap gap-1.5 pt-1">
             {quickSuggestions.map((q) => (
               <button
@@ -454,12 +440,22 @@ export default function AiQuickChat() {
         }}
         className="border-t border-line bg-surface p-3"
       >
+        {!canChat && (
+          <p className="mb-2 text-xs">
+            {session ? "Trợ lý AI dành cho tài khoản ứng viên." : (
+              <Link href={`/login?next=${encodeURIComponent(pathname)}`} className="font-bold text-brand-blue hover:underline">
+                Đăng nhập để trò chuyện với AI
+              </Link>
+            )}
+          </p>
+        )}
         {voiceNote && (
-          <p className="mb-1.5 px-1 text-[11px] font-semibold text-brand-red">{voiceNote}</p>
+          <p role="status" className="mb-1.5 px-1 text-[11px] font-semibold text-brand-red">{voiceNote}</p>
         )}
         <div className="flex items-center gap-2">
           <button
             type="button"
+            disabled={!canChat || loading}
             onClick={toggleVoiceInput}
             title={listening ? "Đang nghe tiếng Việt... Bấm để dừng" : "Nói bằng Micro tiếng Việt"}
             aria-label="Nhập bằng giọng nói"
@@ -486,6 +482,8 @@ export default function AiQuickChat() {
 
           <input
             type="text"
+            disabled={!canChat || loading}
+            maxLength={1200}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder={
@@ -500,7 +498,7 @@ export default function AiQuickChat() {
 
           <button
             type="submit"
-            disabled={loading || !input.trim()}
+            disabled={!canChat || loading || !input.trim()}
             className="rounded-full bg-brand-red px-4 py-2 text-xs font-bold text-white hover:bg-brand-red-hover disabled:opacity-50 cursor-pointer"
           >
             Gửi
@@ -508,7 +506,7 @@ export default function AiQuickChat() {
         </div>
 
         <div className="mt-2 flex items-center justify-between px-1 text-[11px]">
-          <span className="text-ink-muted">Chấm điểm CV 6 tiêu chí & AI Mentor</span>
+          <span className="text-ink-muted">Góp ý CV và luyện phỏng vấn</span>
           <Link
             href="/ai-studio?tab=cv"
             onClick={() => setOpen(false)}

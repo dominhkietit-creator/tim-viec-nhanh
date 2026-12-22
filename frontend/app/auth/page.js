@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { JobConnectLogo, CheckCircleIcon, ShieldCheckIcon } from "@/components/Icons";
+import { TimViecNhanhLogo, CheckCircleIcon, ShieldCheckIcon } from "@/components/Icons";
 
 export default function AuthPage() {
   const [mode, setMode] = useState("login");
@@ -17,10 +17,10 @@ export default function AuthPage() {
           <div>
             <div className="flex items-center gap-2.5">
               <div className="rounded-xl bg-white p-1.5">
-                <JobConnectLogo className="h-7 w-7" />
+                <TimViecNhanhLogo className="h-7 w-7" />
               </div>
               <span className="text-xl font-black tracking-tight">
-                Job<span className="text-[#FFD5D6]">Connect</span>
+                Tìm Việc <span className="text-[#FFD5D6]">Nhanh</span>
               </span>
             </div>
             <h1 className="mt-6 text-2xl font-extrabold leading-snug">
@@ -82,7 +82,7 @@ export default function AuthPage() {
                 {mode === "login" ? "Đăng nhập thành công!" : "Tạo tài khoản thành công!"}
               </h2>
               <p className="mt-1.5 text-xs text-ink-secondary">
-                Chào mừng bạn quay lại hệ sinh thái JobConnect.
+                Chào mừng bạn quay lại hệ sinh thái Tìm Việc Nhanh.
               </p>
               <Link
                 href={role === "recruiter" ? "/recruiter" : "/"}

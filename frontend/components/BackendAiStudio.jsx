@@ -56,7 +56,7 @@ function AiAllowance({ allowance, failed, refresh }) {
 
 export default function BackendAiStudio() {
   const params = useSearchParams();
-  const tool = params.get("tool");
+  const tool = params.get("tool") || params.get("tab");
   const selectedJob = params.get("job") || "";
   const selectedCv = params.get("cv") || "";
   const ready = useStore((state) => state.ready);
@@ -86,7 +86,7 @@ function CandidateAi({ session, selectedJob, selectedCv, tool }) {
   const [allowanceRevision, setAllowanceRevision] = useState(0);
   const [interviewType, setInterviewType] = useState("Kết hợp");
   const [difficulty, setDifficulty] = useState("Thực tập");
-  const [tab, setTab] = useState(tool === "interview" ? "interview" : "cv");
+  const [tab, setTab] = useState(["interview", "match"].includes(tool) ? tool : "cv");
   const currentJob = workspace?.jobs.find((job) => String(job.id) === jobId);
 
   useEffect(() => {
@@ -155,12 +155,13 @@ function CandidateAi({ session, selectedJob, selectedCv, tool }) {
       <AiAllowance allowance={allowance} failed={allowanceFailed} refresh={refreshAllowance} />
       {workspace && <nav className="st-tabs" aria-label="Công cụ AI">
         <button type="button" aria-pressed={tab === "cv"} onClick={() => setTab("cv")}><FileText size={18} /> Góp ý CV</button>
+        <button type="button" aria-pressed={tab === "match"} onClick={() => setTab("match")}><BriefcaseBusiness size={18} /> Đối chiếu việc làm</button>
         <button type="button" aria-pressed={tab === "interview"} onClick={() => setTab("interview")}><MessagesSquare size={18} /> Luyện phỏng vấn</button>
       </nav>}
       {error && <p role="alert" className="rounded-lg border border-brand-red p-3">{error}</p>}
       {!workspace && !error && <p>Đang tải hồ sơ…</p>}
       {workspace && <fieldset disabled={busy} className="st-ai-grid" aria-label="Công cụ chuẩn bị ứng tuyển">
-        <section id="analysis" className={panel} hidden={tab !== "cv" && workspace.consent && Boolean(cvId)}>
+        <section id="analysis" className={panel} hidden={tab === "interview" && workspace.consent && Boolean(cvId)}>
           <h2 className="text-lg font-semibold">Cho phép phân tích CV theo tin tuyển dụng</h2>
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={workspace.consent} onChange={(event) => {
@@ -196,7 +197,7 @@ function CandidateAi({ session, selectedJob, selectedCv, tool }) {
               {workspace.cvs.map((cv) => <option key={cv.id} value={cv.id}>{cv.title}</option>)}
             </select>
           </label>
-          <button type="button" className={button} disabled={!workspace.consent || !cvId} onClick={() => run(async () => {
+          <button hidden={tab !== "cv"} type="button" className={button} disabled={!workspace.consent || !cvId} onClick={() => run(async () => {
             setAnalysis(await call(`/api/ai/cvs/${cvId}/analyze`, { method: "POST", idempotencyKey: crypto.randomUUID() }));
           })}>Phân tích CV</button>
           {analysis && <>
@@ -205,7 +206,7 @@ function CandidateAi({ session, selectedJob, selectedCv, tool }) {
           </>}
         </section>
 
-        <section id="match" className={panel} hidden={tab !== "cv"}>
+        <section id="match" className={panel} hidden={tab !== "match"}>
           <h2 className="text-lg font-semibold">Đối chiếu việc làm</h2>
 
           <div className="flex flex-wrap gap-2">

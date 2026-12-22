@@ -38,6 +38,8 @@ public final class Contracts {
     public record UsageAllowance(long remaining,int limit,Instant resetsAt) {}
     public record MyAiAllowance(String planName,boolean paid,UsageAllowance requests,UsageAllowance interviews) {}
     public record LiveToken(String token,String model) {}
+    public record ChatInput(boolean negotiation,@NotBlank @Size(max=12000) String context) {}
+    public record ChatReply(String text,String engine) {}
     public record Coaching(String feedback,List<String> suggestions,String suggestedAnswer) {}
     public record Generation(Coaching coaching,String engine,int promptTokens,int completionTokens,String followUpQuestion,String closingSummary) {
         public Generation(Coaching coaching,String engine,int promptTokens,int completionTokens) {

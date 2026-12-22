@@ -24,6 +24,10 @@ public class AiController {
     private final AiService service;
     private final ObjectMapper json;
     private Long user(Authentication a) { return (Long)a.getPrincipal(); }
+    @PostMapping("/chat")
+    public ApiResponse<ChatReply> chat(Authentication authentication, @Valid @RequestBody ChatInput input) {
+        return ApiResponse.ok(service.chat(user(authentication), input));
+    }
     @PostMapping("/cvs/{cvId}/analyze") public ApiResponse<AnalysisView> analyze(Authentication a,@PathVariable Long cvId,
             @RequestHeader("Idempotency-Key") @Pattern(regexp="[A-Za-z0-9._:-]{8,80}") String key) { return ApiResponse.ok(service.analyze(user(a),cvId,key)); }
     @GetMapping("/analyses/{id}") public ApiResponse<AnalysisView> analysis(Authentication a,@PathVariable Long id) { return ApiResponse.ok(service.analysis(user(a),id)); }

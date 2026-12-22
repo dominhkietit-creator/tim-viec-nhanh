@@ -1,8 +1,12 @@
 import { Suspense } from "react";
-import AiStudioClient from "@/components/AiStudioClient";
+import BackendAiStudio from "@/components/BackendAiStudio";
+import "../stitch.css";
+import "../my-jobs/candidate-workspace.css";
+import "../candidate-design.css";
+import styles from "./studio.module.css";
 
 export const metadata = {
-  title: "Trợ lý AI — JobConnect Tìm Việc Nhanh",
+  title: "Trợ lý AI — Tìm Việc Nhanh",
 };
 
 export default function AiStudioPage() {
@@ -14,7 +18,9 @@ export default function AiStudioPage() {
         </main>
       }
     >
-      <AiStudioClient />
+      <div className={styles.studio}>
+        <BackendAiStudio />
+      </div>
     </Suspense>
   );
 }

@@ -54,7 +54,7 @@ export default function HomeClient() {
   const { savedIds, toggleSave } = useSavedJobs();
   const [applyingJob, setApplyingJob] = useState(null);
   const openGlobalChat = () => {
-    window.dispatchEvent(new CustomEvent("jobconnect:open-chat"));
+    window.dispatchEvent(new CustomEvent("tim-viec-nhanh:open-chat"));
   };
 
   const toggleWorkType = (type) => {
@@ -128,7 +128,7 @@ export default function HomeClient() {
         <div className="pointer-events-none absolute inset-0 mx-auto max-w-[1440px]">
           <Image
             src="/images/hero-banner-bg.jpg"
-            alt="Trợ lý AI sinh viên JobConnect"
+            alt="Trợ lý AI sinh viên Tìm Việc Nhanh"
             fill
             priority
             sizes="100vw"
@@ -694,7 +694,7 @@ export default function HomeClient() {
                   <div className="relative col-span-5 min-h-[155px]">
                     <Image
                       src="/images/office-building.jpg"
-                      alt="Văn phòng công nghệ đối tác JobConnect"
+                      alt="Văn phòng công nghệ đối tác Tìm Việc Nhanh"
                       fill
                       sizes="160px"
                       className="object-cover"
@@ -704,8 +704,8 @@ export default function HomeClient() {
                     <div>
                       <p className="text-[13px] font-extrabold leading-snug text-[#12263F]">
                         Cơ hội nghề nghiệp cùng{" "}
-                        <span>Job</span>
-                        <span className="text-brand-red">Connect</span>
+                        <span>Tìm Việc</span>{" "}
+                        <span className="text-brand-red">Nhanh</span>
                       </p>
                       <p className="mt-1 text-[11px] font-medium leading-4 text-ink-secondary">
                         Gia nhập đội ngũ công nghệ hàng đầu!
@@ -731,7 +731,7 @@ export default function HomeClient() {
                   <h2 className="text-base font-extrabold text-[#12263F]">Hỗ trợ 24/7</h2>
                 </div>
                 <p className="mt-2 text-xs font-medium leading-5 text-[#344E6B]">
-                  Bạn cần hỗ trợ? Chat ngay với trợ lý AI của JobConnect!
+                  Bạn cần hỗ trợ? Chat ngay với trợ lý AI của Tìm Việc Nhanh!
                 </p>
                 <button
                   type="button"
