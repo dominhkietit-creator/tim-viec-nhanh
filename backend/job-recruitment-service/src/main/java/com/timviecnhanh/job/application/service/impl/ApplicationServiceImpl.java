@@ -6,6 +6,7 @@ import com.timviecnhanh.job.application.dto.response.ApplicationResponse;
 import com.timviecnhanh.job.application.entity.Application;
 import com.timviecnhanh.job.application.enums.ApplicationStatus;
 import com.timviecnhanh.job.application.repository.ApplicationRepository;
+import com.timviecnhanh.job.client.ExternalServiceGateway;
 import com.timviecnhanh.job.application.service.ApplicationService;
 import com.timviecnhanh.job.common.dto.PageResponse;
 import com.timviecnhanh.job.common.exception.BusinessException;
@@ -36,6 +37,7 @@ public class ApplicationServiceImpl implements ApplicationService {
 
     private final ApplicationRepository applicationRepository;
     private final JobRepository jobRepository;
+    private final ExternalServiceGateway external;
 
     @Override
     @Transactional
@@ -53,6 +55,10 @@ public class ApplicationServiceImpl implements ApplicationService {
         // Lớp 1 chống nộp trùng (trả mã lỗi chuẩn 409 sớm trước khi đụng DB constraint)
         if (applicationRepository.existsByJobIdAndCandidateId(jobId, candidateUserId)) {
             throw new BusinessException(ErrorCode.DUPLICATE_APPLICATION);
+        }
+
+        if (!external.ownsCv(candidateUserId, request.getCvId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Không thể dùng CV này để ứng tuyển");
         }
 
         String normalizedCoverLetter = (request.getCoverLetter() == null || request.getCoverLetter().isBlank())
@@ -89,7 +95,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Override
     @Transactional
     public ApplicationResponse withdrawApplication(Long applicationId, Long candidateUserId) {
-        Application application = applicationRepository.findWithJobAndCompanyById(applicationId)
+        Application application = applicationRepository.findForUpdateById(applicationId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.APPLICATION_NOT_FOUND));
 
         // Chống IDOR: chỉ chính ứng viên đã nộp đơn mới được phép rút đơn
@@ -118,14 +124,14 @@ public class ApplicationServiceImpl implements ApplicationService {
 
         Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), MAX_PAGE_SIZE));
         Page<Application> result = applicationRepository.findAllByJobIdOrderByAppliedAtDesc(jobId, pageable);
-        return PageResponse.from(result.map(ApplicationResponse::from));
+        return PageResponse.from(result.map(ApplicationResponse::forRecruiter));
     }
 
     @Override
     @Transactional
     public ApplicationResponse updateApplicationStatusByRecruiter(
             Long applicationId, Long recruiterUserId, UpdateApplicationStatusRequest request) {
-        Application application = applicationRepository.findWithJobAndCompanyById(applicationId)
+        Application application = applicationRepository.findForUpdateById(applicationId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.APPLICATION_NOT_FOUND));
 
         // Chống IDOR: chỉ chủ tin tuyển dụng mới được cập nhật trạng thái xử lý đơn

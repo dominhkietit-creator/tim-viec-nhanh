@@ -133,7 +133,7 @@ public class JobInvitationServiceImpl implements JobInvitationService {
     @Transactional
     public InvitationResponse respondToInvitation(
             Long invitationId, Long candidateUserId, RespondInvitationRequest request) {
-        JobInvitation invitation = invitationRepository.findWithJobById(invitationId)
+        JobInvitation invitation = invitationRepository.findForUpdateById(invitationId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVITATION_NOT_FOUND));
 
         // Chống IDOR: chỉ đúng ứng viên nhận lời mời mới được phản hồi
@@ -142,6 +142,10 @@ public class JobInvitationServiceImpl implements JobInvitationService {
                     "Bạn không có quyền phản hồi lời mời của ứng viên khác");
         }
 
+        Instant cutoff = Instant.now().minus(expireAfterDays, ChronoUnit.DAYS);
+        if (invitation.getCreatedAt() == null || !invitation.getCreatedAt().isAfter(cutoff)) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Lời mời đã hết hạn phản hồi");
+        }
         InvitationStatus target = request.getStatus();
         if (target != InvitationStatus.ACCEPTED && target != InvitationStatus.DECLINED) {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION,

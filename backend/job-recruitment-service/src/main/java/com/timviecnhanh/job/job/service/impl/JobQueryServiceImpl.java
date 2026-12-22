@@ -10,6 +10,7 @@ import com.timviecnhanh.job.job.entity.Job;
 import com.timviecnhanh.job.job.entity.JobSkill;
 import com.timviecnhanh.job.job.enums.JobStatus;
 import com.timviecnhanh.job.job.mapper.JobMapper;
+import com.timviecnhanh.job.job.risk.JobRiskEvaluator;
 import com.timviecnhanh.job.job.repository.JobRepository;
 import com.timviecnhanh.job.job.repository.JobSkillRepository;
 import com.timviecnhanh.job.job.service.JobQueryService;
@@ -45,6 +46,7 @@ public class JobQueryServiceImpl implements JobQueryService {
     private final JobRepository jobRepository;
     private final JobSkillRepository jobSkillRepository;
     private final JobMapper jobMapper;
+    private final JobRiskEvaluator riskEvaluator;
 
     @Override
     @Transactional(readOnly = true)
@@ -135,7 +137,9 @@ public class JobQueryServiceImpl implements JobQueryService {
                         ErrorCode.JOB_NOT_FOUND,
                         "Không tìm thấy tin tuyển dụng công khai với đường dẫn: " + slug));
 
-        return jobMapper.toResponse(job, jobSkillRepository.findAllByJobId(job.getId()));
+        var assessment = riskEvaluator.assessCurrent(job);
+        return jobMapper.toResponse(job, jobSkillRepository.findAllByJobId(job.getId())).toBuilder()
+                .riskLevel(assessment.riskLevel()).riskSignals(assessment.riskSignals()).build();
     }
 
     @Override

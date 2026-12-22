@@ -29,8 +29,16 @@ class CvServiceIntegrationTest {
         return new CvInput(title,null,json.readTree("{\"personal\":{\"fullName\":\"Nguyễn Văn A\",\"email\":\"private@example.com\"}}"),
             List.of(new SkillInput(1L,Proficiency.INTERMEDIATE,new BigDecimal("1.5"))),6,2,version);
     }
-    @BeforeEach void setup() { when(external.skillName(1L)).thenReturn("Java"); }
+    @BeforeEach void setup() { when(external.skillNames(List.of(1L))).thenReturn(java.util.Map.of(1L,"Java")); }
 
+    @Test void applicationOwnershipIsIndependentOfPrimaryCvAndDiscovery() throws Exception {
+        CvView first=service.create(42L,input("CV Java",null));
+        CvView second=service.create(42L,input("CV SQL",null));
+        assertThat(service.belongsTo(first.id(),42L)).isTrue();
+        assertThat(service.belongsTo(second.id(),42L)).isTrue();
+        assertThat(service.belongsTo(first.id(),43L)).isFalse();
+        assertThat(service.belongsTo(Long.MAX_VALUE,42L)).isFalse();
+    }
     @Test void createsEditsAndRestoresWithoutOverwritingHistory() throws Exception {
         CvView original=service.create(42L,input("CV Java",null));
         assertThat(original.isPrimary()).isTrue();
@@ -70,6 +78,8 @@ class CvServiceIntegrationTest {
         CvView cv=service.create(42L,input("CV",null));
         doThrow(new ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN)).when(external).requireConsent(42L,true);
         assertThatThrownBy(() -> service.aiData(cv.id())).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> service.aiFile(cv.id())).isInstanceOf(ResponseStatusException.class);
+        verifyNoInteractions(pdf);
     }
     @Test void recruiterCannotReadAnUnselectedCv() throws Exception {
         service.create(42L,input("Primary",null));
@@ -94,5 +104,35 @@ class CvServiceIntegrationTest {
         assertThat(changed.version()).isEqualTo(2);
         assertThat(changed.skills()).isEmpty();
         assertThat(changed.structuredContent().path("personal").path("fullName").asText()).isEqualTo("Nguyễn Văn A");
+    }
+
+    @Test void cvCheckIsPrivateReadOnlyAndDoesNotRequestAi() throws Exception {
+        var cv=service.create(42L,input("CV Java",null));
+        clearInvocations(external);
+        var check=service.check(42L,cv.id());
+        assertThat(check.suggestions()).hasSize(3);
+        assertThat(check.suggestions().toString()).doesNotContain("private@example.com");
+        assertThat(check.version()).isEqualTo(cv.version());
+        assertThatThrownBy(() -> service.check(43L,cv.id())).isInstanceOfSatisfying(
+                ResponseStatusException.class, ex -> assertThat(ex.getStatusCode().value()).isEqualTo(404));
+        verifyNoInteractions(external);
+    }
+
+    @Test void primaryIdsFollowOwnerChangesAndOmitMissingProfiles() throws Exception {
+        CvView first=service.create(42L,input("CV A",null));
+        CvView next=service.create(42L,input("CV B",null));
+        CvView other=service.create(43L,input("CV C",null));
+        var ids=List.of(42L,43L,44L,42L);
+        assertThat(service.primaryCvIds(ids)).hasSize(2).containsEntry(42L,first.id()).containsEntry(43L,other.id());
+        service.makePrimary(42L,next.id());
+        assertThat(service.primaryCvIds(ids)).containsEntry(42L,next.id());
+        service.delete(42L,next.id());
+        assertThat(service.primaryCvIds(ids)).hasSize(1).containsEntry(43L,other.id());
+    }
+    @Test void rejectsInvalidPrimaryLookupBatches() {
+        for (List<Long> ids : List.of(List.<Long>of(),List.of(0L),java.util.Collections.nCopies(51,1L))) {
+            assertThatThrownBy(() -> service.primaryCvIds(ids)).isInstanceOfSatisfying(ResponseStatusException.class,
+                    ex -> assertThat(ex.getStatusCode().value()).isEqualTo(400));
+        }
     }
 }

@@ -41,6 +41,9 @@ class ApplicationServiceImplTest {
     @Mock
     private JobRepository jobRepository;
 
+    @Mock
+    private com.timviecnhanh.job.client.ExternalServiceGateway external;
+
     @InjectMocks
     private ApplicationServiceImpl applicationService;
 
@@ -57,10 +60,22 @@ class ApplicationServiceImplTest {
     }
 
     @Test
+    void cannotApplyWithAnotherUsersCv() {
+        Job job = buildJob(100L, 20L, JobStatus.PUBLISHED, null);
+        when(jobRepository.findWithCompanyById(100L)).thenReturn(Optional.of(job));
+        when(external.ownsCv(5L, 99L)).thenReturn(false);
+        assertThatThrownBy(() -> applicationService.applyToJob(100L, 5L, ApplyJobRequest.builder().cvId(99L).build()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN);
+        verify(applicationRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
     void applyToJob_publishedAndActive_savesPendingApplication() {
         Job job = buildJob(100L, 20L, JobStatus.PUBLISHED, Instant.now().plus(7, ChronoUnit.DAYS));
         when(jobRepository.findWithCompanyById(100L)).thenReturn(Optional.of(job));
         when(applicationRepository.existsByJobIdAndCandidateId(100L, 5L)).thenReturn(false);
+        when(external.ownsCv(5L, 99L)).thenReturn(true);
         when(applicationRepository.saveAndFlush(any(Application.class))).thenAnswer(inv -> {
             Application a = inv.getArgument(0);
             a.setId(1L);
@@ -100,6 +115,7 @@ class ApplicationServiceImplTest {
         Job job = buildJob(100L, 20L, JobStatus.PUBLISHED, null);
         when(jobRepository.findWithCompanyById(100L)).thenReturn(Optional.of(job));
         when(applicationRepository.existsByJobIdAndCandidateId(100L, 5L)).thenReturn(false);
+        when(external.ownsCv(5L, 99L)).thenReturn(true);
         when(applicationRepository.saveAndFlush(any(Application.class)))
                 .thenThrow(new DataIntegrityViolationException("uk_applications_job_candidate"));
 
@@ -123,7 +139,7 @@ class ApplicationServiceImplTest {
                 .appliedAt(Instant.now())
                 .build();
 
-        when(applicationRepository.findWithJobAndCompanyById(10L)).thenReturn(Optional.of(app));
+        when(applicationRepository.findForUpdateById(10L)).thenReturn(Optional.of(app));
         when(applicationRepository.save(any(Application.class))).thenAnswer(inv -> inv.getArgument(0));
 
         ApplicationResponse res = applicationService.withdrawApplication(10L, 5L);
@@ -142,7 +158,7 @@ class ApplicationServiceImplTest {
                 .status(ApplicationStatus.PENDING)
                 .build();
 
-        when(applicationRepository.findWithJobAndCompanyById(10L)).thenReturn(Optional.of(app));
+        when(applicationRepository.findForUpdateById(10L)).thenReturn(Optional.of(app));
 
         assertThatThrownBy(() -> applicationService.withdrawApplication(10L, 999L))
                 .isInstanceOf(BusinessException.class)
@@ -161,7 +177,7 @@ class ApplicationServiceImplTest {
                 .status(ApplicationStatus.PENDING)
                 .build();
 
-        when(applicationRepository.findWithJobAndCompanyById(10L)).thenReturn(Optional.of(app));
+        when(applicationRepository.findForUpdateById(10L)).thenReturn(Optional.of(app));
         when(applicationRepository.save(any(Application.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // Chặn Recruiter đặt WITHDRAWN
@@ -188,12 +204,23 @@ class ApplicationServiceImplTest {
                 .status(ApplicationStatus.PENDING)
                 .build();
 
-        when(applicationRepository.findWithJobAndCompanyById(10L)).thenReturn(Optional.of(app));
+        when(applicationRepository.findForUpdateById(10L)).thenReturn(Optional.of(app));
 
         assertThatThrownBy(() -> applicationService.updateApplicationStatusByRecruiter(
                 10L, 888L, UpdateApplicationStatusRequest.builder().status(ApplicationStatus.REVIEWED).build()))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
                 .isEqualTo(ErrorCode.FORBIDDEN);
+    }
+
+    @Test
+    void withdrawalHidesPrivateFieldsOnlyFromRecruiter() {
+        Application withdrawn = Application.builder().job(buildJob(100L, 20L, JobStatus.PUBLISHED, null))
+                .cvId(99L).coverLetter("private").status(ApplicationStatus.WITHDRAWN).build();
+        ApplicationResponse recruiter = ApplicationResponse.forRecruiter(withdrawn);
+        assertThat(recruiter.getCvId()).isNull();
+        assertThat(recruiter.getCoverLetter()).isNull();
+        assertThat(ApplicationResponse.from(withdrawn).getCvId()).isEqualTo(99L);
+        assertThat(withdrawn.getCoverLetter()).isEqualTo("private");
     }
 }

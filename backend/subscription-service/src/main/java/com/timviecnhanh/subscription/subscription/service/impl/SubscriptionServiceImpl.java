@@ -179,12 +179,13 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                         ErrorCode.INSUFFICIENT_AI_CREDITS,
                         "Người dùng hiện không có gói trả phí hoặc không đủ AI Credits"));
 
-        int updated = userSubscriptionRepository.consumeAiCreditsAtomically(activeSub.getId(), request.amount());
+        int updated = userSubscriptionRepository.consumeAiCreditsAtomically(activeSub.getId(), request.amount(), Instant.now());
         if (updated == 0) {
             throw new BusinessException(ErrorCode.INSUFFICIENT_AI_CREDITS);
         }
 
-        int remaining = Math.max(0, activeSub.getAiCreditsRemaining() - request.amount());
+        // Bulk updates bypass the managed entity. Read the balance while this transaction owns the row lock.
+        int remaining = userSubscriptionRepository.remainingCredits(activeSub.getId());
         log.info("Đã trừ {} AI Credits cho userId={} (lý do: {}), còn lại {}",
                 request.amount(), userId, request.reason(), remaining);
 

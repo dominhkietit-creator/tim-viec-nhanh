@@ -232,7 +232,7 @@ class PaymentServiceImplTest {
         SubscriptionPlan proPlan = SubscriptionPlan.builder().id(2L).code("PRO_STUDENT_MONTHLY").build();
         PaymentTransaction alreadyPaid = PaymentTransaction.builder()
                 .id(5001L).userId(1001L).plan(proPlan).orderCode("TVN20261208001")
-                .amountVnd(39000).paymentMethod(PaymentMethod.SANDBOX).status(PaymentStatus.PAID).build();
+                .amountVnd(39000).paymentMethod(PaymentMethod.SANDBOX).gatewayTransactionId("SBX-100").status(PaymentStatus.PAID).build();
 
         String sig = sandbox.signPayload("TVN20261208001", 39000, "SBX-100", "SUCCESS");
         PaymentWebhookRequest webhook = new PaymentWebhookRequest(
@@ -306,5 +306,47 @@ class PaymentServiceImplTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
                 .isEqualTo(ErrorCode.FORBIDDEN);
+    }
+
+    private PaymentWebhookRequest callback(int amount, String gatewayId, String result) {
+        return new PaymentWebhookRequest("TVN-TEST", amount, gatewayId, result, PaymentMethod.SANDBOX,
+                sandbox.signPayload("TVN-TEST", amount, gatewayId, result));
+    }
+
+    @Test
+    void unexpectedResultDoesNotClosePendingOrder() {
+        var tx = PaymentTransaction.builder().paymentMethod(PaymentMethod.SANDBOX)
+                .amountVnd(39000).status(PaymentStatus.PENDING).build();
+        when(paymentTransactionRepository.findByOrderCodeForUpdate("TVN-TEST")).thenReturn(Optional.of(tx));
+        assertThatThrownBy(() -> paymentService.handleWebhook(callback(39000, "A", "PROCESSING")))
+                .isInstanceOf(BusinessException.class);
+        assertThat(tx.getStatus()).isEqualTo(PaymentStatus.PENDING);
+        assertThat(tx.getGatewayTransactionId()).isNull();
+        verify(paymentTransactionRepository, never()).save(any());
+    }
+
+    @Test
+    void callbackMustMatchCheckoutChannel() {
+        var tx = PaymentTransaction.builder().paymentMethod(PaymentMethod.MOMO)
+                .amountVnd(39000).status(PaymentStatus.PENDING).build();
+        when(paymentTransactionRepository.findByOrderCodeForUpdate("TVN-TEST")).thenReturn(Optional.of(tx));
+        assertThatThrownBy(() -> paymentService.handleWebhook(callback(39000, "A", "SUCCESS")))
+                .isInstanceOf(BusinessException.class);
+        assertThat(tx.getStatus()).isEqualTo(PaymentStatus.PENDING);
+        verify(subscriptionService, never()).activateOrExtendSubscription(any(), any());
+    }
+
+    @Test
+    void paidOrderRejectsInconsistentRepeatNotifications() {
+        var tx = PaymentTransaction.builder().paymentMethod(PaymentMethod.SANDBOX)
+                .gatewayTransactionId("A").amountVnd(39000).status(PaymentStatus.PAID).build();
+        when(paymentTransactionRepository.findByOrderCodeForUpdate("TVN-TEST")).thenReturn(Optional.of(tx));
+        for (var input : List.of(callback(39000, "B", "SUCCESS"), callback(39000, "A", "FAILED"),
+                callback(49000, "A", "SUCCESS"))) {
+            assertThatThrownBy(() -> paymentService.handleWebhook(input)).isInstanceOf(BusinessException.class);
+        }
+        assertThat(tx.getStatus()).isEqualTo(PaymentStatus.PAID);
+        verify(paymentTransactionRepository, never()).save(any());
+        verify(subscriptionService, never()).activateOrExtendSubscription(any(), any());
     }
 }

@@ -114,7 +114,8 @@ public class AiService {
         String digest=fingerprint(List.of(cvId,cv.version(),engine.key()));
         AiRequest old=previous(userId,key,"ANALYZE",digest);
         if(old!=null) return analysisView(analyses.findByIdAndUserId(old.getResourceId(),userId).orElseThrow(() -> notFound("Phân tích")));
-        CvAnalysis cached=analyses.findByUserIdAndCvIdAndCvVersionAndEngine(userId,cvId,cv.version(),engine.key()).orElse(null);
+        String analysisEngine=engine.key()+":cv-v2";
+        CvAnalysis cached=analyses.findByUserIdAndCvIdAndCvVersionAndEngine(userId,cvId,cv.version(),analysisEngine).orElse(null);
         if(cached==null) {
             limit(userId);
             final Extraction[] found=new Extraction[1];
@@ -131,7 +132,7 @@ public class AiService {
                 String context="Kỹ năng: "+found[0].skills().stream().map(Skill::name).toList()+"; các mục: "+found[0].sections()+"; tháng kinh nghiệm khai báo: "+cv.totalExperienceMonths()+"; số dự án: "+cv.projectCount();
                 return engine.coach("Góp ý cải thiện cách trình bày CV dựa trên dữ liệu chuyên môn sau.",context,fallback);
             });
-            cached=new CvAnalysis(); cached.setUserId(userId); cached.setCvId(cvId); cached.setCvVersion(cv.version()); cached.setEngine(engine.key());
+            cached=new CvAnalysis(); cached.setUserId(userId); cached.setCvId(cvId); cached.setCvVersion(cv.version()); cached.setEngine(analysisEngine);
             cached.setResultJson(write(new AnalysisView(null,cvId,cv.version(),generated.engine(),found[0],generated.coaching(),null)));
             analyses.saveAndFlush(cached);
         }
@@ -156,10 +157,30 @@ public class AiService {
     private JobMatch persistMatch(Long userId,CvData cv,JobData job,Extraction data) {
         JobMatch row=new JobMatch(); row.setUserId(userId); row.setCvId(cv.id()); row.setCvVersion(cv.version()); row.setJobId(job.jobId());
         row.setJobVersion(job.version()); row.setAlgorithm(MatchingEngine.VERSION); row.setResultJson(write(matching.compare(cv,data,job)));
-        return matches.saveAndFlush(row);
+        return matches.save(row);
+    }
+    private int matchingLimit(Long userId) {
+        Integer max=external.quota(userId).maxMatchResults();
+        if(max==null || max<=0)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Gói hiện tại không có quyền xem Matching");
+        return Math.min(50,max);
+    }
+    private Map<Long,JobMatch> cachedMatches(Long userId,CvData cv,Map<Long,JobData> jobs) {
+        Map<Long,JobMatch> current=new HashMap<>();
+        List<Long> ids=new ArrayList<>(jobs.keySet());
+        for(int start=0;start<ids.size();start+=500) {
+            List<Long> batch=ids.subList(start,Math.min(start+500,ids.size()));
+            for(JobMatch row:matches.findByUserIdAndCvIdAndCvVersionAndAlgorithmAndJobIdIn(
+                    userId,cv.id(),cv.version(),MatchingEngine.VERSION,batch)) {
+                if(row.getJobVersion()==jobs.get(row.getJobId()).version())
+                    current.put(row.getJobId(),row);
+            }
+        }
+        return current;
     }
     @Transactional
     public MatchView match(Long userId,Long cvId,Long jobId) {
+        matchingLimit(userId);
         lock(userId); CvData cv=external.cvForAi(userId,cvId); JobData job=job(external.jobs(),jobId);
         JobMatch row=cache(userId,cv,job);
         if(row==null) {
@@ -170,12 +191,19 @@ public class AiService {
     }
     @Transactional
     public List<MatchView> recommend(Long userId,Long cvId) {
-        lock(userId); CvData cv=external.cvForAi(userId,cvId);
-        Quota quota=external.quota(userId); int max=quota.maxMatchResults()==null?0:Math.min(50,Math.max(0,quota.maxMatchResults()));
-        if(max==0) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Gói hiện tại không có quyền xem Matching");
-        List<JobData> jobs=external.jobs(); List<MatchView> result=new ArrayList<>(); Extraction data=null; boolean computed=false;
-        for(JobData job:jobs) {
-            JobMatch cached=cache(userId,cv,job);
+        int max=matchingLimit(userId);
+        lock(userId);
+        CvData cv=external.cvForAi(userId,cvId);
+        Map<Long,JobData> jobs=new LinkedHashMap<>();
+        for(JobData job:external.jobs()) {
+            jobs.merge(job.jobId(),job,(a,b) -> a.version()>=b.version()?a:b);
+        }
+        Map<Long,JobMatch> current=cachedMatches(userId,cv,jobs);
+        List<MatchView> result=new ArrayList<>();
+        Extraction data=null;
+        boolean computed=false;
+        for(JobData job:jobs.values()) {
+            JobMatch cached=current.get(job.jobId());
             if(cached==null) {
                 if(data==null) { limit(userId); data=extract(cv,external.skills()); }
                 cached=persistMatch(userId,cv,job,data); computed=true;
@@ -185,11 +213,30 @@ public class AiService {
         if(computed) audit.record(userId,"MATCH_EXPLAIN",MatchingEngine.VERSION,null,true);
         return result.stream().sorted(Comparator.comparing(MatchView::overallScore,Comparator.nullsLast(Comparator.reverseOrder())).thenComparing(MatchView::jobId)).limit(max).toList();
     }
-    public MatchView matchDetail(Long userId,Long id) {
+    private record CurrentMatch(MatchView view, CvData cv, JobData job) {}
+
+    private CurrentMatch currentMatch(Long userId,Long id) {
+        matchingLimit(userId);
         JobMatch row=matches.findByIdAndUserId(id,userId).orElseThrow(() -> notFound("Kết quả Matching"));
         CvData cv=external.cvForAi(userId,row.getCvId()); JobData job=job(external.jobs(),row.getJobId());
+        if(!MatchingEngine.VERSION.equals(row.getAlgorithm()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Thuật toán đã thay đổi, hãy tính lại Matching");
         if(cv.version()!=row.getCvVersion() || job.version()!=row.getJobVersion()) throw new ResponseStatusException(HttpStatus.CONFLICT,"CV hoặc JD đã đổi phiên bản; hãy tính lại Matching");
-        return matchView(row);
+        return new CurrentMatch(matchView(row),cv,job);
+    }
+    public MatchView matchDetail(Long userId,Long id) {
+        return currentMatch(userId,id).view();
+    }
+    public SmartMatch smartMatch(Long userId, Long id) {
+        CurrentMatch current=currentMatch(userId,id);
+        return SmartScoring.evaluate(current.view(),current.cv(),current.job(),external.preferences(userId));
+    }
+    public SkillGapView skillGap(Long userId, Long id) {
+        CurrentMatch current = currentMatch(userId,id);
+        MatchView view = current.view();
+        List<Skill> dictionary = view.matchedSkills().isEmpty() && view.missingSkills().isEmpty()
+                ? List.of() : external.skills();
+        return matching.skillGap(view,current.cv(),current.job(),dictionary);
     }
     @Transactional
     public void matchFeedback(Long userId,Long id,MatchFeedback feedback) {

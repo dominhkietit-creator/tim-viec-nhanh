@@ -6,7 +6,7 @@ import java.util.*;
 /** Candidate-facing advisory comparison using job-relevant evidence only. */
 @Component
 public class MatchingEngine {
-    public static final String VERSION="skills-experience-v1";
+    public static final String VERSION="skills-experience-v2";
     public MatchView compare(CvData cv,Extraction extraction,JobData job) {
         Set<Long> evidence=new HashSet<>(); extraction.skills().forEach(s -> evidence.add(s.id()));
         Set<Long> required=new LinkedHashSet<>(job.requiredSkillIds()==null?List.of():job.requiredSkillIds());
@@ -26,4 +26,32 @@ public class MatchingEngine {
         return new MatchView(null,cv.id(),cv.version(),job.jobId(),job.version(),job.title(),overall,skillScore,experience,matched,missing,explanation,VERSION,null);
     }
     public static double round(double value) { return Math.round(value*10)/10.0; }
+
+    public SkillGapView skillGap(MatchView view, CvData cv, JobData job, List<Skill> dictionary) {
+        Map<Long,String> names = new HashMap<>();
+        dictionary.forEach(skill -> names.putIfAbsent(skill.id(),skill.name()));
+        Set<Long> required = new HashSet<>(job.requiredSkillIds()==null ? List.of() : job.requiredSkillIds());
+        Set<Long> matched = new HashSet<>(view.matchedSkills());
+        List<SkillLabel> haveRequired = new ArrayList<>(), needRequired = new ArrayList<>();
+        List<SkillLabel> havePreferred = new ArrayList<>(), needPreferred = new ArrayList<>();
+        Set<Long> ids = new LinkedHashSet<>(view.matchedSkills());
+        ids.addAll(view.missingSkills());
+        for (Long id : ids) {
+            SkillLabel label = new SkillLabel(id,names.get(id));
+            if (required.contains(id)) {
+                (matched.contains(id) ? haveRequired : needRequired).add(label);
+            } else {
+                (matched.contains(id) ? havePreferred : needPreferred).add(label);
+            }
+        }
+        Integer months = view.experienceScore()==null ? null
+                : Math.max(0,job.minExperienceMonths()-cv.totalExperienceMonths());
+        String guidance;
+        if (ids.isEmpty()) guidance = "Tin chưa có danh sách kỹ năng chuẩn hóa. Hãy đọc kỹ mô tả công việc.";
+        else if (!needRequired.isEmpty()) guidance = "Ưu tiên kỹ năng bắt buộc chưa tìm thấy trong CV. Nếu đã sử dụng, hãy nêu dự án, vai trò và kết quả cụ thể.";
+        else if (!needPreferred.isEmpty()) guidance = "Đã tìm thấy các kỹ năng bắt buộc được liệt kê. Hãy xem thêm nhóm kỹ năng ưu tiên và bổ sung minh chứng nếu có.";
+        else guidance = "Đã tìm thấy các kỹ năng được liệt kê. Hãy chuẩn bị ví dụ thực tế cho buổi phỏng vấn.";
+        return new SkillGapView(view.id(),cv.id(),job.jobId(),haveRequired,needRequired,
+                havePreferred,needPreferred,months,guidance);
+    }
 }

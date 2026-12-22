@@ -14,7 +14,7 @@ import java.util.List;
 /**
  * DTO đầy đủ của một tin tuyển dụng trả ra cho Frontend (kèm thông tin công ty, kỹ năng & chỉ báo rủi ro).
  */
-@Builder
+@Builder(toBuilder = true)
 public record JobResponse(
         Long id,
         Long companyId,

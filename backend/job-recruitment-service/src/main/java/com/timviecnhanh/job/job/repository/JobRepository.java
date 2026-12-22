@@ -30,6 +30,13 @@ public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificatio
 
     List<Job> findAllByCompanyId(Long companyId);
 
+    @Query("""
+            select (count(j) > 0) from Job j
+            where j.company.id = :companyId and j.status = :status
+            and (j.expiresAt is null or j.expiresAt > :now)
+            """)
+    boolean hasOpenJob(@Param("companyId") Long companyId, @Param("status") JobStatus status, @Param("now") Instant now);
+
     boolean existsByCompanyIdAndStatus(Long companyId, JobStatus status);
 
     /**

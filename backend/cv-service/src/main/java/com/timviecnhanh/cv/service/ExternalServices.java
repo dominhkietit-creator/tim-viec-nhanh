@@ -9,6 +9,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.*;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.Duration;
+import java.util.*;
+import java.util.stream.Collectors;
 
 /** Service-to-service calls always fail closed; no production stub grants consent. */
 @Component
@@ -54,9 +56,27 @@ public class ExternalServices {
         if(!consents.path(ai?"consentCvAnalysis":"consentRecruiterDiscovery").asBoolean())
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Ứng viên chưa đồng ý chia sẻ dữ liệu cho mục đích này");
     }
-    public String skillName(Long id) {
-        String name=get(jobUrl+"/api/skills/"+id,false).path("name").asText("");
-        if(name.isBlank() || name.length()>150) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Kỹ năng không hợp lệ");
-        return name;
+
+    public Map<Long,String> skillNames(List<Long> ids) {
+        if (ids.isEmpty()) return Map.of();
+        String query = ids.stream().map(String::valueOf).collect(Collectors.joining(","));
+        JsonNode rows = get(jobUrl + "/internal/skills?ids=" + query, true);
+        Set<Long> expected = new HashSet<>(ids);
+        Map<Long,String> names = new HashMap<>();
+        if (!rows.isArray()) throw invalidDictionary();
+        for (JsonNode row : rows) {
+            JsonNode id = row.path("id");
+            String name = row.path("name").textValue();
+            if (!id.isIntegralNumber() || !id.canConvertToLong() || !expected.contains(id.longValue())
+                    || name == null || name.isBlank() || name.length() > 150
+                    || names.putIfAbsent(id.longValue(), name) != null) throw invalidDictionary();
+        }
+        if (names.size() != expected.size())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Kỹ năng không còn trong danh mục, vui lòng chọn lại");
+        return names;
+    }
+
+    private ResponseStatusException invalidDictionary() {
+        return new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Danh mục kỹ năng không hợp lệ");
     }
 }

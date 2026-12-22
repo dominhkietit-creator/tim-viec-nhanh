@@ -27,6 +27,7 @@ public final class Contracts {
                                 boolean isPremium, boolean isActive, @NotNull JsonNode layoutConfig) {}
     public record SkillView(Long skillId, String skillName, Proficiency proficiency, BigDecimal years) {}
     public record SkillUpdate(@Positive int expectedVersion, @NotNull @Size(max=100) List<@NotNull @Valid SkillInput> skills) {}
+    public record CvCheck(Long cvId, int version, String sourceType, List<String> suggestions) {}
     public record CvView(Long id, Long candidateId, Long templateId, String title, String sourceType,
                          boolean isPrimary, int version, JsonNode structuredContent, List<SkillView> skills,
                          int totalExperienceMonths, int projectCount, String fileUrl,

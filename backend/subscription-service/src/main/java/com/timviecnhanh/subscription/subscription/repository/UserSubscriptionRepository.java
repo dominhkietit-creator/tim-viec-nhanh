@@ -25,6 +25,7 @@ public interface UserSubscriptionRepository extends JpaRepository<UserSubscripti
             SELECT us FROM UserSubscription us
             WHERE us.userId = :userId
               AND us.status = com.timviecnhanh.subscription.subscription.enums.SubscriptionStatus.ACTIVE
+              AND us.startDate <= :now
               AND (us.endDate IS NULL OR us.endDate > :now)
             ORDER BY us.endDate DESC, us.id DESC
             """)
@@ -40,9 +41,16 @@ public interface UserSubscriptionRepository extends JpaRepository<UserSubscripti
             SET us.aiCreditsRemaining = us.aiCreditsRemaining - :amount
             WHERE us.id = :subscriptionId
               AND us.status = com.timviecnhanh.subscription.subscription.enums.SubscriptionStatus.ACTIVE
+              AND us.startDate <= :now
+              AND (us.endDate IS NULL OR us.endDate > :now)
+              AND :amount > 0
               AND us.aiCreditsRemaining >= :amount
             """)
-    int consumeAiCreditsAtomically(@Param("subscriptionId") Long subscriptionId, @Param("amount") int amount);
+    int consumeAiCreditsAtomically(@Param("subscriptionId") Long subscriptionId, @Param("amount") int amount,
+                                   @Param("now") Instant now);
+
+    @Query("SELECT us.aiCreditsRemaining FROM UserSubscription us WHERE us.id = :subscriptionId")
+    int remainingCredits(@Param("subscriptionId") Long subscriptionId);
 
     /**
      * Chuyển hàng loạt các gói ACTIVE đã quá hạn sang EXPIRED (dùng bởi Scheduler định kỳ).

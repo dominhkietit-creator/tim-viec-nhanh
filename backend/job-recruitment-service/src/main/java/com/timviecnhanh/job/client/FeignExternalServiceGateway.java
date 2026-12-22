@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 /**
@@ -65,6 +66,22 @@ public class FeignExternalServiceGateway implements ExternalServiceGateway {
         return execute("cv-service",
                 () -> cvFeignClient.getCvSummary(cvId),
                 false);
+    }
+
+    @Override
+    public Map<Long,Long> primaryCvIds(List<Long> userIds) {
+        if (userIds.isEmpty()) return Map.of();
+        Map<Long,Long> ids = execute("cv-service", () -> cvFeignClient.primaryIds(userIds), false);
+        if (!userIds.containsAll(ids.keySet()) || ids.values().stream().anyMatch(id -> id == null || id <= 0)
+                || ids.values().stream().distinct().count() != ids.size()) {
+            throw new BusinessException(ErrorCode.UPSTREAM_SERVICE_UNAVAILABLE, "Dữ liệu CV chính không hợp lệ");
+        }
+        return ids;
+    }
+
+    @Override
+    public boolean ownsCv(Long userId, Long cvId) {
+        return Boolean.TRUE.equals(execute("cv-service", () -> cvFeignClient.belongsTo(cvId, userId), false));
     }
 
     private <T> T execute(String serviceName, Supplier<ApiResponse<T>> call, boolean allowEmptyData) {

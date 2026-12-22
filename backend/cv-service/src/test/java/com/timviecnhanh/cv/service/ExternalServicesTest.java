@@ -38,8 +38,19 @@ class ExternalServicesTest {
         assertThatThrownBy(() -> external.requirePremium(42L)).isInstanceOfSatisfying(ResponseStatusException.class,e -> assertThat(e.getStatusCode().value()).isEqualTo(403));
     }
     @Test void skillNamesComeFromCanonicalDictionary() {
-        server.expect(requestTo("http://job/api/skills/1"))
-            .andRespond(withSuccess("{\"success\":true,\"data\":{\"id\":1,\"name\":\"Java\"}}",MediaType.APPLICATION_JSON));
-        assertThat(external.skillName(1L)).isEqualTo("Java");
+
+        server.expect(requestTo("http://job/internal/skills?ids=1,2"))
+            .andExpect(header("X-Internal-Token","test-token"))
+            .andRespond(withSuccess("{\"success\":true,\"data\":[{\"id\":2,\"name\":\"SQL\"},{\"id\":1,\"name\":\"Java\"}]}",MediaType.APPLICATION_JSON));
+        assertThat(external.skillNames(java.util.List.of(1L,2L))).containsEntry(1L,"Java").containsEntry(2L,"SQL");
+    }
+    @Test void missingSkillStopsSave() {
+        server.expect(requestTo("http://job/internal/skills?ids=2"))
+            .andRespond(withSuccess("{\"success\":true,\"data\":[]}",MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> external.skillNames(java.util.List.of(2L)))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(400));
+    }
+    @Test void emptySkillsNeedNoHttpRequest() {
+        assertThat(external.skillNames(java.util.List.of())).isEmpty();
     }
 }

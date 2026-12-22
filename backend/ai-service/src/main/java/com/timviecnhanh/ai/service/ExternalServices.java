@@ -30,13 +30,28 @@ public class ExternalServices {
         return RestClient.builder().requestFactory(factory).build();
     }
     private JsonNode get(String url,boolean internal,Long userId) {
+        JsonNode body=request(url,internal,userId);
+        if(!body.path("success").asBoolean() || !body.hasNonNull("data")) throw unavailable();
+        return body.get("data");
+    }
+    // CandidateController returns a direct DTO, unlike the internal APIs.
+    public Preferences preferences(Long userId) {
+        JsonNode profile=request(authUrl+"/api/candidates/me",false,userId);
+        if(!profile.path("userId").isIntegralNumber() || !profile.path("userId").canConvertToLong()
+                || profile.path("userId").longValue()!=userId.longValue()) throw unavailable();
+        if(!profile.path("consentCvAnalysis").isBoolean() || !profile.path("consentCvAnalysis").booleanValue())
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Cần đồng ý phân tích CV");
+        return new Preferences(profile.path("educationLevel").asText(null),profile.path("desiredPosition").asText(null),
+                profile.path("desiredLocation").asText(null),profile.path("desiredWorkType").asText(null));
+    }
+    private JsonNode request(String url,boolean internal,Long userId) {
         try {
             var req=client.get().uri(url);
             if(internal) req.header("X-Internal-Token",token);
             if(userId!=null) req.header("X-User-Id",userId.toString()).header("X-User-Role","CANDIDATE");
             JsonNode body=req.retrieve().body(JsonNode.class);
-            if(body==null || !body.path("success").asBoolean() || !body.hasNonNull("data")) throw unavailable();
-            return body.get("data");
+            if(body==null || !body.isObject()) throw unavailable();
+            return body;
         } catch(RestClientResponseException e) {
             if(e.getStatusCode().value()==403 || e.getStatusCode().value()==404)
                 throw new ResponseStatusException(e.getStatusCode(),"Không có quyền hoặc không tìm thấy dữ liệu liên quan");

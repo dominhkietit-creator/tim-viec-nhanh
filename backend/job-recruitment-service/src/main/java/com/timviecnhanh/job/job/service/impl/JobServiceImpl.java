@@ -162,6 +162,7 @@ public class JobServiceImpl implements JobService {
     @Transactional
     public JobResponse submitJobForReview(Long recruiterUserId, Long jobId) {
         Job job = findJobOwnedByRecruiter(jobId, recruiterUserId);
+        validateDeadline(job.getExpiresAt());
         job.transitionTo(JobStatus.PENDING_REVIEW);
         Job saved = jobRepository.save(job);
         return jobMapper.toResponse(saved, jobSkillRepository.findAllByJobId(jobId));
@@ -211,6 +212,9 @@ public class JobServiceImpl implements JobService {
         Job job = jobRepository.findWithCompanyById(jobId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.JOB_NOT_FOUND, "Không tìm thấy tin tuyển dụng id: " + jobId));
 
+        if (request.status() == JobStatus.PUBLISHED) {
+            validateDeadline(job.getExpiresAt());
+        }
         job.transitionTo(request.status());
         Job saved = jobRepository.save(job);
         log.info("Admin kiểm duyệt tin tuyển dụng id={} -> {}", saved.getId(), saved.getStatus());
@@ -234,7 +238,11 @@ public class JobServiceImpl implements JobService {
                     ErrorCode.VALIDATION_ERROR,
                     "Mức lương tối thiểu (salaryMin) không được lớn hơn mức lương tối đa (salaryMax)");
         }
-        if (request.expiresAt() != null && !request.expiresAt().isAfter(Instant.now())) {
+        validateDeadline(request.expiresAt());
+    }
+
+    private void validateDeadline(Instant deadline) {
+        if (deadline != null && !deadline.isAfter(Instant.now())) {
             throw new BusinessException(
                     ErrorCode.VALIDATION_ERROR,
                     "Hạn nộp hồ sơ (expiresAt) phải nằm ở thời điểm trong tương lai");

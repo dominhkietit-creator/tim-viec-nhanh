@@ -171,4 +171,24 @@ class JobServiceImplTest {
         JobResponse closed = jobService.closeJob(2005L, 801L);
         assertThat(closed.status()).isEqualTo(JobStatus.CLOSED);
     }
+
+    @Test
+    void expiredDraftCannotEnterReview() {
+        Job job = Job.builder().id(801L).postedBy(2005L).status(JobStatus.DRAFT).expiresAt(Instant.EPOCH).build();
+        when(jobRepository.findWithCompanyById(801L)).thenReturn(Optional.of(job));
+        assertThatThrownBy(() -> jobService.submitJobForReview(2005L, 801L))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+        assertThat(job.getStatus()).isEqualTo(JobStatus.DRAFT);
+    }
+
+    @Test
+    void expiredPendingJobCannotBePublished() {
+        Job job = Job.builder().id(801L).status(JobStatus.PENDING_REVIEW).expiresAt(Instant.EPOCH).build();
+        when(jobRepository.findWithCompanyById(801L)).thenReturn(Optional.of(job));
+        assertThatThrownBy(() -> jobService.moderateJob(801L, new AdminModerateJobRequest(JobStatus.PUBLISHED)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+        assertThat(job.getStatus()).isEqualTo(JobStatus.PENDING_REVIEW);
+    }
 }

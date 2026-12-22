@@ -10,4 +10,13 @@ void ensureOwner(@Param("id") Long id);
 @Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
 @Query("select o from CvOwner o where o.candidateId = :id")
 Optional<CvOwner> lockOwner(@Param("id") Long id);
+
+    @Query("""
+            select o from CvOwner o
+            where o.candidateId in :ids and exists (
+                select c.id from Cv c
+                where c.id = o.primaryCvId and c.candidateId = o.candidateId
+            )
+            """)
+    List<CvOwner> findPrimaryOwners(@Param("ids") Collection<Long> ids);
 }

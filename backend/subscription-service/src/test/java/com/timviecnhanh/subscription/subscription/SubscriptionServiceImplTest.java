@@ -218,13 +218,14 @@ class SubscriptionServiceImplTest {
                 .id(701L).userId(1001L).status(SubscriptionStatus.ACTIVE).aiCreditsRemaining(10).build();
         when(userSubscriptionRepository.findFirstActiveByUserId(eq(1001L), any(Instant.class)))
                 .thenReturn(Optional.of(active));
-        when(userSubscriptionRepository.consumeAiCreditsAtomically(701L, 3)).thenReturn(1);
+        when(userSubscriptionRepository.consumeAiCreditsAtomically(eq(701L), eq(3), any(Instant.class))).thenReturn(1);
+        when(userSubscriptionRepository.remainingCredits(701L)).thenReturn(5);
 
         ConsumeCreditsResponse res = subscriptionService.consumeAiCredits(
                 1001L, new ConsumeCreditsRequest(3, "MOCK_INTERVIEW"));
 
         assertThat(res.consumedAmount()).isEqualTo(3);
-        assertThat(res.remainingCredits()).isEqualTo(7);
+        assertThat(res.remainingCredits()).isEqualTo(5);
     }
 
     @Test
@@ -241,7 +242,7 @@ class SubscriptionServiceImplTest {
                 .id(702L).userId(1003L).status(SubscriptionStatus.ACTIVE).aiCreditsRemaining(1).build();
         when(userSubscriptionRepository.findFirstActiveByUserId(eq(1003L), any(Instant.class)))
                 .thenReturn(Optional.of(lowCredits));
-        when(userSubscriptionRepository.consumeAiCreditsAtomically(702L, 5)).thenReturn(0);
+        when(userSubscriptionRepository.consumeAiCreditsAtomically(eq(702L), eq(5), any(Instant.class))).thenReturn(0);
 
         assertThatThrownBy(() -> subscriptionService.consumeAiCredits(1003L, new ConsumeCreditsRequest(5, "AI")))
                 .isInstanceOf(BusinessException.class)
