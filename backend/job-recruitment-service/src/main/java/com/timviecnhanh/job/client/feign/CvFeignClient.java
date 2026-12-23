@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import java.util.List;
 import java.util.Map;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
@@ -29,4 +30,7 @@ public interface CvFeignClient {
 
     @GetMapping("/internal/cvs/{cvId}/summary")
     ApiResponse<CvSummaryDTO> getCvSummary(@PathVariable("cvId") Long cvId);
+
+    @GetMapping("/internal/cvs/{cvId}/ai-file")
+    ResponseEntity<byte[]> downloadCvFile(@PathVariable("cvId") Long cvId);
 }

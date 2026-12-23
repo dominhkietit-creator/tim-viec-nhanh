@@ -21,6 +21,7 @@ public record QuotaDTO(
         Integer monthlyAiInterviews,
         Integer aiCreditsRemaining,
         Integer maxCandidateDiscoveryViews,
+        Integer maxActiveJobs,
         Instant endDate
 ) {
 }

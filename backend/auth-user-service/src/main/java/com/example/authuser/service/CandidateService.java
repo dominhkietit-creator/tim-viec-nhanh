@@ -2,6 +2,7 @@ package com.example.authuser.service;
 
 import com.example.authuser.dto.AnonymousCandidateDTO;
 import com.example.authuser.dto.CandidateContactDTO;
+import com.example.authuser.dto.CandidateAiContextResponse;
 import com.example.authuser.dto.CandidateProfileResponse;
 import com.example.authuser.dto.CandidateRefDTO;
 import com.example.authuser.dto.ConsentRequest;
@@ -72,6 +73,16 @@ public class CandidateService {
     public ConsentResponse getConsents(Long userId) {
         CandidateProfile p = findActive(userId);
         return new ConsentResponse(p.isConsentCvAnalysis(), p.isConsentRecruiterDiscovery(), p.getConsentUpdatedAt());
+    }
+
+    @Transactional(readOnly = true)
+    public CandidateAiContextResponse aiContext(Long userId) {
+        CandidateProfile p = findActive(userId);
+        if (!p.isConsentCvAnalysis()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Ứng viên chưa đồng ý phân tích CV bằng AI");
+        }
+        return new CandidateAiContextResponse(p.getEducationLevel(), p.getDesiredPosition(),
+                p.getDesiredLocation(), p.getDesiredWorkType());
     }
 
     // ---------------------------------------------------------------- API nội bộ

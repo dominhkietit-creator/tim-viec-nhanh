@@ -73,6 +73,7 @@ public class StubExternalServiceGateway implements ExternalServiceGateway {
                 .planName("Gói Nhà tuyển dụng Cơ bản (Stub)")
                 .activePaidPlan(true)
                 .maxCandidateDiscoveryViews(30)
+                .maxActiveJobs(20)
                 .endDate(Instant.now().plus(30, ChronoUnit.DAYS))
                 .build();
     }

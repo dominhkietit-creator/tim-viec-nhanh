@@ -28,6 +28,18 @@ public class AiController {
     public ApiResponse<ChatReply> chat(Authentication authentication, @Valid @RequestBody ChatInput input) {
         return ApiResponse.ok(service.chat(user(authentication), input));
     }
+    @PostMapping("/recruiter/jd/analyze")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUITER')")
+    public ApiResponse<RecruiterJobAnalysis> recruiterJobAnalyze(
+            Authentication authentication, @Valid @RequestBody RecruiterJobAnalysisInput input) {
+        return ApiResponse.ok(service.recruiterJobAnalyze(user(authentication), input));
+    }
+    @PostMapping("/recruiter/interview/questions")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUITER')")
+    public ApiResponse<RecruiterInterviewQuestions> recruiterInterviewQuestions(
+            Authentication authentication, @Valid @RequestBody RecruiterInterviewInput input) {
+        return ApiResponse.ok(service.recruiterInterviewQuestions(user(authentication), input));
+    }
     @PostMapping("/cvs/{cvId}/analyze") public ApiResponse<AnalysisView> analyze(Authentication a,@PathVariable Long cvId,
             @RequestHeader("Idempotency-Key") @Pattern(regexp="[A-Za-z0-9._:-]{8,80}") String key) { return ApiResponse.ok(service.analyze(user(a),cvId,key)); }
     @GetMapping("/analyses/{id}") public ApiResponse<AnalysisView> analysis(Authentication a,@PathVariable Long id) { return ApiResponse.ok(service.analysis(user(a),id)); }

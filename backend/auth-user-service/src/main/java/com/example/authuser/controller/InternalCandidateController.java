@@ -1,6 +1,7 @@
 package com.example.authuser.controller;
 
 import com.example.authuser.dto.AnonymousCandidateDTO;
+import com.example.authuser.dto.CandidateAiContextResponse;
 import com.example.authuser.dto.ApiResponse;
 import com.example.authuser.dto.ConsentResponse;
 import com.example.authuser.dto.CandidateContactDTO;
@@ -24,6 +25,11 @@ public class InternalCandidateController {
         return ApiResponse.ok(candidateService.getConsents(userId));
     }
 
+    @GetMapping("/{userId}/ai-context")
+    public ApiResponse<CandidateAiContextResponse> aiContext(@PathVariable Long userId) {
+        return ApiResponse.ok(candidateService.aiContext(userId));
+    }
+
     @GetMapping("/discoverable")
     public ApiResponse<List<AnonymousCandidateDTO>> discoverable(
             @RequestParam(required = false) String position,
@@ -35,7 +41,7 @@ public class InternalCandidateController {
         return ApiResponse.ok(candidateService.discoverable(position, location, workType, skill, page, size));
     }
 
-    /** Đổi userId (từ header X-User-Id) sang candidateId mà job-recruitment-service lưu. */
+    /** Resolve the candidate ID used by job-recruitment-service from an internal user ID. */
     @GetMapping("/by-user/{userId}")
     public CandidateRefDTO byUser(@PathVariable Long userId) {
         return candidateService.findByUser(userId);

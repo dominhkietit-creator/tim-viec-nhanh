@@ -18,8 +18,8 @@ spring:
     open-in-view: false
 
 jwt:
-  # >= 32 ky tu. api-gateway phai dung CHUNG secret nay de verify token
-  secret: ${JWT_SECRET:change-me-please-use-a-long-random-secret-key-123456}
+  # Phải được truyền từ biến môi trường; không có giá trị mặc định production.
+  secret: ${JWT_SECRET}
   access-expiration-ms: 900000
   refresh-expiration-ms: 604800000
   verify-expiration-ms: 86400000      # token xác thực email: 24 giờ

@@ -10,6 +10,28 @@ const env = Object.fromEntries(envText.split(/\r?\n/).filter((line) => /^[A-Z_]+
 const base = `http://127.0.0.1:${Number(env.FRONTEND_PORT || 3000)}`;
 const domain = "tvn.example.test";
 const marker = "Hồ sơ mẫu Tìm Việc Nhanh";
+function createDemoVerificationPdf() {
+  const content = "BT /F1 16 Tf 50 740 Td (DEMO ONLY - NOT LEGAL EVIDENCE) Tj ET";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+  ];
+  let document = "%PDF-1.4\n";
+  const offsets = [0];
+  for (const [index, object] of objects.entries()) {
+    offsets.push(new TextEncoder().encode(document).length);
+    document += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  }
+  const xrefOffset = new TextEncoder().encode(document).length;
+  document += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  document += offsets.slice(1).map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
+  document += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return new TextEncoder().encode(document);
+}
+const demoVerificationPdf = createDemoVerificationPdf();
 
 async function api(path, { token, method = "GET", body, key, allow = [] } = {}) {
   const headers = {};
@@ -36,6 +58,24 @@ async function allPages(path, token) {
     const result = await api(`${path}?size=50&page=${page}`, { token });
     items.push(...result.content);
     if (page + 1 >= result.totalPages || result.content.length === 0) return items;
+  }
+}
+
+async function ensureVerificationDocument(token) {
+  const assets = await api("/api/companies/me/assets", { token });
+  if (assets.some((asset) => asset.kind === "VERIFICATION_DOCUMENT")) return;
+
+  const form = new FormData();
+  form.append("file", new Blob([demoVerificationPdf], { type: "application/pdf" }), "demo-verification.pdf");
+  const response = await fetch(`${base}/api/companies/me/assets?kind=VERIFICATION_DOCUMENT`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new Error(`POST /api/companies/me/assets: HTTP ${response.status}${error?.message ? ` · ${error.message}` : ""}`);
   }
 }
 
@@ -107,6 +147,7 @@ try {
     });
     if (company.website !== website) throw new Error(`Tài khoản tuyển dụng ${number} đang gắn với doanh nghiệp khác`);
     if (company.verificationStatus === "UNVERIFIED") {
+      await ensureVerificationDocument(recruiter);
       company = await api("/api/companies/me/verification", { token: recruiter, method: "POST" });
     }
     if (company.verificationStatus === "PENDING") {
@@ -114,6 +155,12 @@ try {
     }
 
     const existing = await allPages("/api/recruiter/jobs", recruiter);
+    const subscription = await api("/api/subscriptions/me", { token: recruiter });
+    const activeJobLimit = Number(subscription.maxActiveJobs);
+    if (!Number.isInteger(activeJobLimit) || activeJobLimit < 0) {
+      throw new Error(`Không đọc được hạn mức tin đang hoạt động của tài khoản tuyển dụng ${number}`);
+    }
+    let activeJobCount = existing.filter((job) => ["PUBLISHED", "PENDING_REVIEW"].includes(job.status)).length;
     for (const [track, [role, work, names]] of tracks.entries()) {
       const position = (index + track) % 4;
       const level = ["INTERN", "FRESHER", "JUNIOR", "MIDDLE"][position];
@@ -135,8 +182,9 @@ try {
         },
       });
       const published = track !== 7 || index % 3 === 0;
-      if (job.status === "DRAFT" && (published || index % 3 === 1)) {
+      if (job.status === "DRAFT" && (published || index % 3 === 1) && activeJobCount < activeJobLimit) {
         job = await api(`/api/jobs/${job.id}/submit`, { token: recruiter, method: "PATCH" });
+        if (["PUBLISHED", "PENDING_REVIEW"].includes(job.status)) activeJobCount++;
       }
       if (published && job.status === "PENDING_REVIEW") {
         job = await api(`/api/admin/jobs/${job.id}/moderation`, { token: admin, method: "PATCH", body: { status: "PUBLISHED" } });

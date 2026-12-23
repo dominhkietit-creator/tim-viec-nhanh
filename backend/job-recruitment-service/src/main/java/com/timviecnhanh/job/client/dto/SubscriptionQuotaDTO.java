@@ -27,5 +27,6 @@ public class SubscriptionQuotaDTO {
     private Integer monthlyAiInterviews;
     private Integer aiCreditsRemaining;
     private Integer maxCandidateDiscoveryViews;
+    private Integer maxActiveJobs;
     private Instant endDate;
 }

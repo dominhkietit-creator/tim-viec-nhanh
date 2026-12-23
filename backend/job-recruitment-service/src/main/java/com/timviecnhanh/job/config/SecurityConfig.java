@@ -23,9 +23,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
-/**
- * Cấu hình Spring Security cho job-recruitment-service (Gateway-Offloaded Authentication — Mục 6.3.4).
- */
+/** Spring Security configuration for user Bearer JWTs and internal service tokens. */
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
@@ -37,9 +35,19 @@ public class SecurityConfig {
     @Value("${app.security.internal-token}")
     private String internalToken;
 
+    @Value("${JWT_SECRET:}")
+    private String jwtSecret;
+
+    @Value("${app.security.trust-gateway-headers:false}")
+    private boolean trustGatewayHeaders;
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        GatewayHeaderAuthFilter gatewayHeaderAuthFilter = new GatewayHeaderAuthFilter();
+        if (!trustGatewayHeaders && (jwtSecret == null || jwtSecret.isBlank())) {
+            throw new IllegalStateException("JWT_SECRET là bắt buộc trong môi trường production");
+        }
+        GatewayHeaderAuthFilter gatewayHeaderAuthFilter =
+                new GatewayHeaderAuthFilter(jwtSecret, trustGatewayHeaders);
         InternalTokenAuthFilter internalTokenAuthFilter = new InternalTokenAuthFilter(internalToken, objectMapper);
 
         return http

@@ -71,6 +71,9 @@ public class SubscriptionPlan {
     @Column(name = "max_candidate_discovery_views", nullable = false, columnDefinition = "SMALLINT UNSIGNED")
     private Integer maxCandidateDiscoveryViews;
 
+    @Column(name = "max_active_jobs", nullable = false, columnDefinition = "SMALLINT UNSIGNED")
+    private Integer maxActiveJobs;
+
     @Column(name = "is_active", nullable = false)
     private Boolean isActive;
 
@@ -84,6 +87,9 @@ public class SubscriptionPlan {
         }
         if (this.isActive == null) {
             this.isActive = Boolean.TRUE;
+        }
+        if (this.maxActiveJobs == null) {
+            this.maxActiveJobs = this.targetRole == PlanTargetRole.RECRUITER ? 20 : 3;
         }
     }
 }

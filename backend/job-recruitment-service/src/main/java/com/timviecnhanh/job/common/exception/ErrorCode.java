@@ -38,6 +38,7 @@ public enum ErrorCode {
     JOB_NOT_ACCEPTING_APPLICATIONS("JOB_422_JOB_CLOSED", HttpStatus.UNPROCESSABLE_ENTITY, "Tin tuyển dụng chưa công khai hoặc đã hết hạn nộp hồ sơ"),
     COMPANY_NOT_VERIFIED("JOB_403_COMPANY_UNVERIFIED", HttpStatus.FORBIDDEN, "Doanh nghiệp cần hoàn tất xác minh pháp nhân trước khi dùng Candidate Discovery"),
     DISCOVERY_QUOTA_EXCEEDED("JOB_403_DISCOVERY_QUOTA", HttpStatus.FORBIDDEN, "Bạn đã sử dụng hết lượt xem hồ sơ ứng viên của gói B2B trong tháng"),
+    JOB_POSTING_QUOTA_EXCEEDED("JOB_403_POSTING_QUOTA", HttpStatus.FORBIDDEN, "Bạn đã đạt giới hạn số tin tuyển dụng đang hoạt động của gói dịch vụ hiện tại"),
     DISCOVERY_RATE_LIMIT_EXCEEDED("JOB_429_RATE_LIMIT", HttpStatus.TOO_MANY_REQUESTS, "Phát hiện tần suất xem hồ sơ bất thường, vui lòng thử lại sau"),
     CONTACT_NOT_SHARED("JOB_403_CONTACT_LOCKED", HttpStatus.FORBIDDEN, "Thông tin liên hệ chỉ được mở khóa khi ứng viên chấp nhận lời mời"),
 

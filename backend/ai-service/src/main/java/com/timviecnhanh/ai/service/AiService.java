@@ -104,6 +104,129 @@ public class AiService {
         if (!coaching.suggestedAnswer().isBlank()) reply.add(coaching.suggestedAnswer());
         return new ChatReply(String.join("\n", reply), result.engine());
     }
+    @Transactional
+    public RecruiterJobAnalysis recruiterJobAnalyze(Long userId, RecruiterJobAnalysisInput input) {
+        lock(userId);
+        limit(userId);
+        String description = firstNonBlank(input.description(), input.requirements());
+        String fullText = String.join("\n",
+                firstNonBlank(input.title(), ""),
+                firstNonBlank(input.description(), ""),
+                firstNonBlank(input.requirements(), ""),
+                firstNonBlank(input.benefits(), ""));
+        String normalized = fullText.toLowerCase(Locale.ROOT);
+
+        List<Skill> dictionary = external.skills();
+        Map<Long, Skill> byId = new HashMap<>();
+        dictionary.forEach(skill -> byId.put(skill.id(), skill));
+        List<RecruiterSkillLabel> extracted = new ArrayList<>();
+        Set<Long> seen = new LinkedHashSet<>();
+        Set<Long> selected = input.skillIds() == null ? Set.of() : new HashSet<>(input.skillIds());
+        for (Skill skill : dictionary) {
+            boolean matched = selected.contains(skill.id())
+                    || containsKeyword(normalized, skill.name())
+                    || skill.aliases().stream().anyMatch(alias -> containsKeyword(normalized, alias));
+            if (matched && seen.add(skill.id())) {
+                extracted.add(new RecruiterSkillLabel(skill.id(), skill.name(), selected.contains(skill.id())));
+            }
+        }
+
+        List<String> suggestions = new ArrayList<>();
+        if (input.description() == null || input.description().isBlank())
+            suggestions.add("Bổ sung mô tả công việc: mục tiêu vai trò, quy trình làm việc và kết quả kỳ vọng.");
+        if (input.requirements() == null || input.requirements().isBlank())
+            suggestions.add("Tách yêu cầu bắt buộc và yêu cầu ưu tiên thành các mục rõ ràng.");
+        if (input.benefits() == null || input.benefits().isBlank())
+            suggestions.add("Bổ sung phúc lợi và điều kiện làm việc có thể xác minh.");
+        if (extracted.isEmpty())
+            suggestions.add("Chọn kỹ năng chuẩn hóa hoặc bổ sung kỹ năng cụ thể vào mô tả JD.");
+        if (input.location() == null || input.location().isBlank())
+            suggestions.add("Nêu rõ địa điểm làm việc hoặc chế độ Remote/Hybrid.");
+        if (suggestions.isEmpty())
+            suggestions.add("JD đã có các nội dung cơ bản; kiểm tra lại tính nhất quán giữa yêu cầu, cấp bậc và mức lương.");
+
+        List<String> riskWarnings = new ArrayList<>();
+        if (normalized.contains("đóng phí") || normalized.contains("nộp phí") || normalized.contains("ứng viên thanh toán"))
+            riskWarnings.add("Nội dung yêu cầu ứng viên đóng phí hoặc thanh toán; cần xem xét lại trước khi gửi duyệt.");
+        if (normalized.contains("tiền cọc") || normalized.contains("đặt cọc"))
+            riskWarnings.add("Nội dung đề cập tiền cọc; kiểm tra tính hợp pháp và minh bạch.");
+        if (normalized.contains("đa cấp") || normalized.contains("mlm"))
+            riskWarnings.add("Nội dung có thể liên quan mô hình đa cấp; cần đối chiếu pháp nhân.");
+        if (riskWarnings.isEmpty())
+            riskWarnings.add("Không phát hiện tín hiệu rủi ro theo quy tắc nội bộ; kết quả không thay thế kiểm duyệt.");
+
+        boolean aiGenerated = engine.key().startsWith("GEMINI:");
+        String summary = "Phân tích theo quy tắc trên mô tả và danh sách kỹ năng chuẩn hóa";
+        List<String> finalSuggestions = new ArrayList<>(suggestions);
+        if (aiGenerated) {
+            try {
+                String task = "Cải thiện bản mô tả tuyển dụng bằng tiếng Việt. Chỉ dựa trên dữ liệu JD được cung cấp, không bịa lương, phúc lợi hoặc kinh nghiệm.";
+                Coaching fallback = new Coaching(
+                        "Bản phân tích rule-based đã được tạo từ dữ liệu JD hiện có.",
+                        suggestions, "");
+                Generation generation = tracked(userId, "RECRUITER_JD_ANALYZE",
+                        () -> engine.coach(task, fullText, fallback));
+                if (generation.coaching().suggestions() != null && !generation.coaching().suggestions().isEmpty())
+                    finalSuggestions = generation.coaching().suggestions();
+                summary = generation.coaching().feedback();
+            } catch (RuntimeException ignored) {
+                aiGenerated = false;
+                summary = "AI Gemini tạm thời không khả dụng; kết quả hiện tại chỉ dựa trên quy tắc nội bộ.";
+            }
+        }
+        if (!aiGenerated)
+            summary = "Phân tích rule-based: " + summary + ". Không tự kết luận về năng lực ứng viên.";
+
+        return new RecruiterJobAnalysis(finalSuggestions, riskWarnings, extracted,
+                summary, engine.key(), aiGenerated);
+    }
+
+    @Transactional
+    public RecruiterInterviewQuestions recruiterInterviewQuestions(Long userId, RecruiterInterviewInput input) {
+        lock(userId);
+        limit(userId);
+        int count = input.questionCount() == null ? 6 : Math.max(3, Math.min(10, input.questionCount()));
+        List<Skill> dictionary = external.skills();
+        Map<Long, String> skillNames = new HashMap<>();
+        dictionary.forEach(skill -> skillNames.put(skill.id(), skill.name()));
+        List<RecruiterInterviewQuestion> questions = new ArrayList<>();
+        for (Long skillId : input.skillIds() == null ? List.<Long>of() : input.skillIds()) {
+            if (questions.size() >= count) break;
+            String name = skillNames.getOrDefault(skillId, "kỹ năng chuyên môn");
+            questions.add(new RecruiterInterviewQuestion(
+                    "Hãy mô tả một tình huống thực tế bạn đã sử dụng " + name
+                            + " và cho biết vai trò, khó khăn, cách giải quyết và kết quả.",
+                    "KỸ_NĂNG",
+                    List.of(name)));
+        }
+        if (questions.size() < count) {
+            questions.add(new RecruiterInterviewQuestion(
+                    "Hãy giải thích nhiệm vụ chính và thước đo thành công mong đợi đối với vị trí "
+                            + input.title() + " trong 30 ngày đầu.",
+                    "HIỂU_VAI_TRÒ", List.of(input.title())));
+        }
+        while (questions.size() < count) {
+            int index = questions.size();
+            questions.add(new RecruiterInterviewQuestion(
+                    "Hãy nêu một ví dụ cụ thể về cách bạn xử lý tình huống "
+                            + (index % 2 == 0 ? "có nhiều ưu tiên cạnh tranh" : "đối chiếu yêu cầu với hạn chế nguồn lực")
+                            + " tại nơi làm việc hoặc trong dự án.",
+                    "HÀNH_VI", List.of("Ví dụ thực tế")));
+        }
+        return new RecruiterInterviewQuestions(questions, "RULES-v1");
+    }
+
+    private boolean containsKeyword(String text, String keyword) {
+        if (keyword == null || keyword.isBlank()) return false;
+        String normalizedKeyword = keyword.trim().toLowerCase(Locale.ROOT);
+        return normalizedKeyword.length() >= 2
+                && (" " + text.replaceAll("[^\\p{L}\\p{N}+.#]+", " ") + " ")
+                .contains(" " + normalizedKeyword + " ");
+    }
+
+    private String firstNonBlank(String a, String b) {
+        return a != null && !a.isBlank() ? a : (b == null ? "" : b);
+    }
     private Generation tracked(Long userId,String feature,Supplier<Generation> call) {
         try { Generation result=call.get(); audit.record(userId,feature,result.engine(),result,true); return result; }
         catch(RuntimeException e) { audit.record(userId,feature,engine.key(),null,false); throw e; }

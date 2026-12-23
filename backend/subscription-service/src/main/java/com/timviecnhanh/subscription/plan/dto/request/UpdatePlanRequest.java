@@ -49,7 +49,20 @@ public record UpdatePlanRequest(
         @Max(value = 10000, message = "Số lượt xem hồ sơ ứng viên tối đa 10000")
         Integer maxCandidateDiscoveryViews,
 
+        @Min(value = 0, message = "Số tin tuyển dụng hoạt động không được âm")
+        @Max(value = 1000, message = "Số tin tuyển dụng hoạt động tối đa 1000")
+        Integer maxActiveJobs,
+
         @NotNull(message = "Trạng thái mở bán (isActive) không được để trống")
         Boolean isActive
 ) {
+    public UpdatePlanRequest(
+            String name, Integer priceVnd, Integer durationDays, Integer maxMatchResults,
+            Boolean autoRematchEnabled, Boolean allowPremiumCvTemplates,
+            Integer monthlyAiInterviews, Integer bonusAiCredits,
+            Integer maxCandidateDiscoveryViews, Boolean isActive) {
+        this(name, priceVnd, durationDays, maxMatchResults, autoRematchEnabled,
+                allowPremiumCvTemplates, monthlyAiInterviews, bonusAiCredits,
+                maxCandidateDiscoveryViews, null, isActive);
+    }
 }

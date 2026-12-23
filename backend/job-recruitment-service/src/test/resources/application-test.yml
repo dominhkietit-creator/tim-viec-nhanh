@@ -25,3 +25,4 @@ eureka:
 app:
   security:
     internal-token: test-internal-token-123
+    trust-gateway-headers: true

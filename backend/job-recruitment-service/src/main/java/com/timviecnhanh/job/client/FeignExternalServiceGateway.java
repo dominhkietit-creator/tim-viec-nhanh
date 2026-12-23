@@ -14,6 +14,7 @@ import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Profile;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 
 import java.util.Collections;
@@ -82,6 +83,27 @@ public class FeignExternalServiceGateway implements ExternalServiceGateway {
     @Override
     public boolean ownsCv(Long userId, Long cvId) {
         return Boolean.TRUE.equals(execute("cv-service", () -> cvFeignClient.belongsTo(cvId, userId), false));
+    }
+
+    @Override
+    public byte[] downloadCvFile(Long cvId) {
+        try {
+            ResponseEntity<byte[]> response = cvFeignClient.downloadCvFile(cvId);
+            if (response == null || response.getBody() == null || response.getBody().length == 0) {
+                throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy tệp PDF của CV này");
+            }
+            return response.getBody();
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (FeignException.NotFound ex) {
+            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy tệp PDF của CV này");
+        } catch (FeignException ex) {
+            log.error("Lỗi HTTP {} khi tải tệp CV từ cv-service", ex.status());
+            throw new BusinessException(ErrorCode.UPSTREAM_SERVICE_UNAVAILABLE, "Dịch vụ cv-service tạm thời không phản hồi");
+        } catch (RuntimeException ex) {
+            log.error("Lỗi kết nối khi tải tệp CV từ cv-service: {}", ex.getMessage());
+            throw new BusinessException(ErrorCode.UPSTREAM_SERVICE_UNAVAILABLE, "Không thể kết nối tới dịch vụ cv-service");
+        }
     }
 
     private <T> T execute(String serviceName, Supplier<ApiResponse<T>> call, boolean allowEmptyData) {

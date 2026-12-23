@@ -1,56 +1,93 @@
 @echo off
 setlocal
 set "TVN_DOCKER_ROOT=%~dp0"
-pushd "%~dp0" || exit /b 1
+pushd "%TVN_DOCKER_ROOT%" || exit /b 1
+
 where docker >nul 2>&1
 if errorlevel 1 (
-  echo Chua tim thay Docker. Hay cai va mo Docker Desktop voi Linux containers.
+  echo Chua tim thay Docker CLI. Hay cai Docker Desktop va thu lai.
   goto failed
 )
 
-if not exist ".env" (
-  echo Tao cau hinh .env rieng cho may nay...
-  powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $r=[Security.Cryptography.RandomNumberGenerator]::Create(); function New-Secret { $b=New-Object byte[] 32; $r.GetBytes($b); [BitConverter]::ToString($b).Replace('-','').ToLowerInvariant() }; $lines=@(('MYSQL_ROOT_PASSWORD='+(New-Secret)),('MYSQL_PASSWORD='+(New-Secret)),('INTERNAL_API_TOKEN='+(New-Secret)),('JWT_SECRET='+(New-Secret)),('PAYMENT_SANDBOX_SECRET='+(New-Secret)),('ADMIN_PASSWORD='+(New-Secret)),'ADMIN_EMAIL=admin@tvn.vn','FRONTEND_PORT=3000','AI_MODE=RULES','AI_DAILY_REQUEST_LIMIT=100'); [IO.File]::WriteAllLines((Join-Path $env:TVN_DOCKER_ROOT '.env'),$lines,(New-Object Text.UTF8Encoding($false))); $r.Dispose()"
-  if errorlevel 1 goto failed
-)
-
-docker info >nul 2>&1
+docker version --format "Client={{.Client.Version}} Server={{.Server.Version}}" >nul 2>&1
 if errorlevel 1 (
-  echo Dang mo Docker Desktop...
-  docker desktop start --detach
-  if errorlevel 1 (
-    echo Hay mo Docker Desktop thu cong. Script se doi Docker khoi dong.
-  )
+  echo Docker Engine chua san sang. Hay mo Docker Desktop.
+  docker desktop start --detach >nul 2>&1
 )
 
 set /a TVN_WAIT=0
 :wait_docker
-docker info >nul 2>&1
-if not errorlevel 1 goto run_project
+docker version --format "Client={{.Client.Version}} Server={{.Server.Version}}" >nul 2>&1
+if not errorlevel 1 goto docker_ready
 set /a TVN_WAIT+=1
 if %TVN_WAIT% GEQ 90 (
-  echo Docker chua san sang. Hay mo Docker Desktop va thu lai.
+  echo Docker Engine chua san sang. Hay mo Docker Desktop va thu lai.
   goto failed
 )
 timeout /t 2 /nobreak >nul
 goto wait_docker
 
-:run_project
-echo Dang dung va khoi dong du an. Lan dau can Internet va co the mat vai phut.
-docker compose up -d --build --wait --wait-timeout 360
+:docker_ready
+docker compose version >nul 2>&1
+if errorlevel 1 (
+  echo Khong tim thay Docker Compose V2.
+  goto failed
+)
+
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%TVN_DOCKER_ROOT%docker\Initialize-LocalEnvironment.ps1" -ProjectRoot "%TVN_DOCKER_ROOT%."
 if errorlevel 1 goto failed
+
+rem Compose gives inherited process variables precedence over .env; use the local file.
+set "MYSQL_PASSWORD="
+set "MYSQL_ROOT_PASSWORD="
+set "INTERNAL_API_TOKEN="
+set "JWT_SECRET="
+set "PAYMENT_SANDBOX_SECRET="
+set "ADMIN_PASSWORD="
+set "DEMO_SEED_PASSWORD="
+set "ADMIN_EMAIL="
+set "SUBSCRIPTION_PROFILES="
+set "FRONTEND_PORT="
+set "SITE_URL="
+set "AI_MODE="
+set "AI_DAILY_REQUEST_LIMIT="
+set "BACKEND_MEMORY_LIMIT="
+set "MYSQL_MEMORY_LIMIT="
+set "FRONTEND_MEMORY_LIMIT="
+set "GEMINI_MODEL="
+set "GEMINI_API_KEY="
+set "MAIL_HOST="
+set "MAIL_PORT="
+set "MAIL_USERNAME="
+set "MAIL_PASSWORD="
+set "MAIL_FROM="
+set "MAIL_SMTP_AUTH="
+set "MAIL_STARTTLS="
+
+docker compose --env-file "%TVN_DOCKER_ROOT%.env" config --quiet
+if errorlevel 1 (
+  echo Docker Compose configuration is invalid. No containers were started.
+  goto failed
+)
+
+echo Dang build va khoi dong du an. Lan dau can Internet va co the mat vai phut.
+docker compose --env-file "%TVN_DOCKER_ROOT%.env" up -d --build --wait --wait-timeout 600
+if errorlevel 1 goto failed
+
 echo.
-for /f "tokens=2 delims=:" %%P in ('docker compose port frontend 3000') do echo Du an da san sang tai http://localhost:%%P
-docker compose ps
+echo Trang thai container:
+docker compose --env-file "%TVN_DOCKER_ROOT%.env" ps -a
+for /f "tokens=2 delims=:" %%P in ('docker compose --env-file "%TVN_DOCKER_ROOT%.env" port frontend 3000') do set "TVN_FRONTEND_PORT=%%P"
 echo.
-echo Nhung lan sau chi can mo Docker Desktop; containers se tu khoi dong lai.
+echo Frontend: http://localhost:%TVN_FRONTEND_PORT%
+echo Mailpit: http://localhost:8025
+echo Thong tin dang nhap local duoc luu trong file .env (khong chia se file nay).
+echo Cac lan sau chay lai start-docker.cmd de ap dung thay doi.
 popd
-pause
 exit /b 0
 
 :failed
 echo.
 echo Khoi dong chua thanh cong. Xem loi phia tren va muc Docker trong README.md.
 popd
-pause
 exit /b 1

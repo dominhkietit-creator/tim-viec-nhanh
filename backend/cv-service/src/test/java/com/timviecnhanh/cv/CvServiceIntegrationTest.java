@@ -15,7 +15,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:cvtest;MODE=MySQL;DB_CLOSE_DELAY=-1", "spring.datasource.driver-class-name=org.h2.Driver", "spring.jpa.hibernate.ddl-auto=create-drop", "spring.flyway.enabled=false", "app.security.internal-token=test-internal-token"})
+@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:cvtest;MODE=MySQL;DB_CLOSE_DELAY=-1", "spring.datasource.driver-class-name=org.h2.Driver", "spring.jpa.hibernate.ddl-auto=create-drop", "spring.flyway.enabled=false", "app.security.internal-token=test-internal-token", "app.security.trust-gateway-headers=true", "JWT_SECRET=test-secret-at-least-32-characters-long"})
 @Transactional
 class CvServiceIntegrationTest {
     @Autowired CvService service;

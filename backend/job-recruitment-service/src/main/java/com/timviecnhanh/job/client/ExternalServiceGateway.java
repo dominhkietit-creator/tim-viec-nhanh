@@ -47,4 +47,8 @@ public interface ExternalServiceGateway {
     Map<Long,Long> primaryCvIds(List<Long> userIds);
 
     boolean ownsCv(Long userId, Long cvId);
+
+    default byte[] downloadCvFile(Long cvId) {
+        return null;
+    }
 }

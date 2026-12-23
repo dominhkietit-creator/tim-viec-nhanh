@@ -1,6 +1,7 @@
 package com.example.authuser;
 
 import com.example.authuser.controller.InternalCandidateController;
+import com.example.authuser.enums.EducationLevel;
 import com.example.authuser.entity.CandidateProfile;
 import com.example.authuser.entity.User;
 import com.example.authuser.enums.WorkType;
@@ -26,6 +27,33 @@ class CandidateContractTest {
         assertThat(response.success()).isTrue();
         assertThat(response.data().consentCvAnalysis()).isTrue();
         assertThat(response.data().consentRecruiterDiscovery()).isFalse();
+    }
+
+    @Test
+    void aiContextReturnsOnlyPermittedPreferencesWhenCvConsentIsEnabled() {
+        CandidateProfile profile = profile(42, 3, "Java Intern");
+        profile.setEducationLevel(EducationLevel.COLLEGE);
+        profile.setConsentCvAnalysis(true);
+        when(repository.findActiveByUserId(42L)).thenReturn(Optional.of(profile));
+
+        var response = new InternalCandidateController(service).aiContext(42L);
+
+        assertThat(response.success()).isTrue();
+        assertThat(response.data().educationLevel()).isEqualTo(EducationLevel.COLLEGE);
+        assertThat(response.data().desiredPosition()).isEqualTo("Java Intern");
+        assertThat(response.data().desiredLocation()).isEqualTo("HCM");
+        assertThat(response.data().desiredWorkType()).isEqualTo(WorkType.INTERNSHIP);
+    }
+
+    @Test
+    void aiContextRejectsRequestsWithoutCvConsent() {
+        CandidateProfile profile = profile(42, 3, "Java Intern");
+        profile.setConsentCvAnalysis(false);
+        when(repository.findActiveByUserId(42L)).thenReturn(Optional.of(profile));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.aiContext(42L))
+                .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode().value()).isEqualTo(403));
     }
     private final CandidateProfileRepository repository = mock(CandidateProfileRepository.class);
     private final CandidateService service = new CandidateService(repository);
