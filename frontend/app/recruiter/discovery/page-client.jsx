@@ -2,7 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ShieldCheck, Lock, Search, Eye, Send, Mail, Phone, GraduationCap, MapPin, History, Crown, BadgeCheck } from "lucide-react";
-import { Alert, Avatar, Badge, Button, Card, CardHeader, EmptyState, Modal, PageHeader, ProgressBar, Select, SkillChip, Textarea } from "@/components/ui";
+import {
+  Alert, Avatar, Badge, Button, Card, CardHeader, Modal, PageHeader,
+  PortalEmptyState, PortalSkeleton, ProgressBar, Select, SkillChip, Textarea,
+} from "@/components/portal-ui";
 import { useStore, viewCandidate, sendInvitation, recruiterQuota, loadRecruiterDiscovery } from "@/lib/store";
 import { useSession, useMyCompany } from "@/lib/hooks";
 import { useSkillName } from "@/components/job-parts";
@@ -21,8 +24,12 @@ export default function DiscoveryPage() {
   useStore((s) => s.subscriptions);
   const skillName = useSkillName();
 
+  const [loadingDiscovery, setLoadingDiscovery] = useState(true);
+
   useEffect(() => {
-    loadRecruiterDiscovery();
+    let active = true;
+    loadRecruiterDiscovery().finally(() => { if (active) setLoadingDiscovery(false); });
+    return () => { active = false; };
   }, [session.id]);
 
   const myJobs = useMemo(() => jobs.filter((j) => j.companyId === session.companyId && j.status === "PUBLISHED"), [jobs, session.companyId]);
@@ -70,7 +77,7 @@ export default function DiscoveryPage() {
     return (
       <>
         <PageHeader eyebrow="Candidate Discovery" title="Khám phá ứng viên" />
-        <EmptyState icon={Crown} title="Chưa có gói còn hiệu lực" description="Mua gói Doanh nghiệp để dùng chức năng khám phá ứng viên." action={<Button href="/recruiter/subscription">Xem gói dịch vụ</Button>} />
+        <PortalEmptyState icon={Crown} title="Chưa có gói còn hiệu lực" description="Mua gói Doanh nghiệp để dùng chức năng khám phá ứng viên." action={<Button href="/recruiter/subscription">Xem gói dịch vụ</Button>} />
       </>
     );
 
@@ -102,8 +109,14 @@ export default function DiscoveryPage() {
                 <Select label="Trình độ" value={eduF} onChange={(e) => setEduF(e.target.value)}><option value="">Tất cả</option>{["COLLEGE", "BACHELOR"].map((k) => <option key={k} value={k}>{EDUCATION[k]}</option>)}</Select>
               </div>
             </Card>
-            <p className="flex items-center gap-2 text-sm text-slate-600"><Search className="size-4" />{list.length} ứng viên phù hợp bộ lọc</p>
-            {list.length === 0 && <EmptyState title="Không có ứng viên" description="Thử nới lỏng bộ lọc." />}
+            {loadingDiscovery && list.length === 0 ? (
+              <Card className="p-5"><PortalSkeleton lines={5} /></Card>
+            ) : (
+              <>
+                <p className="flex items-center gap-2 text-sm text-slate-600"><Search className="size-4" />{list.length} ứng viên phù hợp bộ lọc</p>
+                {list.length === 0 && <PortalEmptyState title="Không có ứng viên" description="Thử nới lỏng bộ lọc." />}
+              </>
+            )}
             {list.map((c) => {
               const open = unlocked(c.id);
               return (
