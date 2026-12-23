@@ -93,6 +93,11 @@ public class Job {
     @Column(name = "salary_max", columnDefinition = "INT UNSIGNED")
     private Integer salaryMax;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "salary_tiers", columnDefinition = "JSON")
+    @Builder.Default
+    private List<SalaryTier> salaryTiers = new ArrayList<>();
+
     @Column(name = "salary_negotiable", nullable = false)
     private Boolean salaryNegotiable;
 

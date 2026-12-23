@@ -33,6 +33,7 @@ export default function DiscoveryPage() {
   const [invite, setInvite] = useState(null);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const q = recruiterQuota(session.id);
   const verified = company?.verificationStatus === "VERIFIED";
@@ -73,10 +74,17 @@ export default function DiscoveryPage() {
       </>
     );
 
-  const openSummary = (c) => { const r = viewCandidate(session.id, c.id, "VIEW_SUMMARY"); if (r.ok) setSummary(c); };
-  const doInvite = () => {
-    const r = sendInvitation({ jobId: Number(activeJobId), recruiterId: session.id, candidateId: invite.id, message: msg.trim() || `Chúng tôi quan tâm đến hồ sơ của bạn cho vị trí ${job.title}.` });
-    if (!r.ok) return setErr(r.error);
+  const openSummary = async (c) => {
+    setBusy(true);
+    const result = await viewCandidate(session.id, c.id, "VIEW_SUMMARY");
+    if (result.ok) setSummary(result.candidate);
+    setBusy(false);
+  };
+  const doInvite = async () => {
+    setBusy(true);
+    const result = await sendInvitation({ jobId: Number(activeJobId), recruiterId: session.id, candidateId: invite.id, message: msg.trim() || `Chúng tôi quan tâm đến hồ sơ của bạn cho vị trí ${job.title}.` });
+    setBusy(false);
+    if (!result.ok) return setErr(result.error);
     setInvite(null); setMsg(""); setErr("");
   };
 
@@ -115,7 +123,7 @@ export default function DiscoveryPage() {
                       {open && <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900"><span className="inline-flex items-center gap-1.5"><Mail className="size-4" />{c.email}</span><span className="inline-flex items-center gap-1.5"><Phone className="size-4" />{c.phone}</span></p>}
                     </div>
                     <div className="flex gap-2">
-                      <Button size="sm" variant="secondary" icon={Eye} onClick={() => openSummary(c)} disabled={!(viewed[session.id] || []).includes(c.id) && q.used >= q.max}>Tóm tắt</Button>
+                      <Button size="sm" variant="secondary" icon={Eye} onClick={() => openSummary(c)} disabled={busy || (!(viewed[session.id] || []).includes(c.id) && q.used >= q.max)}>Tóm tắt</Button>
                       {!open && <Button size="sm" icon={Send} onClick={() => { setInvite(c); setErr(""); }}>Mời</Button>}
                     </div>
                   </div>
@@ -154,7 +162,7 @@ export default function DiscoveryPage() {
       </Modal>
 
       <Modal open={!!invite} onClose={() => setInvite(null)} title={`Mời ứng viên ${invite?.anonCode}`} description={job?.title}
-        footer={<><Button variant="secondary" onClick={() => setInvite(null)}>Hủy</Button><Button icon={Send} onClick={doInvite}>Gửi lời mời</Button></>}>
+        footer={<><Button variant="secondary" onClick={() => setInvite(null)} disabled={busy}>Hủy</Button><Button icon={Send} onClick={doInvite} disabled={busy}>{busy ? "Đang gửi…" : "Gửi lời mời"}</Button></>}>
         <div className="space-y-4">
           {err && <Alert tone="danger">{err}</Alert>}
           <Textarea label="Lời nhắn" rows={4} value={msg} onChange={(e) => setMsg(e.target.value)} placeholder={`Chúng tôi quan tâm đến hồ sơ của bạn cho vị trí ${job?.title || ""}.`} />

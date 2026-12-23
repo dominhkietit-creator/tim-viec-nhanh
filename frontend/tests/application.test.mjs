@@ -78,3 +78,74 @@ test("company saving exposes failure so verification can be cancelled", async ()
   assert.equal(await store.saveCompany(7, { name: "Example" }), false);
   assert.equal(store.getState().companies.length, 0);
 });
+
+test("candidate summary waits for the backend and records the opened profile", async () => {
+  process.env.NEXT_PUBLIC_API_MODE = "real";
+  const store = await loadStore();
+  store.setState({
+    session: { id: 42, role: "RECRUITER" },
+    candidates: [{ id: 7, primaryCvId: 9, summary: "Old summary" }],
+    subscriptions: { 42: { planCode: "BUSINESS", status: "ACTIVE", discoveryViewsUsed: 0 } },
+    plans: [{ code: "BUSINESS", maxCandidateDiscoveryViews: 10 }],
+    viewedCandidates: {},
+  });
+  globalThis.fetch = async (url) => {
+    assert.equal(url, "/api/recruiter/discovery/candidates/7/cv/9");
+    return Response.json({ success: true, data: { summary: "Verified summary" } });
+  };
+  const result = await store.viewCandidate(42, 7);
+  assert.equal(result.ok, true);
+  assert.equal(result.candidate.summary, "Verified summary");
+  assert.deepEqual(store.getState().viewedCandidates[42], [7]);
+});
+
+test("failed invitation keeps the caller in a retryable failure state", async () => {
+  process.env.NEXT_PUBLIC_API_MODE = "real";
+  const store = await loadStore();
+  store.setState({ session: { id: 42, role: "RECRUITER" }, invitations: [] });
+  globalThis.fetch = async () => Response.json({ success: false, message: "Job is closed" }, { status: 409 });
+  assert.deepEqual(await store.sendInvitation({ jobId: 3, recruiterId: 42, candidateId: 7, message: "Hello" }), { ok: false, error: "Job is closed" });
+  assert.deepEqual(store.getState().invitations, []);
+});
+
+test("job creation resolves only after the backend confirms persistence", async () => {
+  process.env.NEXT_PUBLIC_API_MODE = "real";
+  const store = await loadStore();
+  store.setState({ session: { id: 42, role: "RECRUITER" }, jobs: [] });
+  let respond;
+  let requestBody;
+  globalThis.fetch = (_url, options) => {
+    requestBody = JSON.parse(options.body);
+    return new Promise((resolve) => { respond = resolve; });
+  };
+  const creating = store.createJob({
+    title: "Backend developer", description: "Build APIs",
+    salaryTiers: [{ level: "JUNIOR", education: "BACHELOR", minExperienceMonths: 12, salaryMin: 16000000, salaryMax: 24000000 }],
+  }, false);
+  await Promise.resolve();
+  assert.equal(store.getState().jobs.length, 0);
+  respond(Response.json({ success: true, data: { id: 12, title: "Backend developer", status: "DRAFT" } }));
+  assert.equal((await creating).ok, true);
+  assert.equal(store.getState().jobs[0].id, 12);
+  assert.equal(requestBody.salaryTiers[0].salaryMin, 16000000);
+});
+
+test("admin job loading exposes an API failure instead of a false empty state", async () => {
+  process.env.NEXT_PUBLIC_API_MODE = "real";
+  const store = await loadStore();
+  const session = { id: 1, role: "ADMIN", accessToken: "token" };
+  store.setState({ session, dataStatus: {} });
+  globalThis.fetch = async (url) => {
+    if (url.includes("/api/admin/jobs")) {
+      return Response.json({ success: false, message: "Service unavailable" }, { status: 503 });
+    }
+    if (url.includes("/api/jobs?size=50")) return Response.json({ success: true, data: { content: [], totalPages: 1 } });
+    if (url.includes("/api/admin/reports") || url.includes("/api/admin/access-logs")) {
+      return Response.json({ success: true, data: { content: [], totalPages: 1 } });
+    }
+    return Response.json({ success: true, data: [] });
+  };
+  await store.syncFromBackend(session);
+  assert.equal(store.getState().dataStatus.jobs.error, "Service unavailable");
+  assert.equal(store.getState().dataStatus.jobs.loading, false);
+});

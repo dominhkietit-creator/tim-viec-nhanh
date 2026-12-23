@@ -8,10 +8,12 @@ import com.timviecnhanh.job.company.entity.Company;
 import com.timviecnhanh.job.company.repository.CompanyRepository;
 import com.timviecnhanh.job.job.dto.request.AdminModerateJobRequest;
 import com.timviecnhanh.job.job.dto.request.JobSkillItemRequest;
+import com.timviecnhanh.job.job.dto.request.SalaryTierRequest;
 import com.timviecnhanh.job.job.dto.request.UpsertJobRequest;
 import com.timviecnhanh.job.job.dto.response.JobResponse;
 import com.timviecnhanh.job.job.entity.Job;
 import com.timviecnhanh.job.job.entity.JobSkill;
+import com.timviecnhanh.job.job.entity.SalaryTier;
 import com.timviecnhanh.job.job.enums.EducationLevel;
 import com.timviecnhanh.job.job.enums.JobStatus;
 import com.timviecnhanh.job.job.enums.RiskLevel;
@@ -82,6 +84,7 @@ public class JobServiceImpl implements JobService {
                 .location(request.location().trim())
                 .salaryMin(request.salaryMin())
                 .salaryMax(request.salaryMax())
+                .salaryTiers(toSalaryTiers(request.salaryTiers()))
                 .salaryNegotiable(Boolean.TRUE.equals(request.salaryNegotiable()))
                 .minEducation(request.minEducation() != null ? request.minEducation() : EducationLevel.NONE)
                 .minExperienceMonths(request.minExperienceMonths() != null ? request.minExperienceMonths() : 0)
@@ -133,6 +136,7 @@ public class JobServiceImpl implements JobService {
         existing.setLocation(request.location().trim());
         existing.setSalaryMin(request.salaryMin());
         existing.setSalaryMax(request.salaryMax());
+        existing.setSalaryTiers(toSalaryTiers(request.salaryTiers()));
         existing.setSalaryNegotiable(Boolean.TRUE.equals(request.salaryNegotiable()));
         existing.setMinEducation(request.minEducation() != null ? request.minEducation() : EducationLevel.NONE);
         existing.setMinExperienceMonths(request.minExperienceMonths() != null ? request.minExperienceMonths() : 0);
@@ -241,6 +245,20 @@ public class JobServiceImpl implements JobService {
         validateDeadline(request.expiresAt());
     }
 
+    private List<SalaryTier> toSalaryTiers(List<SalaryTierRequest> tiers) {
+        if (tiers == null) return List.of();
+        for (SalaryTierRequest tier : tiers) {
+            if (tier.salaryMin() != null && tier.salaryMax() != null && tier.salaryMin() > tier.salaryMax()) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                        "Lương tối thiểu không được lớn hơn lương tối đa ở từng bậc");
+            }
+        }
+        return tiers.stream()
+                .map(tier -> new SalaryTier(tier.level(), tier.education(), tier.minExperienceMonths(),
+                        tier.salaryMin(), tier.salaryMax(), tier.requirementNote()))
+                .toList();
+    }
+
     private void validateDeadline(Instant deadline) {
         if (deadline != null && !deadline.isAfter(Instant.now())) {
             throw new BusinessException(
@@ -292,6 +310,8 @@ public class JobServiceImpl implements JobService {
                 || !Objects.equals(existing.getLocation(), req.location().trim())
                 || !Objects.equals(existing.getSalaryMin(), req.salaryMin())
                 || !Objects.equals(existing.getSalaryMax(), req.salaryMax())
+                || !Objects.equals(existing.getSalaryTiers() == null ? List.of() : existing.getSalaryTiers(),
+                        toSalaryTiers(req.salaryTiers()))
                 || existing.getMinEducation() != (req.minEducation() != null ? req.minEducation() : EducationLevel.NONE)
                 || !Objects.equals(existing.getMinExperienceMonths(),
                         req.minExperienceMonths() != null ? req.minExperienceMonths() : 0)) {
