@@ -32,6 +32,7 @@ public record JobResponse(
         String location,
         Integer salaryMin,
         Integer salaryMax,
+        List<SalaryTierResponse> salaryTiers,
         Boolean salaryNegotiable,
         EducationLevel minEducation,
         Integer minExperienceMonths,

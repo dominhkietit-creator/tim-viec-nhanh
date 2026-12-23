@@ -58,6 +58,7 @@ export default function NewJob() {
   const [tiers, setTiers] = useState(DEFAULT_TIERS);
   const [skills, setSkills] = useState([]);
   const [pick, setPick] = useState("");
+  const [saving, setSaving] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   const tierSummary = useMemo(() => {
@@ -156,7 +157,8 @@ export default function NewJob() {
     };
   };
 
-  const submit = (publish) => {
+  const submit = async (publish) => {
+    if (saving) return;
     if (!f.title.trim() || !f.description.trim()) {
       return toast("Cần nhập tiêu đề và mô tả công việc.", "warning");
     }
@@ -166,8 +168,10 @@ export default function NewJob() {
     if (publish && skills.length === 0) {
       return toast("Hãy thêm ít nhất 1 kỹ năng yêu cầu để Matching hoạt động.", "warning");
     }
-    createJob({ ...build(), requirementsText: f.requirements }, publish);
-    router.push("/recruiter/jobs");
+    setSaving(true);
+    const result = await createJob({ ...build(), requirementsText: f.requirements }, publish);
+    setSaving(false);
+    if (result.ok) router.push("/recruiter/jobs");
   };
 
   const addSkill = () => {
@@ -501,10 +505,10 @@ export default function NewJob() {
             </Alert>
           )}
           <div className="flex gap-2">
-            <Button variant="secondary" className="flex-1" icon={Save} onClick={() => submit(false)}>
+            <Button variant="secondary" className="flex-1" icon={Save} disabled={saving} onClick={() => submit(false)}>
               Lưu nháp
             </Button>
-            <Button className="flex-1" icon={Send} onClick={() => submit(true)}>
+            <Button className="flex-1" icon={Send} disabled={saving} onClick={() => submit(true)}>
               Gửi duyệt
             </Button>
           </div>

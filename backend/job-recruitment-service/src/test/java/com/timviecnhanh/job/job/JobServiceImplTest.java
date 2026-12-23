@@ -7,6 +7,7 @@ import com.timviecnhanh.job.company.enums.VerificationStatus;
 import com.timviecnhanh.job.company.repository.CompanyRepository;
 import com.timviecnhanh.job.job.dto.request.AdminModerateJobRequest;
 import com.timviecnhanh.job.job.dto.request.JobSkillItemRequest;
+import com.timviecnhanh.job.job.dto.request.SalaryTierRequest;
 import com.timviecnhanh.job.job.dto.request.UpsertJobRequest;
 import com.timviecnhanh.job.job.dto.response.JobResponse;
 import com.timviecnhanh.job.job.entity.Job;
@@ -94,6 +95,46 @@ class JobServiceImplTest {
         assertThat(res.slug()).isEqualTo("thuc-tap-sinh-backend-java-801");
         assertThat(res.skills()).hasSize(1);
         assertThat(res.skills().get(0).skillName()).isEqualTo("Java");
+    }
+
+    @Test
+    @DisplayName("Lưu và trả về các bậc lương theo vị trí, học vấn")
+    void createJobShouldPersistSalaryTiers() {
+        Company company = Company.builder().id(101L).ownerUserId(2005L).name("ABC Soft").build();
+        when(companyRepository.findByOwnerUserId(2005L)).thenReturn(Optional.of(company));
+        when(jobRepository.save(any(Job.class))).thenAnswer(inv -> {
+            Job job = inv.getArgument(0);
+            if (job.getId() == null) job.setId(801L);
+            return job;
+        });
+        List<SalaryTierRequest> tiers = List.of(new SalaryTierRequest(
+                JobLevel.JUNIOR, EducationLevel.BACHELOR, 12, 16000000, 24000000, "Có kinh nghiệm Java"));
+        UpsertJobRequest request = new UpsertJobRequest(
+                "Java Developer", "Mô tả", "Yêu cầu", null, JobLevel.JUNIOR, WorkType.FULL_TIME,
+                "TP.HCM", 16000000, 24000000, false, EducationLevel.BACHELOR, 12,
+                null, null, List.of(), tiers);
+
+        JobResponse response = jobService.createJob(2005L, request);
+
+        assertThat(response.salaryTiers()).hasSize(1);
+        assertThat(response.salaryTiers().get(0).salaryMin()).isEqualTo(16000000);
+        assertThat(response.salaryTiers().get(0).requirementNote()).isEqualTo("Có kinh nghiệm Java");
+    }
+
+    @Test
+    @DisplayName("Từ chối bậc lương có mức tối thiểu lớn hơn mức tối đa")
+    void rejectInvalidSalaryTierRange() {
+        Company company = Company.builder().id(101L).ownerUserId(2005L).build();
+        when(companyRepository.findByOwnerUserId(2005L)).thenReturn(Optional.of(company));
+        UpsertJobRequest request = new UpsertJobRequest(
+                "Java", "Desc", "Req", null, JobLevel.JUNIOR, WorkType.FULL_TIME, "TP.HCM",
+                10000000, 20000000, false, EducationLevel.BACHELOR, 0, null, null, List.of(),
+                List.of(new SalaryTierRequest(JobLevel.JUNIOR, EducationLevel.BACHELOR, 0, 20000000, 10000000, "")));
+
+        assertThatThrownBy(() -> jobService.createJob(2005L, request))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.VALIDATION_ERROR);
     }
 
     @Test

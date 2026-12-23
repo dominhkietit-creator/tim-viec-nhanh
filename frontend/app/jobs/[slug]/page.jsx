@@ -4,6 +4,7 @@ import { publicJob } from "@/lib/public-data";
 import { salaryLabel, workTypes } from "@/components/PublicJobs";
 import { ArrowLeft, BriefcaseBusiness, Building2, CalendarDays, MapPin, Wallet } from "lucide-react";
 import JobActions, { DetailActions } from "@/components/JobActions";
+import { EDUCATION, LEVELS, formatVND } from "@/lib/format";
 
 export const instant = false;
 
@@ -42,6 +43,17 @@ export default async function JobDetailsPage({ params }) {
           {[["Mô tả công việc", job.description], ["Yêu cầu", job.requirements], ["Quyền lợi", job.benefits]].filter(([, value]) => value).map(([label, value]) =>
             <section key={label}><h2>{label}</h2><p className="whitespace-pre-line">{value}</p></section>)}
           {!!job.skills?.length && <section><h2>Kỹ năng</h2><ul className="st-chips">{job.skills.map((skill) => <li key={skill.skillId}>{skill.skillName}</li>)}</ul></section>}
+          {!!job.salaryTiers?.length && <section>
+            <h2>Khung lương theo bậc</h2>
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {job.salaryTiers.map((tier, index) => <li key={`${tier.level}-${tier.education}-${index}`} className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 transition duration-200 hover:-translate-y-0.5 hover:border-primary-200 hover:bg-white hover:shadow-sm motion-reduce:transition-none motion-reduce:hover:transform-none">
+                <h3 className="font-semibold text-slate-900">{LEVELS[tier.level] || tier.level} · {EDUCATION[tier.education] || tier.education}</h3>
+                <p className="mt-1 text-sm font-medium text-primary-800">{tier.salaryMin != null ? formatVND(tier.salaryMin) : "Thỏa thuận"}{tier.salaryMax != null ? ` – ${formatVND(tier.salaryMax)}` : ""} / tháng</p>
+                {tier.minExperienceMonths > 0 && <p className="mt-1 text-xs text-slate-600">Từ {tier.minExperienceMonths} tháng kinh nghiệm</p>}
+                {tier.requirementNote && <p className="mt-2 text-sm leading-relaxed text-slate-600">{tier.requirementNote}</p>}
+              </li>)}
+            </ul>
+          </section>}
         </article>
         <section className="st-card st-company"><h2>Thông tin công ty</h2><p>{job.companyName}</p><Link className="st-link" href="/companies">Xem danh sách công ty</Link></section>
         <JobActions job={job} />

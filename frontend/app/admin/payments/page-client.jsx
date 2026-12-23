@@ -64,9 +64,9 @@ export default function AdminPayments() {
         </Table>
       </div>}
       {data.totalPages > 1 && <nav aria-label="Phân trang giao dịch" className="mt-5 flex items-center gap-3">
-        <button className="tvn-secondary" disabled={page === 0} onClick={() => go(page - 1)}>Trang trước</button>
+        <button type="button" className="tvn-secondary" disabled={page === 0} onClick={() => go(page - 1)}>Trang trước</button>
         <span>Trang {page + 1} / {data.totalPages}</span>
-        <button className="tvn-secondary" disabled={page + 1 >= data.totalPages} onClick={() => go(page + 1)}>Trang sau</button>
+        <button type="button" className="tvn-secondary" disabled={page + 1 >= data.totalPages} onClick={() => go(page + 1)}>Trang sau</button>
       </nav>}
     </>}
   </>;

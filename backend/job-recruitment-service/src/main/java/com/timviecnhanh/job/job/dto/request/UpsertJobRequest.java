@@ -64,6 +64,18 @@ public record UpsertJobRequest(
         Instant expiresAt,
 
         @Size(max = 30, message = "Mỗi tin tuyển dụng tối đa 30 kỹ năng")
-        List<@Valid JobSkillItemRequest> skills
+        List<@Valid JobSkillItemRequest> skills,
+
+        @Size(max = 20, message = "Mỗi tin tuyển dụng tối đa 20 bậc lương")
+        List<@Valid SalaryTierRequest> salaryTiers
 ) {
+    public UpsertJobRequest(
+            String title, String description, String requirements, String benefits,
+            JobLevel level, WorkType workType, String location, Integer salaryMin, Integer salaryMax,
+            Boolean salaryNegotiable, EducationLevel minEducation, Integer minExperienceMonths,
+            String sourceUrl, Instant expiresAt, List<JobSkillItemRequest> skills
+    ) {
+        this(title, description, requirements, benefits, level, workType, location, salaryMin, salaryMax,
+                salaryNegotiable, minEducation, minExperienceMonths, sourceUrl, expiresAt, skills, null);
+    }
 }

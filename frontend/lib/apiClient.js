@@ -138,6 +138,7 @@ export function mapJobFromBackend(j) {
     location: j.location,
     salaryMin: j.salaryMin,
     salaryMax: j.salaryMax,
+    salaryTiers: Array.isArray(j.salaryTiers) ? j.salaryTiers : [],
     salaryNegotiable: !!j.salaryNegotiable,
     minEducation: j.minEducation || "NONE",
     minExperienceMonths: j.minExperienceMonths ?? 0,

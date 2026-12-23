@@ -2,6 +2,7 @@ package com.timviecnhanh.job.job.mapper;
 
 import com.timviecnhanh.job.job.dto.response.JobResponse;
 import com.timviecnhanh.job.job.dto.response.JobSkillResponse;
+import com.timviecnhanh.job.job.dto.response.SalaryTierResponse;
 import com.timviecnhanh.job.job.entity.Job;
 import com.timviecnhanh.job.job.entity.JobSkill;
 import org.springframework.stereotype.Component;
@@ -49,6 +50,10 @@ public class JobMapper {
                 .location(job.getLocation())
                 .salaryMin(job.getSalaryMin())
                 .salaryMax(job.getSalaryMax())
+                .salaryTiers(job.getSalaryTiers() == null ? Collections.emptyList() : job.getSalaryTiers().stream()
+                        .map(tier -> new SalaryTierResponse(tier.level(), tier.education(), tier.minExperienceMonths(),
+                                tier.salaryMin(), tier.salaryMax(), tier.requirementNote()))
+                        .toList())
                 .salaryNegotiable(job.getSalaryNegotiable())
                 .minEducation(job.getMinEducation())
                 .minExperienceMonths(job.getMinExperienceMonths())

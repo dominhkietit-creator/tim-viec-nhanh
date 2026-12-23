@@ -1,13 +1,17 @@
 "use client";
 
 import { Badge, Card, PageHeader, Toggle } from "@/components/ui";
-import { useStore, updateTemplate } from "@/lib/store";
+import { useStore, updateTemplate, refreshAdminData } from "@/lib/store";
+import { AdminDataStatus } from "@/components/admin-data-status";
 
 export default function AdminTemplates() {
   const templates = useStore((s) => s.templates);
+  const status = useStore((s) => s.dataStatus.templates);
   return (
     <>
       <PageHeader eyebrow="Quản trị" title="Quản lý mẫu CV" description="Bật/tắt hiển thị và đánh dấu mẫu Premium (chỉ gói Pro được lưu & xuất)." />
+      <AdminDataStatus status={status} onRetry={refreshAdminData} />
+      {status && !status.loading && !status.error && <>
       <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
         {templates.map((t) => (
           <Card key={t.id} className="overflow-hidden">
@@ -19,6 +23,7 @@ export default function AdminTemplates() {
           </Card>
         ))}
       </div>
+      </>}
     </>
   );
 }

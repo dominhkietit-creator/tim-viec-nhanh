@@ -3,16 +3,20 @@
 import { useState } from "react";
 import { Check, X, Globe, MapPin } from "lucide-react";
 import { Button, Card, EmptyState, PageHeader, StatusBadge, Tabs } from "@/components/ui";
-import { useStore, reviewCompany } from "@/lib/store";
+import { useStore, reviewCompany, refreshAdminData } from "@/lib/store";
 import { VERIFY_STATUS, formatDate } from "@/lib/format";
+import { AdminDataStatus } from "@/components/admin-data-status";
 
 export default function AdminCompanies() {
   const companies = useStore((s) => s.companies);
+  const status = useStore((s) => s.dataStatus.companies);
   const [tab, setTab] = useState("PENDING");
   const shown = companies.filter((c) => tab === "ALL" || c.verificationStatus === tab);
   return (
     <>
       <PageHeader eyebrow="Quản trị" title="Xác minh doanh nghiệp" description="Đối chiếu pháp nhân trước khi cho phép Candidate Discovery." />
+      <AdminDataStatus status={status} onRetry={refreshAdminData} />
+      {status && !status.loading && !status.error && <>
       <Tabs className="mb-5" value={tab} onChange={setTab} tabs={[{ key: "PENDING", label: "Chờ duyệt", count: companies.filter((c) => c.verificationStatus === "PENDING").length }, { key: "VERIFIED", label: "Đã xác minh" }, { key: "UNVERIFIED", label: "Chưa nộp" }, { key: "REJECTED", label: "Bị từ chối" }, { key: "ALL", label: "Tất cả" }]} />
       {shown.length === 0 ? <EmptyState title="Không có doanh nghiệp" /> : (
         <div className="grid gap-4 md:grid-cols-2">
@@ -36,6 +40,7 @@ export default function AdminCompanies() {
           ))}
         </div>
       )}
+      </>}
     </>
   );
 }

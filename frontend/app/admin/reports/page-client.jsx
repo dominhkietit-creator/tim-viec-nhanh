@@ -5,18 +5,22 @@ import { useState } from "react";
 import { Check, EyeOff, Loader } from "lucide-react";
 import { Badge, Button, Card, EmptyState, PageHeader, StatusBadge, Tabs } from "@/components/ui";
 import { RiskBadge } from "@/components/job-parts";
-import { useStore, resolveReport, reviewReport } from "@/lib/store";
+import { useStore, resolveReport, reviewReport, refreshAdminData } from "@/lib/store";
 import { REPORT_STATUS, REASON_CODE, formatDateTime } from "@/lib/format";
+import { AdminDataStatus } from "@/components/admin-data-status";
 
 export default function AdminReports() {
   const reports = useStore((s) => s.reports);
   const jobs = useStore((s) => s.jobs);
   const users = useStore((s) => s.users);
+  const status = useStore((s) => s.dataStatus.reports);
   const [tab, setTab] = useState("OPEN");
   const shown = reports.filter((r) => tab === "ALL" || r.status === tab);
   return (
     <>
       <PageHeader eyebrow="Quản trị" title="Báo cáo tin đáng ngờ" description="Xem xét phản ánh từ ứng viên. Hệ thống không tự kết luận lừa đảo – quyết định ẩn tin do Quản trị viên." />
+      <AdminDataStatus status={status} onRetry={refreshAdminData} />
+      {status && !status.loading && !status.error && <>
       <Tabs className="mb-5" value={tab} onChange={setTab} tabs={[{ key: "OPEN", label: "Mới", count: reports.filter((r) => r.status === "OPEN").length }, { key: "REVIEWING", label: "Đang xử lý" }, { key: "RESOLVED", label: "Đã xử lý" }, { key: "ALL", label: "Tất cả" }]} />
       {shown.length === 0 ? <EmptyState title="Không có báo cáo" /> : (
         <div className="space-y-3">{shown.map((r) => {
@@ -44,6 +48,7 @@ export default function AdminReports() {
           );
         })}</div>
       )}
+      </>}
     </>
   );
 }

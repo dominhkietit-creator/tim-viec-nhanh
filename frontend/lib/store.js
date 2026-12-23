@@ -35,6 +35,7 @@ const initialState = {
   transactions: [],
   usageLogs: [],
   accessLogs: [],
+  dataStatus: {},
   candidates: [],
   viewedCandidates: {},
   toasts: [],
@@ -149,6 +150,15 @@ export function homeOf(role) {
 export async function syncFromBackend(session) {
   const applyBackendState = (patch) => {
     if (state.session?.id === session?.id) setState(patch);
+  };
+  const loadAdminData = async (key, load) => {
+    applyBackendState((s) => ({ dataStatus: { ...s.dataStatus, [key]: { loading: true, error: "" } } }));
+    try {
+      const patch = await load();
+      applyBackendState((s) => ({ ...patch, dataStatus: { ...s.dataStatus, [key]: { loading: false, error: "" } } }));
+    } catch (error) {
+      applyBackendState((s) => ({ dataStatus: { ...s.dataStatus, [key]: { loading: false, error: error.message || "Không thể tải dữ liệu." } } }));
+    }
   };
   const mergeById = (existing, incoming) => {
     const map = new Map(existing.map((x) => [x.id, x]));
@@ -312,26 +322,34 @@ export async function syncFromBackend(session) {
     }
   } else if (session.role === "ADMIN") {
     await Promise.allSettled([
-      listApiPages("/api/admin/users", { session }).then((users) => applyBackendState({ users })),
-      apiRequest("/api/admin/cv-templates", { session }).then((data) => applyBackendState({ templates: data })),
-      apiRequest("/api/admin/plans", { session }).then((data) => applyBackendState({ plans: data.map((plan) => mapPlanFromBackend(plan)) })),
-      apiRequest("/api/admin/ai/usage/stats", { session }).then((data) => applyBackendState({ aiStats: data })),
-      listApiPages("/api/admin/companies", { session }).then((items) => applyBackendState({ companies: items.map(mapCompanyFromBackend) })),
-      listApiPages("/api/admin/jobs", { session }).then((items) => applyBackendState({ jobs: items.map(mapJobFromBackend) })),
-      apiRequest("/api/admin/reports?size=50", { session }).then((data) => {
+      loadAdminData("users", async () => ({ users: await listApiPages("/api/admin/users", { session }) })),
+      loadAdminData("templates", async () => ({ templates: await apiRequest("/api/admin/cv-templates", { session }) })),
+      loadAdminData("plans", async () => ({ plans: (await apiRequest("/api/admin/plans", { session })).map((plan) => mapPlanFromBackend(plan)) })),
+      loadAdminData("aiStats", async () => ({ aiStats: await apiRequest("/api/admin/ai/usage/stats", { session }) })),
+      loadAdminData("companies", async () => ({ companies: (await listApiPages("/api/admin/companies", { session })).map(mapCompanyFromBackend) })),
+      loadAdminData("jobs", async () => ({ jobs: (await listApiPages("/api/admin/jobs", { session })).map(mapJobFromBackend) })),
+      loadAdminData("reports", async () => {
+        const data = await apiRequest("/api/admin/reports?size=50", { session });
         const items = data?.content;
         if (Array.isArray(items)) {
-          applyBackendState({ reports: items.map(mapReportFromBackend) });
+          return { reports: items.map(mapReportFromBackend) };
         }
+        return { reports: [] };
       }),
-      apiRequest("/api/admin/access-logs?size=50", { session }).then((data) => {
+      loadAdminData("accessLogs", async () => {
+        const data = await apiRequest("/api/admin/access-logs?size=50", { session });
         const items = data?.content;
         if (Array.isArray(items)) {
-          applyBackendState({ accessLogs: items });
+          return { accessLogs: items };
         }
+        return { accessLogs: [] };
       }),
     ]);
   }
+}
+
+export function refreshAdminData() {
+  if (state.session?.role === "ADMIN") return syncFromBackend(state.session);
 }
 
 async function authenticate(path, body) {
@@ -509,7 +527,7 @@ export async function loadRecruiterDiscovery() {
   }
 }
 
-export function viewCandidate(recruiterId, candidateId, action = "VIEW_SUMMARY") {
+export async function viewCandidate(recruiterId, candidateId, action = "VIEW_SUMMARY") {
   const seen = state.viewedCandidates[recruiterId] || [];
   const q = recruiterQuota(recruiterId);
   const first = !seen.includes(candidateId);
@@ -517,38 +535,43 @@ export function viewCandidate(recruiterId, candidateId, action = "VIEW_SUMMARY")
     toast("Đã hết lượt xem hồ sơ trong chu kỳ. Vui lòng nâng cấp gói hoặc chờ chu kỳ tiếp theo.", "danger");
     return { ok: false, error: "QUOTA" };
   }
-  if (state.session) {
-    const cand = state.candidates.find((c) => c.id === candidateId);
-    const cvId = cand?.primaryCvId || 5001;
-    apiRequest(`/api/recruiter/discovery/candidates/${candidateId}/cv/${cvId}`, { session: state.session })
-      .then((cvSummary) => {
-        if (cvSummary?.summary) {
-          setState((s) => ({
-            candidates: s.candidates.map((c) => (c.id === candidateId ? { ...c, summary: cvSummary.summary } : c)),
-          }));
-        }
-      })
-      .catch((err) => toast(err.message || "Không thể ghi nhận lượt xem hồ sơ.", "warning"));
+  if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
+  const cand = state.candidates.find((c) => c.id === candidateId);
+  const cvId = cand?.primaryCvId || 5001;
+  try {
+    const cvSummary = await apiRequest(`/api/recruiter/discovery/candidates/${candidateId}/cv/${cvId}`, { session: state.session });
+    setState((s) => ({
+      candidates: s.candidates.map((c) => (c.id === candidateId ? { ...c, summary: cvSummary?.summary || c.summary } : c)),
+      viewedCandidates: {
+        ...s.viewedCandidates,
+        [recruiterId]: [...new Set([...(s.viewedCandidates[recruiterId] || []), candidateId])],
+      },
+    }));
+    return { ok: true, candidate: { ...cand, summary: cvSummary?.summary || cand?.summary } };
+  } catch (err) {
+    toast(err.message || "Không thể ghi nhận lượt xem hồ sơ.", "warning");
+    return { ok: false, error: err.message };
   }
-  return null;
 }
 
-export function sendInvitation({ jobId, recruiterId, candidateId, message }) {
+export async function sendInvitation({ jobId, recruiterId, candidateId, message }) {
   if (state.invitations.some((i) => i.jobId === jobId && i.candidateId === candidateId && ["SENT", "ACCEPTED"].includes(i.status)))
     return { ok: false, error: "Bạn đã mời ứng viên này cho vị trí này rồi." };
   if (state.session) {
-    apiRequest("/api/invitations", {
+    try {
+      const data = await apiRequest("/api/invitations", {
       method: "POST",
       session: state.session,
       body: { jobId, candidateId, message },
-    })
-      .then((data) => {
-        const mapped = mapInvitationFromBackend(data);
-        setState((s) => ({ invitations: [mapped, ...s.invitations.filter((x) => x.id !== mapped.id)] }));
-        toast("Đã gửi lời mời thành công (đã lưu MySQL).");
-      })
-      .catch((err) => toast(err.message || "Không thể gửi lời mời.", "danger"));
-    return { ok: true };
+      });
+      const mapped = mapInvitationFromBackend(data);
+      setState((s) => ({ invitations: [mapped, ...s.invitations.filter((x) => x.id !== mapped.id)] }));
+      toast("Đã gửi lời mời thành công (đã lưu MySQL).");
+      return { ok: true };
+    } catch (err) {
+      toast(err.message || "Không thể gửi lời mời.", "danger");
+      return { ok: false, error: err.message };
+    }
   }
   return { ok: false, error: "Bạn cần đăng nhập." };
 }
@@ -636,7 +659,7 @@ export function submitVerification(companyId) {
     return;
   }
 }
-export function createJob(data, publish) {
+export async function createJob(data, publish) {
   if (state.session) {
     const body = {
       title: data.title,
@@ -645,6 +668,7 @@ export function createJob(data, publish) {
       location: data.location,
       salaryMin: data.salaryMin,
       salaryMax: data.salaryMax,
+      salaryTiers: data.salaryTiers || [],
       salaryNegotiable: !!data.salaryNegotiable,
       minEducation: data.minEducation || "NONE",
       minExperienceMonths: data.minExperienceMonths ?? 0,
@@ -655,19 +679,21 @@ export function createJob(data, publish) {
       expiresAt: data.expiresAt ? `${data.expiresAt}T23:59:59Z` : null,
       skills: (data.skills || []).map((s) => ({ skillId: s.skillId, required: !!s.isRequired, weight: s.weight ?? 3 })),
     };
-    apiRequest("/api/jobs", { method: "POST", session: state.session, body })
-      .then((created) => (publish ? apiRequest(`/api/jobs/${created.id}/submit`, { method: "PATCH", session: state.session }) : created))
-      .then((finalJob) => {
-        const mapped = mapJobFromBackend(finalJob);
-        setState((s) => ({ jobs: [mapped, ...s.jobs.filter((x) => x.id !== mapped.id)] }));
-        toast(publish ? "Đã gửi tin tuyển dụng chờ duyệt (MySQL)." : "Đã lưu bản nháp (MySQL).");
-      })
-      .catch((err) => toast(err.message || "Không thể tạo tin tuyển dụng.", "danger"));
-    return null;
+    try {
+      const created = await apiRequest("/api/jobs", { method: "POST", session: state.session, body });
+      const finalJob = publish ? await apiRequest(`/api/jobs/${created.id}/submit`, { method: "PATCH", session: state.session }) : created;
+      const mapped = mapJobFromBackend(finalJob);
+      setState((s) => ({ jobs: [mapped, ...s.jobs.filter((x) => x.id !== mapped.id)] }));
+      toast(publish ? "Đã gửi tin tuyển dụng chờ duyệt (MySQL)." : "Đã lưu bản nháp (MySQL).");
+      return { ok: true, job: mapped };
+    } catch (err) {
+      toast(err.message || "Không thể tạo tin tuyển dụng.", "danger");
+      return { ok: false, error: err.message };
+    }
   }
-  return null;
+  return { ok: false, error: "Bạn cần đăng nhập." };
 }
-export function setJobStatus(id, status) {
+export async function setJobStatus(id, status) {
   if (state.session) {
     const role = state.session.role;
     let req;
@@ -679,16 +705,19 @@ export function setJobStatus(id, status) {
       req = apiRequest(`/api/jobs/${id}/close`, { method: "PATCH", session: state.session });
     }
     if (req) {
-      req
-        .then((data) => {
-          const mapped = mapJobFromBackend(data);
-          setState((s) => ({ jobs: upsertBy(s.jobs, id, mapped) }));
-          toast(`Đã chuyển tin sang trạng thái "${mapped.status}".`);
-        })
-        .catch((err) => toast(err.message || "Không thể chuyển trạng thái tin.", "danger"));
-      return;
+      try {
+        const data = await req;
+        const mapped = mapJobFromBackend(data);
+        setState((s) => ({ jobs: upsertBy(s.jobs, id, mapped) }));
+        toast(`Đã chuyển tin sang trạng thái "${mapped.status}".`);
+        return { ok: true, job: mapped };
+      } catch (err) {
+        toast(err.message || "Không thể chuyển trạng thái tin.", "danger");
+        return { ok: false, error: err.message };
+      }
     }
   }
+  return { ok: false, error: "Không thể chuyển trạng thái tin." };
 }
 
 // ------------------------------- Quản trị -------------------------------
