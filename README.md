@@ -7,7 +7,9 @@ Thành viên mới xem [hướng dẫn bàn giao và chạy Docker](docs/github-
 
 1. **Lần đầu trên mỗi máy Windows:** Cài Docker Desktop với Linux containers,
    rồi chạy `start-docker.cmd` trong thư mục dự án. Script tạo `.env` nếu
-   chưa có, build image và đợi MySQL, năm dịch vụ backend và frontend sẵn sàng.
+   chưa có, bổ sung biến bắt buộc còn thiếu mà không thay secret hợp lệ,
+   kiểm tra Docker Engine/Compose, rồi build và đợi các dịch vụ sẵn sàng.
+   Secret local được sinh ngẫu nhiên và chỉ lưu trong `.env` đã bị Git ignore.
    Lần đầu cần Internet để tải image và dependency.
 2. **Những lần sau:** Mở Docker Desktop và đợi Docker Engine khởi động.
    Các container đã tạo sẽ tự chạy lại. Truy cập
@@ -63,6 +65,9 @@ nhà cung cấp SMTP xác thực.
   Docker Engine khởi động lần sau. Dữ liệu MySQL nằm trong volume `mysql-data`.
 - Trong terminal tại thư mục dự án, dùng `docker compose ps` để xem trạng thái
   và `docker compose logs --tail=100` để xem nhật ký.
+- Nếu volume MySQL đã tồn tại nhưng thiếu mật khẩu trong `.env`, script sẽ
+  dừng thay vì tạo mật khẩu mới làm mất kết nối tới database. Hãy khôi phục
+  đúng credential cũ trước khi chạy lại. Không chia sẻ `.env`.
 
 ### Chạy AI với Gemini
 
@@ -75,9 +80,12 @@ Sau khi đổi chế độ, hãy tạo phiên mới để tiếp tục luyện t
 ### Nạp dữ liệu thử nghiệm
 
 Khi ứng dụng Docker đã sẵn sàng, chạy `node docker/seed-demo.mjs` tại thư mục
-dự án bằng Node.js 22 trở lên. Lệnh tạo các tài khoản và hồ sơ giả lập qua API
-backend. Có thể chạy lại để bổ sung phần còn thiếu. Dữ liệu nằm trong volume
-MySQL đang dùng.
+dự án bằng Node.js 22 trở lên, chỉ trên database local dành riêng cho demo.
+Lệnh tạo tài khoản và hồ sơ giả lập qua API backend; có thể chạy lại để bổ sung
+phần còn thiếu. Quy trình xác minh dùng tệp PDF ghi nhận dữ liệu thử nghiệm và
+tự động duyệt các doanh nghiệp demo, không phải giấy tờ pháp lý. Không chạy
+script này trên database production hoặc database chứa dữ liệu thật. Dữ liệu
+nằm trong volume MySQL đang dùng.
 
 Đăng nhập bằng `candidate01@tvn.example.test` để thử CV và AI, hoặc
 `recruiter01@tvn.example.test` để xem tin và đơn ứng tuyển. Mật khẩu của
