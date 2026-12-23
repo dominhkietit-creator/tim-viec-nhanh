@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 
 import {
   apiRequest,
+  configureApiAuth,
   listPublishedJobs,
   listApiPages,
   mapPlanFromBackend,
@@ -74,25 +75,59 @@ export function toast(message, tone = "success") {
   setTimeout(() => setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), 3800);
 }
 
-// ------------------------------- Phiên đăng nhập (giả lập JWT) -------------------------------
+// ------------------------------- Phiên đăng nhập (Bearer JWT + Single-flight Refresh) -------------------------------
 const REAL_SESSION_KEY = "tvn_session";
 
 let renewalTimer;
+let refreshInFlight = null;
+let sessionGeneration = 0;
+
+export async function refreshSessionSingleFlight(failedAccessToken = null) {
+  const current = state.session;
+  if (!current?.refreshToken) return null;
+  if (failedAccessToken && current.accessToken && current.accessToken !== failedAccessToken) {
+    return current.accessToken;
+  }
+  if (refreshInFlight) return refreshInFlight;
+
+  const genAtStart = sessionGeneration;
+  const refreshTokenAtStart = current.refreshToken;
+
+  refreshInFlight = (async () => {
+    try {
+      const renewed = await apiRequest("/api/auth/refresh", {
+        method: "POST",
+        body: { refreshToken: refreshTokenAtStart },
+      });
+      if (genAtStart !== sessionGeneration || state.session?.refreshToken !== refreshTokenAtStart) {
+        return null;
+      }
+      if (!renewed?.accessToken) return null;
+      saveRealSession(renewed, false);
+      return renewed.accessToken;
+    } catch (error) {
+      if (genAtStart !== sessionGeneration || state.session?.refreshToken !== refreshTokenAtStart) {
+        return null;
+      }
+      if (error.status === 401) logout();
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
+}
+
+configureApiAuth({ refreshSession: refreshSessionSingleFlight });
+
 function scheduleRenewal(session, delay) {
   clearTimeout(renewalTimer);
   renewalTimer = setTimeout(async () => {
     if (state.session?.refreshToken !== session.refreshToken) return;
-    try {
-      const renewed = await apiRequest("/api/auth/refresh", {
-        method: "POST", body: { refreshToken: session.refreshToken },
-      });
-      if (state.session?.refreshToken === session.refreshToken) {
-        saveRealSession(renewed, false);
-      }
-    } catch (error) {
-      if (state.session?.refreshToken !== session.refreshToken) return;
-      if (error.status === 401) logout();
-      else scheduleRenewal(session, 30_000);
+    const token = await refreshSessionSingleFlight(session.accessToken);
+    if (!token && state.session?.refreshToken === session.refreshToken) {
+      scheduleRenewal(session, 30_000);
     }
   }, delay);
 }
@@ -100,6 +135,7 @@ function scheduleRenewal(session, delay) {
 function saveRealSession({ user, accessToken, refreshToken }, sync = true) {
   const previous = !sync && state.session?.id === user.id ? state.session : null;
   const session = { ...previous, ...user, accessToken, refreshToken };
+  if (sync) sessionGeneration += 1;
   try {
     window.sessionStorage.setItem(REAL_SESSION_KEY, JSON.stringify(session));
   } catch {}
@@ -376,6 +412,8 @@ export async function registerAccount({ fullName, email, password, role }) {
 }
 
 export function logout() {
+  sessionGeneration += 1;
+  refreshInFlight = null;
   clearTimeout(renewalTimer);
   const refreshToken = state.session?.refreshToken;
   try {
@@ -446,15 +484,133 @@ export function withdrawApplication(id) {
     return;
   }
 }
-export function updateApplicationStatus(id, status) {
-  if (state.session) {
-    apiRequest(`/api/applications/${id}/status`, { method: "PATCH", session: state.session, body: { status } })
-      .then((data) => {
-        setState((s) => ({ applications: upsertBy(s.applications, id, { status: data?.status || status, updatedAt: data?.updatedAt }) }));
-        toast("Đã cập nhật trạng thái ứng viên.");
-      })
-      .catch((err) => toast(err.message || "Không thể cập nhật trạng thái đơn.", "danger"));
-    return;
+export async function updateApplicationStatus(id, status) {
+  if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
+  try {
+    const data = await apiRequest(`/api/applications/${id}/status`, { method: "PATCH", session: state.session, body: { status } });
+    const mapped = data ? mapApplicationFromBackend(data, state.users) : { status };
+    setState((s) => ({
+      applications: upsertBy(s.applications, id, (prev) => ({
+        ...prev,
+        ...mapped,
+        candidateName: prev.candidateName || mapped.candidateName,
+      })),
+    }));
+    toast("Đã cập nhật trạng thái ứng viên.");
+    return { ok: true, status: mapped.status || status };
+  } catch (err) {
+    toast(err.message || "Không thể cập nhật trạng thái đơn.", "danger");
+    return { ok: false, error: err.message };
+  }
+}
+export async function updateApplicationAts(id, patch) {
+  if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
+  try {
+    const data = await apiRequest(`/api/applications/${id}/ats`, {
+      method: "PATCH",
+      session: state.session,
+      body: patch,
+    });
+    const mapped = mapApplicationFromBackend(data, state.users);
+    setState((s) => ({
+      applications: upsertBy(s.applications, id, (prev) => ({
+        ...prev,
+        ...mapped,
+        candidateName: prev.candidateName || mapped.candidateName,
+      })),
+    }));
+    toast("Đã lưu thông tin đánh giá hồ sơ.");
+    return { ok: true, application: mapped };
+  } catch (err) {
+    toast(err.message || "Không thể cập nhật thông tin ATS.", "danger");
+    return { ok: false, error: err.message };
+  }
+}
+export async function loadApplicationDetail(id) {
+  if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
+  try {
+    const data = await apiRequest(`/api/recruiter/applications/${id}/detail`, { session: state.session });
+    if (data?.application) {
+      const mapped = mapApplicationFromBackend(data.application, state.users);
+      if (data.candidate?.fullName) mapped.candidateName = data.candidate.fullName;
+      setState((s) => ({
+        applications: upsertBy(s.applications, id, (prev) => ({ ...prev, ...mapped })),
+      }));
+    }
+    return { ok: true, detail: data };
+  } catch (err) {
+    return { ok: false, error: err.message || "Không thể tải chi tiết hồ sơ ứng viên." };
+  }
+}
+export async function bulkUpdateApplications(payload) {
+  if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
+  try {
+    const data = await apiRequest("/api/recruiter/applications/bulk-status", {
+      method: "PATCH",
+      session: state.session,
+      body: payload,
+    });
+    const updatedList = Array.isArray(data?.updated) ? data.updated.map((a) => mapApplicationFromBackend(a, state.users)) : [];
+    const skippedList = Array.isArray(data?.skipped) ? data.skipped : [];
+    if (updatedList.length > 0) {
+      const byId = new Map(updatedList.map((item) => [item.id, item]));
+      setState((s) => ({
+        applications: s.applications.map((a) =>
+          byId.has(a.id) ? { ...a, ...byId.get(a.id), candidateName: a.candidateName } : a
+        ),
+      }));
+    }
+    if (updatedList.length > 0 && skippedList.length === 0) {
+      toast(`Đã cập nhật ${updatedList.length} hồ sơ ứng tuyển.`);
+    } else if (updatedList.length > 0) {
+      toast(`Đã cập nhật ${updatedList.length} hồ sơ, bỏ qua ${skippedList.length} hồ sơ không hợp lệ.`, "warning");
+    } else {
+      toast(`Không có hồ sơ nào được cập nhật (${skippedList.length} hồ sơ bỏ qua).`, "warning");
+    }
+    return { ok: true, updated: updatedList, skipped: skippedList };
+  } catch (err) {
+    toast(err.message || "Không thể thực hiện thao tác hàng loạt.", "danger");
+    return { ok: false, error: err.message };
+  }
+}
+export async function downloadApplicationCv(id) {
+  if (!state.session?.accessToken) return { ok: false, error: "Bạn cần đăng nhập." };
+  const fetchCv = (token) =>
+    fetch(`/api/recruiter/applications/${id}/cv/download`, {
+      headers: { Accept: "application/pdf", Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
+  try {
+    const usedToken = state.session.accessToken;
+    let res = await fetchCv(usedToken);
+    if (res.status === 401) {
+      const renewed = await refreshSessionSingleFlight(usedToken);
+      if (renewed) res = await fetchCv(renewed);
+    }
+    if (!res.ok) {
+      let msg = `Không thể tải CV (HTTP ${res.status})`;
+      try {
+        const errJson = await res.json();
+        if (errJson?.message) msg = errJson.message;
+      } catch {}
+      toast(msg, "danger");
+      return { ok: false, error: msg };
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `cv-application-${id}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast("Đang tải xuống CV PDF.");
+    return { ok: true };
+  } catch (err) {
+    const msg = err.message || "Không thể tải tệp CV.";
+    toast(msg, "danger");
+    return { ok: false, error: msg };
   }
 }
 export function reportJob(jobId, userId, reasonCode, details) {
@@ -523,6 +679,8 @@ export async function loadRecruiterDiscovery() {
   } catch (err) {
     if (err?.status === 429) {
       toast(err.message || "Phát hiện tần suất xem hồ sơ bất thường, vui lòng thử lại sau.", "warning");
+    } else {
+      toast(err.message || "Không thể tải danh sách ứng viên khả dụng.", "danger");
     }
   }
 }
@@ -537,7 +695,12 @@ export async function viewCandidate(recruiterId, candidateId, action = "VIEW_SUM
   }
   if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
   const cand = state.candidates.find((c) => c.id === candidateId);
-  const cvId = cand?.primaryCvId || 5001;
+  const cvId = cand?.primaryCvId;
+  if (!cvId) {
+    const error = "Ứng viên chưa có CV chính khả dụng để xem tóm tắt.";
+    toast(error, "warning");
+    return { ok: false, error };
+  }
   try {
     const cvSummary = await apiRequest(`/api/recruiter/discovery/candidates/${candidateId}/cv/${cvId}`, { session: state.session });
     setState((s) => ({
@@ -624,10 +787,19 @@ export function saveCompany(companyId, patch) {
       name: patch.name ?? existing.name,
       taxCode: patch.taxCode ?? existing.taxCode,
       website: patch.website ?? existing.website,
+      logoUrl: patch.logoUrl ?? existing.logoUrl,
       industry: patch.industry ?? existing.industry,
       companySize: patch.companySize ?? existing.companySize,
       address: patch.address ?? existing.address,
       description: patch.description ?? existing.description,
+      coverImageUrl: patch.coverImageUrl ?? existing.coverImageUrl,
+      cultureDescription: patch.cultureDescription ?? existing.cultureDescription,
+      benefitsDescription: patch.benefitsDescription ?? existing.benefitsDescription,
+      representativeName: patch.representativeName ?? existing.representativeName,
+      representativeTitle: patch.representativeTitle ?? existing.representativeTitle,
+      recruitmentContactName: patch.recruitmentContactName ?? existing.recruitmentContactName,
+      recruitmentContactEmail: patch.recruitmentContactEmail ?? existing.recruitmentContactEmail,
+      recruitmentContactPhone: patch.recruitmentContactPhone ?? existing.recruitmentContactPhone,
     };
     return apiRequest("/api/companies/me", { method: "PUT", session: state.session, body })
       .catch((err) => (err.status === 404 ? apiRequest("/api/companies", { method: "POST", session: state.session, body }) : Promise.reject(err)))
@@ -647,16 +819,17 @@ export function saveCompany(companyId, patch) {
   }
   return false;
 }
-export function submitVerification(companyId) {
-  if (state.session) {
-    apiRequest("/api/companies/me/verification", { method: "POST", session: state.session })
-      .then((data) => {
-        const mapped = mapCompanyFromBackend(data);
-        setState((s) => ({ companies: upsertBy(s.companies, mapped.id, mapped) }));
-        toast("Đã nộp hồ sơ xác minh. Quản trị viên sẽ xem xét sớm.");
-      })
-      .catch((err) => toast(err.message || "Không thể nộp hồ sơ xác minh.", "danger"));
-    return;
+export async function submitVerification(companyId) {
+  if (!state.session) return false;
+  try {
+    const data = await apiRequest("/api/companies/me/verification", { method: "POST", session: state.session });
+    const mapped = mapCompanyFromBackend(data);
+    setState((s) => ({ companies: upsertBy(s.companies, mapped.id, mapped) }));
+    toast("Đã nộp hồ sơ xác minh. Quản trị viên sẽ xem xét sớm.");
+    return true;
+  } catch (err) {
+    toast(err.message || "Không thể nộp hồ sơ xác minh.", "danger");
+    return false;
   }
 }
 export async function createJob(data, publish) {
@@ -666,6 +839,8 @@ export async function createJob(data, publish) {
       level: data.level,
       workType: data.workType,
       location: data.location,
+      industry: data.industry || null,
+      headcount: Math.max(1, Number(data.headcount) || 1),
       salaryMin: data.salaryMin,
       salaryMax: data.salaryMax,
       salaryTiers: data.salaryTiers || [],
@@ -693,12 +868,167 @@ export async function createJob(data, publish) {
   }
   return { ok: false, error: "Bạn cần đăng nhập." };
 }
-export async function setJobStatus(id, status) {
+export async function updateJob(id, data) {
+  if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
+  const body = {
+    title: data.title,
+    level: data.level,
+    workType: data.workType,
+    location: data.location,
+      industry: data.industry || null,
+      headcount: Math.max(1, Number(data.headcount) || 1),
+    salaryMin: data.salaryMin,
+    salaryMax: data.salaryMax,
+    salaryTiers: data.salaryTiers || [],
+    salaryNegotiable: !!data.salaryNegotiable,
+    minEducation: data.minEducation || "NONE",
+    minExperienceMonths: data.minExperienceMonths ?? 0,
+    description: data.description,
+    requirements: Array.isArray(data.requirements) ? data.requirements.join("\n") : data.requirements || "",
+    benefits: Array.isArray(data.benefits) ? data.benefits.join("\n") : data.benefits || "",
+    sourceUrl: data.sourceUrl || null,
+    expiresAt: data.expiresAt ? (String(data.expiresAt).includes("T") ? data.expiresAt : `${data.expiresAt}T23:59:59Z`) : null,
+    skills: (data.skills || []).map((s) => ({ skillId: s.skillId, required: !!s.isRequired, weight: s.weight ?? 3 })),
+  };
+  try {
+    const updated = await apiRequest(`/api/jobs/${id}`, { method: "PUT", session: state.session, body });
+    const mapped = mapJobFromBackend(updated);
+    setState((s) => ({ jobs: upsertBy(s.jobs, id, mapped) }));
+    toast("Đã cập nhật tin tuyển dụng.");
+    return { ok: true, job: mapped };
+  } catch (err) {
+    toast(err.message || "Không thể cập nhật tin tuyển dụng.", "danger");
+    return { ok: false, error: err.message };
+  }
+}
+export async function loadRecruiterJobsPage({ status = "", expired = null, keyword = "", sort = "newest", page = 0, size = 10 } = {}) {
+  if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
+  const params = new URLSearchParams();
+  if (status) params.set("status", status);
+  if (expired !== null && expired !== undefined) params.set("expired", String(expired));
+  if (keyword && keyword.trim()) params.set("keyword", keyword.trim());
+  if (sort) params.set("sort", sort);
+  params.set("page", String(Math.max(0, page)));
+  params.set("size", String(size));
+  try {
+    const data = await apiRequest(`/api/recruiter/jobs?${params}`, { session: state.session });
+    const items = Array.isArray(data?.content) ? data.content.map(mapJobFromBackend) : [];
+    return {
+      ok: true,
+      content: items,
+      page: data?.page ?? page,
+      size: data?.size ?? size,
+      totalElements: data?.totalElements ?? items.length,
+      totalPages: data?.totalPages ?? 1,
+    };
+  } catch (err) {
+    return { ok: false, error: err.message || "Không thể tải danh sách tin tuyển dụng." };
+  }
+}
+export async function loadRecruiterJobDetail(id) {
+  if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
+  try {
+    const data = await apiRequest(`/api/recruiter/jobs/${id}/detail`, { session: state.session });
+    const mappedJob = data?.job ? mapJobFromBackend(data.job) : null;
+    if (mappedJob) {
+      setState((s) => ({
+        jobs: s.jobs.some((x) => x.id === mappedJob.id)
+          ? upsertBy(s.jobs, mappedJob.id, mappedJob)
+          : [mappedJob, ...s.jobs],
+      }));
+    }
+    return {
+      ok: true,
+      job: mappedJob,
+      applicationStats: data?.applicationStats || { total: 0, pending: 0, reviewed: 0, interviewing: 0, offered: 0, rejected: 0 },
+      auditLogs: Array.isArray(data?.auditLogs) ? data.auditLogs : [],
+      expired: !!data?.expired,
+    };
+  } catch (err) {
+    return { ok: false, error: err.message || "Không thể tải chi tiết tin tuyển dụng." };
+  }
+}
+export async function bulkCloseJobs(jobIds) {
+  if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
+  try {
+    const data = await apiRequest("/api/recruiter/jobs/bulk-close", {
+      method: "PATCH",
+      session: state.session,
+      body: { jobIds },
+    });
+    const updated = Array.isArray(data?.updated) ? data.updated.map(mapJobFromBackend) : [];
+    const skipped = Array.isArray(data?.skipped) ? data.skipped : [];
+    if (updated.length > 0) {
+      const byId = new Map(updated.map((j) => [j.id, j]));
+      setState((s) => ({ jobs: s.jobs.map((j) => (byId.has(j.id) ? byId.get(j.id) : j)) }));
+    }
+    if (updated.length > 0 && skipped.length === 0) {
+      toast(`Đã đóng ${updated.length} tin tuyển dụng.`);
+    } else if (updated.length > 0) {
+      toast(`Đã đóng ${updated.length} tin, bỏ qua ${skipped.length} tin không hợp lệ.`, "warning");
+    } else {
+      toast(`Không có tin nào được đóng (${skipped.length} tin bỏ qua).`, "warning");
+    }
+    return { ok: true, updated, skipped };
+  } catch (err) {
+    toast(err.message || "Không thể đóng tin hàng loạt.", "danger");
+    return { ok: false, error: err.message };
+  }
+}
+export async function duplicateJob(id) {
+  if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
+  try {
+    const data = await apiRequest(`/api/jobs/${id}/duplicate`, { method: "POST", session: state.session });
+    const mapped = mapJobFromBackend(data);
+    setState((s) => ({ jobs: [mapped, ...s.jobs.filter((x) => x.id !== mapped.id)] }));
+    toast("Đã sao chép tin tuyển dụng thành bản nháp mới.");
+    return { ok: true, job: mapped };
+  } catch (err) {
+    toast(err.message || "Không thể sao chép tin tuyển dụng.", "danger");
+    return { ok: false, error: err.message };
+  }
+}
+export async function reopenJob(id, expiresAt = null) {
+  if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
+  const body = expiresAt
+    ? { expiresAt: String(expiresAt).includes("T") ? expiresAt : `${expiresAt}T23:59:59Z` }
+    : undefined;
+  try {
+    const data = await apiRequest(`/api/jobs/${id}/reopen`, { method: "PATCH", session: state.session, body });
+    const mapped = mapJobFromBackend(data);
+    setState((s) => ({ jobs: upsertBy(s.jobs, id, mapped) }));
+    toast("Đã gửi lại tin tuyển dụng chờ kiểm duyệt.");
+    return { ok: true, job: mapped };
+  } catch (err) {
+    toast(err.message || "Không thể mở lại hoặc gửi duyệt lại tin.", "danger");
+    return { ok: false, error: err.message };
+  }
+}
+export async function extendJob(id, expiresAt) {
+  if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
+  const iso = String(expiresAt).includes("T") ? expiresAt : `${expiresAt}T23:59:59Z`;
+  try {
+    const data = await apiRequest(`/api/jobs/${id}/extend`, {
+      method: "PATCH",
+      session: state.session,
+      body: { expiresAt: iso },
+    });
+    const mapped = mapJobFromBackend(data);
+    setState((s) => ({ jobs: upsertBy(s.jobs, id, mapped) }));
+    toast("Đã gia hạn ngày hết hạn tin tuyển dụng.");
+    return { ok: true, job: mapped };
+  } catch (err) {
+    toast(err.message || "Không thể gia hạn tin tuyển dụng.", "danger");
+    return { ok: false, error: err.message };
+  }
+}
+export async function setJobStatus(id, status, rejectionReason = null) {
   if (state.session) {
     const role = state.session.role;
     let req;
     if (role === "ADMIN" && (status === "PUBLISHED" || status === "HIDDEN")) {
-      req = apiRequest(`/api/admin/jobs/${id}/moderation`, { method: "PATCH", session: state.session, body: { status } });
+      const body = rejectionReason ? { status, rejectionReason } : { status };
+      req = apiRequest(`/api/admin/jobs/${id}/moderation`, { method: "PATCH", session: state.session, body });
     } else if (role === "RECRUITER" && status === "PENDING_REVIEW") {
       req = apiRequest(`/api/jobs/${id}/submit`, { method: "PATCH", session: state.session });
     } else if (role === "RECRUITER" && status === "CLOSED") {
@@ -721,83 +1051,92 @@ export async function setJobStatus(id, status) {
 }
 
 // ------------------------------- Quản trị -------------------------------
-export function reviewCompany(id, approve) {
-  if (state.session) {
-    apiRequest(`/api/admin/companies/${id}/verification`, {
+export async function reviewCompany(id, approve, rejectionReason = "") {
+  if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
+  try {
+    const data = await apiRequest(`/api/admin/companies/${id}/verification`, {
       method: "PATCH",
       session: state.session,
-      body: { status: approve ? "VERIFIED" : "REJECTED" },
-    })
-      .then((data) => {
-        const mapped = mapCompanyFromBackend(data);
-        setState((s) => ({ companies: upsertBy(s.companies, id, mapped) }));
-        toast(approve ? "Đã xác minh doanh nghiệp." : "Đã từ chối hồ sơ xác minh.", approve ? "success" : "info");
-      })
-      .catch((err) => toast(err.message || "Không thể duyệt doanh nghiệp.", "danger"));
-    return;
+      body: { status: approve ? "VERIFIED" : "REJECTED", rejectionReason: approve ? null : rejectionReason.trim() },
+    });
+    const mapped = mapCompanyFromBackend(data);
+    setState((s) => ({ companies: upsertBy(s.companies, id, mapped) }));
+    toast(approve ? "Đã xác minh doanh nghiệp." : "Đã từ chối hồ sơ xác minh.", approve ? "success" : "info");
+    return { ok: true, company: mapped };
+  } catch (err) {
+    toast(err.message || "Không thể duyệt doanh nghiệp.", "danger");
+    return { ok: false, error: err.message };
   }
 }
-export function resolveReport(id, hideJob) {
-  if (state.session) {
-    apiRequest(`/api/admin/reports/${id}`, {
+export async function resolveReport(id, hideJob) {
+  if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
+  try {
+    const data = await apiRequest(`/api/admin/reports/${id}`, {
       method: "PATCH",
       session: state.session,
       body: { status: "RESOLVED", hideJob: !!hideJob },
-    })
-      .then((data) => {
-        const mapped = mapReportFromBackend(data);
-        setState((s) => ({
-          reports: upsertBy(s.reports, id, mapped),
-          jobs: hideJob ? upsertBy(s.jobs, mapped.jobId, { status: "HIDDEN" }) : s.jobs,
-        }));
-        toast(hideJob ? "Đã xử lý báo cáo và ẩn tin tuyển dụng." : "Đã đánh dấu báo cáo là đã xử lý.");
-      })
-      .catch((err) => toast(err.message || "Không thể xử lý báo cáo.", "danger"));
-    return;
+    });
+    const mapped = mapReportFromBackend(data);
+    setState((s) => ({
+      reports: upsertBy(s.reports, id, mapped),
+      jobs: hideJob ? upsertBy(s.jobs, mapped.jobId, { status: "HIDDEN" }) : s.jobs,
+    }));
+    toast(hideJob ? "Đã xử lý báo cáo và ẩn tin tuyển dụng." : "Đã đánh dấu báo cáo là đã xử lý.");
+    return { ok: true, report: mapped };
+  } catch (err) {
+    toast(err.message || "Không thể xử lý báo cáo.", "danger");
+    return { ok: false, error: err.message };
   }
 }
-export function reviewReport(id) {
-  if (state.session) {
-    apiRequest(`/api/admin/reports/${id}`, {
+export async function reviewReport(id) {
+  if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
+  try {
+    const data = await apiRequest(`/api/admin/reports/${id}`, {
       method: "PATCH",
       session: state.session,
       body: { status: "REVIEWED", hideJob: false },
-    })
-      .then((data) => setState((s) => ({ reports: upsertBy(s.reports, id, mapReportFromBackend(data)) })))
-      .catch((err) => toast(err.message || "Không thể cập nhật báo cáo.", "danger"));
-    return;
+    });
+    const mapped = mapReportFromBackend(data);
+    setState((s) => ({ reports: upsertBy(s.reports, id, mapped) }));
+    toast("Đã tiếp nhận xử lý báo cáo.", "info");
+    return { ok: true, report: mapped };
+  } catch (err) {
+    toast(err.message || "Không thể cập nhật báo cáo.", "danger");
+    return { ok: false, error: err.message };
   }
 }
-export function addSkill({ name, category, aliases }) {
-  if (state.session) {
-    apiRequest("/api/admin/skills", {
+export async function addSkill({ name, category, aliases }) {
+  if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
+  try {
+    const data = await apiRequest("/api/admin/skills", {
       method: "POST",
       session: state.session,
       body: { name, category, aliases: aliases || [] },
-    })
-      .then((data) => {
-        const mapped = mapSkillFromBackend(data);
-        setState((s) => ({ skills: [...s.skills, mapped] }));
-        toast("Đã thêm kỹ năng vào từ điển chuẩn (MySQL).");
-      })
-      .catch((err) => toast(err.message || "Không thể thêm kỹ năng.", "danger"));
-    return;
+    });
+    const mapped = mapSkillFromBackend(data);
+    setState((s) => ({ skills: [...s.skills, mapped] }));
+    toast("Đã thêm kỹ năng vào từ điển chuẩn.");
+    return { ok: true, skill: mapped };
+  } catch (err) {
+    toast(err.message || "Không thể thêm kỹ năng.", "danger");
+    return { ok: false, error: err.message };
   }
 }
-export function removeSkill(id) {
-  if (state.session) {
-    apiRequest(`/api/admin/skills/${id}`, { method: "DELETE", session: state.session })
-      .then(() => {
-        setState((s) => ({ skills: s.skills.filter((k) => k.id !== id) }));
-        toast("Đã xóa kỹ năng.", "info");
-      })
-      .catch((err) => toast(err.message || "Không thể xóa kỹ năng.", "danger"));
-    return;
+export async function removeSkill(id) {
+  if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
+  try {
+    await apiRequest(`/api/admin/skills/${id}`, { method: "DELETE", session: state.session });
+    setState((s) => ({ skills: s.skills.filter((k) => k.id !== id) }));
+    toast("Đã xóa kỹ năng.", "info");
+    return { ok: true };
+  } catch (err) {
+    toast(err.message || "Không thể xóa kỹ năng.", "danger");
+    return { ok: false, error: err.message };
   }
 }
 export async function updateTemplate(id, patch) {
   const existing = state.templates.find((item) => item.id === id);
-  if (!existing || !state.session) return;
+  if (!existing || !state.session) return { ok: false, error: "Không tìm thấy mẫu CV." };
   const { name, slug, isActive, isPremium, layoutConfig } = { ...existing, ...patch };
   try {
     const data = await apiRequest(`/api/admin/cv-templates/${id}`, {
@@ -805,44 +1144,75 @@ export async function updateTemplate(id, patch) {
     });
     setState((s) => ({ templates: upsertBy(s.templates, id, data) }));
     toast("Đã lưu mẫu CV.");
-  } catch (error) { toast(error.message, "danger"); }
+    return { ok: true, template: data };
+  } catch (error) {
+    toast(error.message, "danger");
+    return { ok: false, error: error.message };
+  }
 }
-export function updatePlan(id, patch) {
-  if (state.session) {
-    if (patch.isActive !== undefined && Object.keys(patch).length === 1) {
-      apiRequest(`/api/admin/plans/${id}/status?active=${!!patch.isActive}`, { method: "PATCH", session: state.session })
-        .then((data) => {
-          setState((s) => ({ plans: upsertBy(s.plans, id, mapPlanFromBackend(data, s.plans)) }));
-        })
-        .catch((err) => toast(err.message || "Không thể đổi trạng thái gói dịch vụ.", "danger"));
-      return;
+export async function createPlan(payload) {
+  if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
+  try {
+    const data = await apiRequest("/api/admin/plans", {
+      method: "POST",
+      session: state.session,
+      body: payload,
+    });
+    const mapped = mapPlanFromBackend(data, state.plans);
+    setState((s) => ({ plans: [...s.plans, mapped] }));
+    toast("Đã tạo gói dịch vụ mới.");
+    return { ok: true, plan: mapped };
+  } catch (err) {
+    toast(err.message || "Không thể tạo gói dịch vụ.", "danger");
+    return { ok: false, error: err.message };
+  }
+}
+export async function updatePlan(id, patch) {
+  if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
+  if (patch.isActive !== undefined && Object.keys(patch).length === 1) {
+    try {
+      const data = await apiRequest(`/api/admin/plans/${id}/status?active=${!!patch.isActive}`, { method: "PATCH", session: state.session });
+      const mapped = mapPlanFromBackend(data, state.plans);
+      setState((s) => ({ plans: upsertBy(s.plans, id, mapped) }));
+      toast(mapped.isActive ? "Đã mở bán gói dịch vụ." : "Đã ngừng bán gói dịch vụ.", "info");
+      return { ok: true, plan: mapped };
+    } catch (err) {
+      toast(err.message || "Không thể đổi trạng thái gói dịch vụ.", "danger");
+      return { ok: false, error: err.message };
     }
-    const cur = state.plans.find((p) => p.id === id) || {};
-    const body = {
-      name: patch.name ?? cur.name,
-      priceVnd: patch.priceVnd ?? cur.priceVnd,
-      durationDays: patch.durationDays ?? cur.durationDays,
-      maxMatchResults: patch.maxMatchResults ?? cur.maxMatchResults,
-      autoRematchEnabled: patch.autoRematchEnabled ?? cur.autoRematchEnabled,
-      allowPremiumCvTemplates: patch.allowPremiumCvTemplates ?? cur.allowPremiumCvTemplates,
-      monthlyAiInterviews: patch.monthlyAiInterviews ?? cur.monthlyAiInterviews,
-      bonusAiCredits: patch.bonusAiCredits ?? cur.bonusAiCredits,
-      maxCandidateDiscoveryViews: patch.maxCandidateDiscoveryViews ?? cur.maxCandidateDiscoveryViews,
-    };
-    apiRequest(`/api/admin/plans/${id}`, { method: "PUT", session: state.session, body })
-      .then((data) => {
-        setState((s) => ({ plans: upsertBy(s.plans, id, mapPlanFromBackend(data, s.plans)) }));
-        toast("Đã cập nhật cấu hình gói dịch vụ (MySQL).");
-      })
-      .catch((err) => toast(err.message || "Không thể cập nhật gói dịch vụ.", "danger"));
-    return;
+  }
+  const cur = state.plans.find((p) => p.id === id) || {};
+  const body = {
+    name: patch.name ?? cur.name,
+    priceVnd: patch.priceVnd ?? cur.priceVnd,
+    durationDays: patch.durationDays ?? cur.durationDays,
+    maxMatchResults: patch.maxMatchResults ?? cur.maxMatchResults,
+    autoRematchEnabled: patch.autoRematchEnabled ?? cur.autoRematchEnabled,
+    allowPremiumCvTemplates: patch.allowPremiumCvTemplates ?? cur.allowPremiumCvTemplates,
+    monthlyAiInterviews: patch.monthlyAiInterviews ?? cur.monthlyAiInterviews,
+    bonusAiCredits: patch.bonusAiCredits ?? cur.bonusAiCredits,
+    maxCandidateDiscoveryViews: patch.maxCandidateDiscoveryViews ?? cur.maxCandidateDiscoveryViews,
+  };
+  try {
+    const data = await apiRequest(`/api/admin/plans/${id}`, { method: "PUT", session: state.session, body });
+    const mapped = mapPlanFromBackend(data, state.plans);
+    setState((s) => ({ plans: upsertBy(s.plans, id, mapped) }));
+    toast("Đã cập nhật cấu hình gói dịch vụ.");
+    return { ok: true, plan: mapped };
+  } catch (err) {
+    toast(err.message || "Không thể cập nhật gói dịch vụ.", "danger");
+    return { ok: false, error: err.message };
   }
 }
 export async function setUserStatus(id, status) {
-  if (!state.session) return;
+  if (!state.session) return { ok: false, error: "Bạn cần đăng nhập." };
   try {
     const data = await apiRequest(`/api/admin/users/${id}/status`, { method: "PATCH", session: state.session, body: { status } });
     setState((s) => ({ users: upsertBy(s.users, id, data) }));
     toast("Đã cập nhật trạng thái tài khoản.");
-  } catch (error) { toast(error.message, "danger"); }
+    return { ok: true, user: data };
+  } catch (error) {
+    toast(error.message, "danger");
+    return { ok: false, error: error.message };
+  }
 }

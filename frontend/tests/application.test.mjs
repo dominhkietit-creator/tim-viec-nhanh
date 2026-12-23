@@ -99,6 +99,55 @@ test("candidate summary waits for the backend and records the opened profile", a
   assert.deepEqual(store.getState().viewedCandidates[42], [7]);
 });
 
+test("candidate summary never substitutes a made-up CV id", async () => {
+  process.env.NEXT_PUBLIC_API_MODE = "real";
+  const store = await loadStore();
+  store.setState({
+    session: { id: 42, role: "RECRUITER" },
+    candidates: [{ id: 7, primaryCvId: null }],
+    subscriptions: { 42: { planCode: "BUSINESS", status: "ACTIVE", discoveryViewsUsed: 0 } },
+    plans: [{ code: "BUSINESS", maxCandidateDiscoveryViews: 10 }],
+  });
+  globalThis.fetch = async () => { assert.fail("No CV request should be sent without a verified primary CV id"); };
+  const result = await store.viewCandidate(42, 7);
+  assert.equal(result.ok, false);
+  assert.match(result.error, /chưa có CV chính/);
+  assert.deepEqual(store.getState().viewedCandidates, {});
+});
+
+test("application status waits for backend confirmation and does not invent success", async () => {
+  process.env.NEXT_PUBLIC_API_MODE = "real";
+  const store = await loadStore();
+  store.setState({
+    session: { id: 42, role: "RECRUITER" },
+    applications: [{ id: 9, jobId: 3, candidateId: 7, status: "PENDING" }],
+  });
+  let respond;
+  globalThis.fetch = () => new Promise((resolve) => { respond = resolve; });
+  const updating = store.updateApplicationStatus(9, "REVIEWED");
+  await Promise.resolve();
+  assert.equal(store.getState().applications[0].status, "PENDING");
+  respond(Response.json({ success: true, data: { id: 9, status: "REVIEWED" } }));
+  assert.deepEqual(await updating, { ok: true, status: "REVIEWED" });
+  assert.equal(store.getState().applications[0].status, "REVIEWED");
+});
+
+test("verification submission waits for backend confirmation", async () => {
+  process.env.NEXT_PUBLIC_API_MODE = "real";
+  const store = await loadStore();
+  store.setState({ session: { id: 42, role: "RECRUITER" }, companies: [{ id: 7, verificationStatus: "UNVERIFIED" }] });
+  let respond;
+  globalThis.fetch = () => new Promise((resolve) => { respond = resolve; });
+  let finished = false;
+  const submitting = store.submitVerification(7).then((result) => { finished = true; return result; });
+  await Promise.resolve();
+  assert.equal(finished, false);
+  assert.equal(store.getState().companies[0].verificationStatus, "UNVERIFIED");
+  respond(Response.json({ success: true, data: { id: 7, verificationStatus: "PENDING" } }));
+  assert.equal(await submitting, true);
+  assert.equal(store.getState().companies[0].verificationStatus, "PENDING");
+});
+
 test("failed invitation keeps the caller in a retryable failure state", async () => {
   process.env.NEXT_PUBLIC_API_MODE = "real";
   const store = await loadStore();

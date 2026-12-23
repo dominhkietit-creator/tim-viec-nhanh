@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { requireCandidateSession } from "@/lib/server-auth";
 
 const maxBytes = 2 * 1024 * 1024;
 let transcribing = false;
@@ -28,12 +29,9 @@ function prepareWorker() {
   });
 }
 
-function isCandidate(request) {
-  return request.headers.get("x-user-role") === "CANDIDATE" && request.headers.get("x-user-id");
-}
-
-export function PUT(request) {
-  if (!isCandidate(request)) return new Response(null, { status: 401 });
+export async function PUT(request) {
+  const auth = await requireCandidateSession(request);
+  if (!auth.ok) return new Response(null, { status: auth.status });
   prepareWorker();
   return new Response(null, { status: 204 });
 }
@@ -102,8 +100,9 @@ async function transcribe(audio, terms, signal) {
 }
 
 export async function POST(request) {
-  if (!isCandidate(request)) {
-    return new Response(null, { status: 401 });
+  const auth = await requireCandidateSession(request);
+  if (!auth.ok) {
+    return new Response(null, { status: auth.status });
   }
   const type = request.headers.get("content-type")?.split(";")[0];
   if (!["audio/webm", "audio/ogg", "audio/mp4", "audio/wav"].includes(type)) {

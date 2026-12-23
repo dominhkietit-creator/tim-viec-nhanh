@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { requireCandidateSession } from "@/lib/server-auth";
 
 function makeWav(pcm) {
   const header = Buffer.alloc(44);
@@ -39,8 +40,9 @@ function synthesize(text) {
 }
 
 export async function POST(request) {
-  if (request.headers.get("x-user-role") !== "CANDIDATE" || !request.headers.get("x-user-id")) {
-    return new Response(null, { status: 401 });
+  const auth = await requireCandidateSession(request);
+  if (!auth.ok) {
+    return new Response(null, { status: auth.status });
   }
   const text = (await request.json().catch(() => null))?.text;
   if (typeof text !== "string" || !text.trim() || text.length > 2000) {

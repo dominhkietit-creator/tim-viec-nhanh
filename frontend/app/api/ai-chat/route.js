@@ -1,5 +1,6 @@
 import { JOBS } from "@/lib/mockData";
 import { runCopilotLocal } from "@/lib/copilotEngine";
+import { requireCandidateSession } from "@/lib/server-auth";
 
 const jobContext = (jobs) => jobs.map((job) => ({
   title: job.title,
@@ -11,10 +12,12 @@ const jobContext = (jobs) => jobs.map((job) => ({
 }));
 
 export async function POST(request) {
-  const userId = request.headers.get("x-user-id");
-  const role = request.headers.get("x-user-role");
-  if (!userId || role !== "CANDIDATE") {
-    return Response.json({ message: "Hãy đăng nhập bằng tài khoản ứng viên để dùng trợ lý AI." }, { status: userId ? 403 : 401 });
+  const auth = await requireCandidateSession(request);
+  if (!auth.ok) {
+    return Response.json(
+      { message: auth.status === 502 ? auth.message : "Hãy đăng nhập bằng tài khoản ứng viên để dùng trợ lý AI." },
+      { status: auth.status }
+    );
   }
 
   const body = await request.json().catch(() => null);
@@ -40,7 +43,7 @@ export async function POST(request) {
   try {
     const upstream = await fetch(new URL("/api/ai/chat", service), {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-User-Id": userId, "X-User-Role": role },
+      headers: { "Content-Type": "application/json", Authorization: auth.authorization },
       body: JSON.stringify({ negotiation, context }),
       signal: AbortSignal.timeout(125000),
     });
