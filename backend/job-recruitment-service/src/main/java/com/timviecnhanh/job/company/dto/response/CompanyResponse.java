@@ -23,6 +23,15 @@ public record CompanyResponse(
         VerificationStatus verificationStatus,
         Instant verifiedAt,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        String coverImageUrl,
+        String cultureDescription,
+        String benefitsDescription,
+        String representativeName,
+        String representativeTitle,
+        String recruitmentContactName,
+        String recruitmentContactEmail,
+        String recruitmentContactPhone,
+        String verificationRejectionReason
 ) {
 }

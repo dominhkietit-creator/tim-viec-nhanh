@@ -30,8 +30,8 @@ public enum JobStatus {
         return switch (this) {
             case DRAFT -> EnumSet.of(PENDING_REVIEW);
             case PENDING_REVIEW -> EnumSet.of(PUBLISHED, HIDDEN);
-            case PUBLISHED -> EnumSet.of(CLOSED, HIDDEN);
-            case CLOSED, HIDDEN -> EnumSet.noneOf(JobStatus.class);
+            case PUBLISHED -> EnumSet.of(CLOSED, HIDDEN, PENDING_REVIEW);
+            case CLOSED, HIDDEN -> EnumSet.of(PENDING_REVIEW);
         };
     }
 }

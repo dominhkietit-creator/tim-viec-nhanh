@@ -1,6 +1,7 @@
 package com.timviecnhanh.job.application.dto.response;
 
 import com.timviecnhanh.job.application.entity.Application;
+import com.timviecnhanh.job.application.entity.ApplicationHistoryEntry;
 import com.timviecnhanh.job.application.enums.ApplicationStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -8,9 +9,12 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * Dữ liệu phản hồi chi tiết một đơn ứng tuyển.
+ * Lưu ý bảo mật: {@link #from(Application)} dành cho ứng viên nên không trả dữ liệu nội bộ ATS.
  */
 @Data
 @Builder
@@ -28,6 +32,11 @@ public class ApplicationResponse {
     private Long cvId;
     private String coverLetter;
     private ApplicationStatus status;
+    private Boolean shortlisted;
+    private Integer rating;
+    private String internalNotes;
+    private Integer aiMatchScore;
+    private List<ApplicationHistoryEntry> statusHistory;
     private Instant appliedAt;
     private Instant updatedAt;
 
@@ -50,6 +59,13 @@ public class ApplicationResponse {
 
     public static ApplicationResponse forRecruiter(Application application) {
         ApplicationResponse response = from(application);
+        response.shortlisted = Boolean.TRUE.equals(application.getShortlisted());
+        response.rating = application.getRating();
+        response.internalNotes = application.getInternalNotes();
+        response.aiMatchScore = application.getAiMatchScore();
+        response.statusHistory = application.getStatusHistory() == null
+                ? Collections.emptyList()
+                : List.copyOf(application.getStatusHistory());
         if (application.getStatus() == ApplicationStatus.WITHDRAWN) {
             response.cvId = null;
             response.coverLetter = null;

@@ -7,8 +7,11 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;
+import java.util.List;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /**
  * Repository truy vấn bảng đơn ứng tuyển {@code applications}.
@@ -26,4 +29,30 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
 
     @EntityGraph(attributePaths = {"job", "job.company"})
     Page<Application> findAllByJobIdOrderByAppliedAtDesc(Long jobId, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"job", "job.company"})
+    @Query("""
+            select a from Application a
+            where a.job.company.ownerUserId = :ownerUserId
+            order by a.appliedAt desc
+            """)
+    List<Application> findAllForRecruiterDashboard(
+            @Param("ownerUserId") Long ownerUserId);
+
+    @EntityGraph(attributePaths = {"job", "job.company"})
+    @Query("""
+            select a from Application a
+            where a.job.company.ownerUserId = :ownerUserId
+              and (:jobId is null or a.job.id = :jobId)
+              and a.appliedAt >= :fromInstant
+              and a.appliedAt < :toInstant
+            order by a.appliedAt desc
+            """)
+    List<Application> findAllForRecruiterDashboardPeriod(
+            @Param("ownerUserId") Long ownerUserId,
+            @Param("jobId") Long jobId,
+            @Param("fromInstant") java.time.Instant fromInstant,
+            @Param("toInstant") java.time.Instant toInstant);
+
+    List<Application> findAllByJobId(Long jobId);
 }

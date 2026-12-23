@@ -22,12 +22,16 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * Entity ánh xạ bảng {@code applications} — hồ sơ ứng tuyển chủ động của sinh viên (FR-06).
- * Ràng buộc {@code UNIQUE(job_id, candidate_id)} chống nộp trùng trên cùng một tin tuyển dụng.
+ * Entity ánh xạ bảng {@code applications} — hồ sơ ứng tuyển chủ động của sinh viên (FR-06)
+ * kết hợp siêu dữ liệu ATS nội bộ dành riêng cho Nhà tuyển dụng.
  */
 @Entity
 @Table(name = "applications")
@@ -61,6 +65,24 @@ public class Application {
             columnDefinition = "ENUM('PENDING', 'REVIEWED', 'INTERVIEWING', 'OFFERED', 'REJECTED', 'WITHDRAWN')")
     private ApplicationStatus status;
 
+    @Column(name = "shortlisted", nullable = false)
+    @Builder.Default
+    private Boolean shortlisted = Boolean.FALSE;
+
+    @Column(name = "rating", columnDefinition = "TINYINT UNSIGNED")
+    private Integer rating;
+
+    @Column(name = "internal_notes", columnDefinition = "TEXT")
+    private String internalNotes;
+
+    @Column(name = "ai_match_score", columnDefinition = "TINYINT UNSIGNED")
+    private Integer aiMatchScore;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "status_history", columnDefinition = "JSON")
+    @Builder.Default
+    private List<ApplicationHistoryEntry> statusHistory = new ArrayList<>();
+
     @Column(name = "applied_at", nullable = false, updatable = false)
     private Instant appliedAt;
 
@@ -76,6 +98,12 @@ public class Application {
         this.updatedAt = now;
         if (this.status == null) {
             this.status = ApplicationStatus.PENDING;
+        }
+        if (this.shortlisted == null) {
+            this.shortlisted = Boolean.FALSE;
+        }
+        if (this.statusHistory == null) {
+            this.statusHistory = new ArrayList<>();
         }
     }
 
@@ -94,5 +122,17 @@ public class Application {
                     "Không thể chuyển trạng thái đơn ứng tuyển từ " + this.status + " sang " + target);
         }
         this.status = target;
+    }
+
+    public void appendHistory(String action, ApplicationStatus fromStatus, ApplicationStatus toStatus, String note, Long actorUserId) {
+        List<ApplicationHistoryEntry> next = new ArrayList<>(this.statusHistory == null ? List.of() : this.statusHistory);
+        next.add(new ApplicationHistoryEntry(
+                action,
+                fromStatus != null ? fromStatus.name() : null,
+                toStatus != null ? toStatus.name() : null,
+                note,
+                actorUserId,
+                Instant.now()));
+        this.statusHistory = next;
     }
 }

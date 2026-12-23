@@ -67,7 +67,16 @@ public record UpsertJobRequest(
         List<@Valid JobSkillItemRequest> skills,
 
         @Size(max = 20, message = "Mỗi tin tuyển dụng tối đa 20 bậc lương")
-        List<@Valid SalaryTierRequest> salaryTiers
+        List<@Valid SalaryTierRequest> salaryTiers,
+
+        @Size(max = 120, message = "Ngành nghề tối đa 120 ký tự")
+        String industry,
+
+        @Min(value = 1, message = "Số lượng tuyển tối thiểu là 1")
+        @Max(value = 1000, message = "Số lượng tuyển tối đa là 1000")
+        Integer headcount,
+
+        Integer expectedVersion
 ) {
     public UpsertJobRequest(
             String title, String description, String requirements, String benefits,
@@ -76,6 +85,28 @@ public record UpsertJobRequest(
             String sourceUrl, Instant expiresAt, List<JobSkillItemRequest> skills
     ) {
         this(title, description, requirements, benefits, level, workType, location, salaryMin, salaryMax,
-                salaryNegotiable, minEducation, minExperienceMonths, sourceUrl, expiresAt, skills, null);
+                salaryNegotiable, minEducation, minExperienceMonths, sourceUrl, expiresAt, skills, null, null, 1, null);
+    }
+
+    public UpsertJobRequest(
+            String title, String description, String requirements, String benefits,
+            JobLevel level, WorkType workType, String location, Integer salaryMin, Integer salaryMax,
+            Boolean salaryNegotiable, EducationLevel minEducation, Integer minExperienceMonths,
+            String sourceUrl, Instant expiresAt, List<JobSkillItemRequest> skills,
+            List<SalaryTierRequest> salaryTiers
+    ) {
+        this(title, description, requirements, benefits, level, workType, location, salaryMin, salaryMax,
+                salaryNegotiable, minEducation, minExperienceMonths, sourceUrl, expiresAt, skills, salaryTiers, null, 1, null);
+    }
+
+    public UpsertJobRequest(
+            String title, String description, String requirements, String benefits,
+            JobLevel level, WorkType workType, String location, Integer salaryMin, Integer salaryMax,
+            Boolean salaryNegotiable, EducationLevel minEducation, Integer minExperienceMonths,
+            String sourceUrl, Instant expiresAt, List<JobSkillItemRequest> skills,
+            List<SalaryTierRequest> salaryTiers, String industry, Integer headcount
+    ) {
+        this(title, description, requirements, benefits, level, workType, location, salaryMin, salaryMax,
+                salaryNegotiable, minEducation, minExperienceMonths, sourceUrl, expiresAt, skills, salaryTiers, industry, headcount, null);
     }
 }

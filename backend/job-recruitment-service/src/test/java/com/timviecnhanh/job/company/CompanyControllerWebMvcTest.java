@@ -98,7 +98,7 @@ class CompanyControllerWebMvcTest {
                         .content("{\"status\":\"VERIFIED\"}"))
                 .andExpect(status().isForbidden());
 
-        when(companyService.verifyCompany(eq(101L), any()))
+        when(companyService.verifyCompany(eq(101L), eq(1L), any()))
                 .thenReturn(CompanyResponse.builder()
                         .id(101L).verificationStatus(VerificationStatus.VERIFIED).build());
 

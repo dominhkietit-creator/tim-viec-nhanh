@@ -21,6 +21,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -87,6 +88,12 @@ public class Job {
     @Column(name = "location", nullable = false, length = 100)
     private String location;
 
+    @Column(name = "industry", length = 120)
+    private String industry;
+
+    @Column(name = "headcount", nullable = false, columnDefinition = "SMALLINT UNSIGNED")
+    private Integer headcount;
+
     @Column(name = "salary_min", columnDefinition = "INT UNSIGNED")
     private Integer salaryMin;
 
@@ -127,11 +134,31 @@ public class Job {
             columnDefinition = "ENUM('DRAFT', 'PENDING_REVIEW', 'PUBLISHED', 'CLOSED', 'HIDDEN')")
     private JobStatus status;
 
+    @Column(name = "rejection_reason", length = 1000)
+    private String rejectionReason;
+
+    @Column(name = "moderation_action", length = 20)
+    private String moderationAction;
+
+    @Column(name = "moderated_at")
+    private Instant moderatedAt;
+
+    @Column(name = "moderated_by", columnDefinition = "BIGINT UNSIGNED")
+    private Long moderatedBy;
+
     @Column(name = "version", nullable = false, columnDefinition = "INT UNSIGNED")
     private Integer version;
 
+    @Version
+    @Column(name = "lock_version", nullable = false)
+    @Builder.Default
+    private Long lockVersion = 0L;
+
     @Column(name = "expires_at")
     private Instant expiresAt;
+
+    @Column(name = "published_at")
+    private Instant publishedAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -170,6 +197,9 @@ public class Job {
         if (this.version == null) {
             this.version = 1;
         }
+        if (this.headcount == null || this.headcount < 1) {
+            this.headcount = 1;
+        }
     }
 
     @PreUpdate
@@ -194,6 +224,12 @@ public class Job {
      */
     public void incrementVersion() {
         this.version = (this.version == null ? 1 : this.version) + 1;
+    }
+
+    public boolean isExpired(Instant now) {
+        return this.status == JobStatus.PUBLISHED
+                && this.expiresAt != null
+                && !this.expiresAt.isAfter(now);
     }
 
     public boolean isAcceptingApplications(Instant now) {

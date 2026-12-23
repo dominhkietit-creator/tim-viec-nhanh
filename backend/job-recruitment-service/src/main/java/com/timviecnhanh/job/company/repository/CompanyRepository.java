@@ -16,6 +16,9 @@ public interface CompanyRepository extends JpaRepository<Company, Long> {
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     Optional<Company> findForDiscoveryByOwnerUserId(Long ownerUserId);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    Optional<Company> findForQuotaLockByOwnerUserId(Long ownerUserId);
+
     Optional<Company> findByOwnerUserId(Long ownerUserId);
 
     boolean existsByOwnerUserId(Long ownerUserId);
@@ -25,4 +28,6 @@ public interface CompanyRepository extends JpaRepository<Company, Long> {
     boolean existsByTaxCodeAndIdNot(String taxCode, Long id);
 
     Page<Company> findAllByVerificationStatusOrderByCreatedAtDesc(VerificationStatus status, Pageable pageable);
+
+    long countByVerificationStatus(VerificationStatus status);
 }

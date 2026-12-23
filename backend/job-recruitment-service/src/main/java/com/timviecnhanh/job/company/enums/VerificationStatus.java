@@ -8,5 +8,6 @@ public enum VerificationStatus {
     UNVERIFIED,
     PENDING,
     VERIFIED,
-    REJECTED
+    REJECTED,
+    NEEDS_ADDITIONAL_DOCUMENTS
 }

@@ -30,6 +30,8 @@ public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificatio
 
     List<Job> findAllByCompanyId(Long companyId);
 
+    List<Job> findAllByCompanyIdOrderByUpdatedAtDesc(Long companyId);
+
     @Query("""
             select (count(j) > 0) from Job j
             where j.company.id = :companyId and j.status = :status
@@ -38,6 +40,22 @@ public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificatio
     boolean hasOpenJob(@Param("companyId") Long companyId, @Param("status") JobStatus status, @Param("now") Instant now);
 
     boolean existsByCompanyIdAndStatus(Long companyId, JobStatus status);
+
+    long countByPostedByAndStatusIn(Long postedBy, List<JobStatus> statuses);
+
+    /**
+     * Đếm số tin đang chiếm hạn mức (PENDING_REVIEW hoặc PUBLISHED chưa hết hạn) theo doanh nghiệp/nhà tuyển dụng.
+     */
+    @Query("""
+            SELECT COUNT(j) FROM Job j
+            WHERE j.company.ownerUserId = :ownerUserId
+              AND (
+                    j.status = com.timviecnhanh.job.job.enums.JobStatus.PENDING_REVIEW
+                    OR (j.status = com.timviecnhanh.job.job.enums.JobStatus.PUBLISHED
+                        AND (j.expiresAt IS NULL OR j.expiresAt > :now))
+                  )
+            """)
+    long countActiveQuotaJobs(@Param("ownerUserId") Long ownerUserId, @Param("now") Instant now);
 
     /**
      * Lấy danh sách tin tuyển dụng đang PUBLISHED và chưa hết hạn để cung cấp cho {@code ai-service} (Mục 6.2 STT 3).
