@@ -23,4 +23,15 @@ public class InternalCvController {
     @GetMapping("/{id}/summary") public ApiResponse<Summary> summary(@PathVariable Long id) { return ApiResponse.ok(service.summary(id)); }
     @GetMapping("/{id}/ai-data") public ApiResponse<CvView> ai(@PathVariable Long id) { return ApiResponse.ok(service.aiData(id)); }
     @GetMapping("/{id}/ai-file") public ResponseEntity<byte[]> file(@PathVariable Long id) { return CvController.download(id,service.aiFile(id)); }
+    @GetMapping("/{id}/application-snapshot/{candidateId}")
+    public ApiResponse<ApplicationSnapshotView> applicationSnapshot(
+            @PathVariable Long id, @PathVariable Long candidateId,
+            @RequestParam(required=false) Integer expectedVersion) {
+        return ApiResponse.ok(service.applicationSnapshot(candidateId, id, expectedVersion));
+    }
+    @GetMapping("/{id}/application-pdf/{candidateId}")
+    public ResponseEntity<byte[]> applicationPdf(
+            @PathVariable Long id, @PathVariable Long candidateId) {
+        return CvController.download(id,service.applicationPdf(candidateId,id));
+    }
 }

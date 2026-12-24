@@ -8,6 +8,6 @@
 **/*.log
 **/*.iml
 **/docs
+**/src/test
 **/*.md
 **/uploads
-**/storage

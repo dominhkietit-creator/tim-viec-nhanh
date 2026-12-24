@@ -21,6 +21,8 @@ spring:
     serialization:
       write-dates-as-timestamps: false
 app:
+  storage:
+    images-path: ${IMAGE_STORAGE_PATH:/var/lib/tvn/assets}
   security:
     internal-token: ${INTERNAL_API_TOKEN:}
   services:

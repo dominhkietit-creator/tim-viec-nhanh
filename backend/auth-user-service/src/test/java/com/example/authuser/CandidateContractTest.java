@@ -4,16 +4,20 @@ import com.example.authuser.controller.InternalCandidateController;
 import com.example.authuser.enums.EducationLevel;
 import com.example.authuser.entity.CandidateProfile;
 import com.example.authuser.entity.User;
+import com.example.authuser.dto.UpdateCandidateProfileRequest;
 import com.example.authuser.enums.WorkType;
 import com.example.authuser.repository.CandidateProfileRepository;
+import com.example.authuser.repository.UserRepository;
 import com.example.authuser.service.CandidateService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 class CandidateContractTest {
@@ -56,7 +60,23 @@ class CandidateContractTest {
                         error -> assertThat(error.getStatusCode().value()).isEqualTo(403));
     }
     private final CandidateProfileRepository repository = mock(CandidateProfileRepository.class);
-    private final CandidateService service = new CandidateService(repository);
+    private final UserRepository userRepository = mock(UserRepository.class);
+    private final CandidateService service = new CandidateService(repository,userRepository);
+
+    @Test
+    void batchNamesUsesOnlyActiveUsersAndTrimsFullName() {
+        User first=profile(42L,7L,"Candidate").getUser();
+        first.setFullName("  Candidate 42  ");
+        User deleted=profile(43L,8L,"Candidate").getUser();
+        deleted.setFullName("Deleted Candidate");
+        deleted.setDeletedAt(java.time.LocalDateTime.now());
+        when(userRepository.findAllById(List.of(42L,43L))).thenReturn(List.of(first,deleted));
+
+        var names=service.names(List.of(42L,43L));
+
+        assertThat(names).containsEntry(42L,"Candidate 42");
+        assertThat(names).doesNotContainKey(43L);
+    }
 
     private CandidateProfile profile(long userId, long profileId, String position) {
         User user = new User();
@@ -97,5 +117,52 @@ class CandidateContractTest {
         when(repository.findActiveByUserId(42L)).thenReturn(Optional.of(profile(42, 3, "Java Intern")));
         assertThat(service.contact(42L).email()).isEqualTo("candidate@example.com");
         verify(repository, never()).findById(anyLong());
+    }
+
+    @Test
+    void profileUpdateStoresSkillsWithoutChangingConsent() {
+        CandidateProfile profile = profile(42, 3, "Java Intern");
+        profile.setConsentCvAnalysis(true);
+        when(repository.findActiveByUserId(42L)).thenReturn(Optional.of(profile));
+        when(repository.saveAndFlush(profile)).thenReturn(profile);
+        UpdateCandidateProfileRequest request = new UpdateCandidateProfileRequest(
+                null,null,null,null,null,null,null,null,null,
+                null,"Java, Spring Boot",null,null,null,null,null,null,null,null);
+
+        var response = service.updateProfile(42L, request);
+
+        assertThat(response.skills()).isEqualTo("Java, Spring Boot");
+        assertThat(response.consentCvAnalysis()).isTrue();
+        assertThat(profile.getSkills()).isEqualTo("Java, Spring Boot");
+    }
+
+    @Test
+    void profileUpdateRejectsStaleExpectedVersion() {
+        CandidateProfile profile = profile(42, 3, "Java Intern");
+        profile.setVersion(5L);
+        when(repository.findActiveByUserId(42L)).thenReturn(Optional.of(profile));
+        UpdateCandidateProfileRequest request = new UpdateCandidateProfileRequest(
+                null,null,null,null,null,null,null,null,null,
+                null,null,null,null,null,null,null,null,null,4L);
+
+        assertThatThrownBy(() -> service.updateProfile(42L, request))
+                .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class,
+                        ex -> assertThat(ex.getStatusCode().value()).isEqualTo(409));
+        verify(repository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void profileUpdateMapsOptimisticConflictTo409() {
+        CandidateProfile profile = profile(42, 3, "Java Intern");
+        when(repository.findActiveByUserId(42L)).thenReturn(Optional.of(profile));
+        when(repository.saveAndFlush(profile))
+                .thenThrow(new ObjectOptimisticLockingFailureException(CandidateProfile.class, 3L));
+        UpdateCandidateProfileRequest request = new UpdateCandidateProfileRequest(
+                null,null,null,null,null,null,null,null,null,
+                null,null,null,null,null,null,null,null,null,null);
+
+        assertThatThrownBy(() -> service.updateProfile(42L, request))
+                .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class,
+                        ex -> assertThat(ex.getStatusCode().value()).isEqualTo(409));
     }
 }

@@ -22,12 +22,14 @@ import com.timviecnhanh.job.job.dto.response.BulkCloseJobsResponse;
 import com.timviecnhanh.job.job.dto.response.JobAuditLogResponse;
 import com.timviecnhanh.job.job.dto.response.JobDetailWorkspaceResponse;
 import com.timviecnhanh.job.job.dto.response.JobResponse;
+import com.timviecnhanh.job.job.dto.response.AdminJobSummaryResponse;
 import com.timviecnhanh.job.job.entity.Job;
 import com.timviecnhanh.job.job.entity.JobAuditLog;
 import com.timviecnhanh.job.job.entity.JobSkill;
 import com.timviecnhanh.job.job.entity.SalaryTier;
 import com.timviecnhanh.job.job.enums.EducationLevel;
 import com.timviecnhanh.job.job.enums.JobStatus;
+import com.timviecnhanh.job.job.enums.RiskLevel;
 import com.timviecnhanh.job.job.enums.RiskLevel;
 import com.timviecnhanh.job.job.mapper.JobMapper;
 import com.timviecnhanh.job.job.repository.JobAuditLogRepository;
@@ -47,11 +49,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -331,6 +335,7 @@ public class JobServiceImpl implements JobService {
         job.setExpiresAt(targetExpiry);
         job.setRejectionReason(null);
         job.transitionTo(JobStatus.PENDING_REVIEW);
+        jobRiskEvaluator.applyRiskAssessment(job);
         Job saved = jobRepository.save(job);
         recordAudit(saved.getId(), recruiterUserId, "RECRUITER", "JOB_REOPENED", previous, JobStatus.PENDING_REVIEW,
                 previous == JobStatus.HIDDEN ? "Gửi duyệt lại sau khi chỉnh sửa" : "Mở lại tin đã đóng");
@@ -488,16 +493,50 @@ public class JobServiceImpl implements JobService {
     @Override
     @Transactional(readOnly = true)
     public PageResponse<JobResponse> listJobsForAdmin(JobStatus status, int page, int size) {
+        return listJobsForAdmin(status, null, page, size);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<JobResponse> listJobsForAdmin(
+            JobStatus status, String keyword, int page, int size) {
+        return listJobsForAdmin(status, keyword, null, page, size);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<JobResponse> listJobsForAdmin(
+            JobStatus status, String keyword, RiskLevel riskLevel, int page, int size) {
         PageRequest pageable = PageRequest.of(
                 PageResponse.sanitizePage(page),
                 PageResponse.sanitizeSize(size),
-                Sort.by(Sort.Direction.DESC, "createdAt"));
+                Sort.by(Sort.Direction.DESC, "createdAt", "id"));
 
-        Specification<Job> spec = (status == null)
-                ? null
-                : (root, query, cb) -> cb.equal(root.get("status"), status);
+        String normalized=keyword==null?"":keyword.trim();
+        if(normalized.length()>200) normalized=normalized.substring(0,200);
+        final String escaped=normalized.isEmpty()?null:
+                normalized.toLowerCase(Locale.ROOT).replace("\\","\\\\").replace("%","\\%").replace("_","\\_");
+        final String pattern=escaped==null?null:"%"+escaped+"%";
+        Specification<Job> spec=(root,query,cb)->{
+            var predicates=new ArrayList<jakarta.persistence.criteria.Predicate>();
+            if(status!=null) predicates.add(cb.equal(root.get("status"),status));
+            if(riskLevel!=null) predicates.add(cb.equal(root.get("riskLevel"),riskLevel));
+            if(pattern!=null) {
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("title")),pattern,'\\'),
+                        cb.like(cb.lower(root.get("company").get("name")),pattern,'\\')));
+            }
+            query.distinct(true);
+            return cb.and(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
+        };
         Page<Job> jobPage = jobRepository.findAll(spec, pageable);
         return mapJobPageWithSkills(jobPage);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminJobSummaryResponse getAdminJobSummary() {
+        return jobRepository.getAdminJobSummary(Instant.now().truncatedTo(ChronoUnit.MICROS));
     }
 
     @Override
@@ -548,6 +587,7 @@ public class JobServiceImpl implements JobService {
         job.setModeratedAt(now);
         job.setModeratedBy(adminUserId);
         job.transitionTo(request.status());
+        jobRiskEvaluator.applyRiskAssessment(job);
         Job saved = jobRepository.save(job);
         recordAudit(saved.getId(), adminUserId != null ? adminUserId : 0L, "ADMIN", auditAction, previous, saved.getStatus(), auditReason);
         log.info("Admin kiểm duyệt tin tuyển dụng id={} ({} -> {}, action={})", saved.getId(), previous, saved.getStatus(), auditAction);

@@ -16,6 +16,10 @@ import com.timviecnhanh.job.job.risk.rules.MultipleOpenReportsRiskRule;
 import com.timviecnhanh.job.job.risk.rules.PersonalEmailContactRiskRule;
 import com.timviecnhanh.job.job.risk.rules.UnusualInternSalaryRiskRule;
 import com.timviecnhanh.job.job.risk.rules.UnverifiedCompanyRiskRule;
+import com.timviecnhanh.job.job.risk.rules.CredentialRequestRiskRule;
+import com.timviecnhanh.job.job.risk.rules.SuspiciousSchemeRiskRule;
+import com.timviecnhanh.job.job.risk.rules.RecruitmentChainRiskRule;
+import com.timviecnhanh.job.job.risk.rules.JobDescriptionQualityRiskRule;
 import com.timviecnhanh.job.report.enums.ReportStatus;
 import com.timviecnhanh.job.report.repository.JobReportRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,9 +54,13 @@ class JobRiskEvaluatorTest {
                         new MissingTaxCodeRiskRule(),
                         new MissingVerificationLinkRiskRule(),
                         new FeeRequestKeywordRiskRule(),
+                        new CredentialRequestRiskRule(),
                         new PersonalEmailContactRiskRule(),
                         new UnusualInternSalaryRiskRule(),
-                        new MultipleOpenReportsRiskRule()
+                        new MultipleOpenReportsRiskRule(),
+                        new SuspiciousSchemeRiskRule(),
+                        new RecruitmentChainRiskRule(),
+                        new JobDescriptionQualityRiskRule()
                 ),
                 jobReportRepository,
                 jobRepository);
@@ -125,6 +133,84 @@ class JobRiskEvaluatorTest {
         assertThat(res.riskSignals())
                 .isNotEmpty()
                 .allSatisfy(msg -> assertThat(msg.toLowerCase()).doesNotContain("lừa đảo"));
+    }
+
+    @Test
+    @DisplayName("Phủ định chỉ áp dụng cho khoản phí được phủ định, không vô hiệu hóa yêu cầu đặt cọc ở mệnh đề sau")
+    void freeRegistrationMustNotSuppressLaterDepositRequest() {
+        Company company = Company.builder()
+                .verificationStatus(VerificationStatus.VERIFIED)
+                .taxCode("0312345678")
+                .website("https://abc.vn")
+                .build();
+        Job job = Job.builder()
+                .company(company)
+                .description("Miễn phí đăng ký, ứng viên phải đặt cọc thiết bị trước khi làm việc.")
+                .requirements("Không yêu cầu kinh nghiệm")
+                .build();
+
+        JobRiskAssessment assessment = evaluator.evaluate(new JobRiskContext(job, company, 0));
+
+        assertThat(assessment.riskLevel()).isEqualTo(RiskLevel.HIGH_CAUTION);
+        assertThat(assessment.riskDetails()).anySatisfy(finding ->
+                assertThat(finding).satisfies(value -> {
+                    assertThat(value.signalCode()).isEqualTo("FINANCIAL_REQUEST");
+                    assertThat(value.category()).isEqualTo("CONTENT_RISK");
+                }));
+    }
+
+    @Test
+    @DisplayName("Câu cảnh báo không yêu cầu OTP không bị hiểu nhầm là yêu cầu cung cấp OTP")
+    void warningNotToShareOtpMustNotTriggerCredentialRequest() {
+        Job job = Job.builder()
+                .description("Tuyệt đối không cung cấp OTP hoặc mật khẩu trong buổi phỏng vấn.")
+                .build();
+
+        JobRiskAssessment assessment = evaluator.evaluate(new JobRiskContext(job, null, 0));
+
+        assertThat(assessment.riskDetails())
+                .noneSatisfy(finding -> assertThat(finding.signalCode())
+                        .isEqualTo("SENSITIVE_INFORMATION_REQUEST"));
+    }
+
+    @Test
+    @DisplayName("Các mệnh đề phủ định về phí, đặt cọc và chuyển tiền không tạo tín hiệu tài chính")
+    void negativeFinancialStatementsMustNotTriggerFinancialRequest() {
+        for (String statement : List.of(
+                "Công ty không thu phí tuyển dụng.",
+                "Ứng viên không cần đóng cọc.",
+                "Chúng tôi không yêu cầu chuyển tiền.",
+                "Không yêu cầu đặt cọc dưới bất kỳ hình thức nào.",
+                "Không thu phí nhưng yêu cầu hoàn thành bài kiểm tra kỹ thuật.")) {
+            Job job = Job.builder().description(statement).build();
+            JobRiskAssessment assessment = evaluator.evaluate(new JobRiskContext(job, null, 0));
+
+            assertThat(assessment.riskDetails())
+                    .as(statement)
+                    .noneSatisfy(finding -> assertThat(finding.signalCode())
+                            .isEqualTo("FINANCIAL_REQUEST"));
+        }
+    }
+
+    @Test
+    @DisplayName("Yêu cầu nạp tiền trong scheme và rule tài chính không bị cộng điểm hai lần")
+    void overlappingFinancialAndSchemeRulesShareOneScoreGroup() {
+        Company company = Company.builder()
+                .verificationStatus(VerificationStatus.VERIFIED)
+                .taxCode("0312345678")
+                .website("https://abc.vn")
+                .build();
+        Job job = Job.builder()
+                .company(company)
+                .description("Nạp tiền trước để mở nhiệm vụ, hoàn tiền theo cấp và cam kết lợi nhuận.")
+                .build();
+
+        JobRiskAssessment assessment = evaluator.evaluate(new JobRiskContext(job, company, 0));
+
+        assertThat(assessment.riskDetails()).extracting("signalCode")
+                .contains("FINANCIAL_REQUEST", "SUSPICIOUS_TASK_SCHEME");
+        assertThat(assessment.totalScore()).isEqualTo(4);
+        assertThat(assessment.riskLevel()).isEqualTo(RiskLevel.HIGH_CAUTION);
     }
 
     @Test

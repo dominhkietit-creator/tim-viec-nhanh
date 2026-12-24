@@ -19,7 +19,8 @@ public class UnverifiedCompanyRiskRule implements JobRiskRule {
         if (context.company() == null || context.company().getVerificationStatus() != VerificationStatus.VERIFIED) {
             return Optional.of(new RiskFinding(
                     2,
-                    "Doanh nghiệp chưa hoàn tất xác minh pháp nhân trên hệ thống."));
+                    "Doanh nghiệp chưa hoàn tất xác minh pháp nhân trên hệ thống.",
+                    "COMPANY_UNVERIFIED","CONTACT_AND_COMPANY_CONTEXT"));
         }
         return Optional.empty();
     }

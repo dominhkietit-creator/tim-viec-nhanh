@@ -11,7 +11,8 @@ public enum InvitationStatus {
     SENT,
     ACCEPTED,
     DECLINED,
-    EXPIRED;
+    EXPIRED,
+    CANCELLED;
 
     public boolean canTransitionTo(InvitationStatus target) {
         if (target == null) {
@@ -22,8 +23,8 @@ public enum InvitationStatus {
 
     private Set<InvitationStatus> allowedTransitions() {
         return switch (this) {
-            case SENT -> EnumSet.of(ACCEPTED, DECLINED, EXPIRED);
-            case ACCEPTED, DECLINED, EXPIRED -> EnumSet.noneOf(InvitationStatus.class);
+            case SENT -> EnumSet.of(ACCEPTED, DECLINED, EXPIRED, CANCELLED);
+            case ACCEPTED, DECLINED, EXPIRED, CANCELLED -> EnumSet.noneOf(InvitationStatus.class);
         };
     }
 }

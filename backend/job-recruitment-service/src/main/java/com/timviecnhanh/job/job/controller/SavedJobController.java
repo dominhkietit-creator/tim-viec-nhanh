@@ -19,8 +19,10 @@ public class SavedJobController {
 
     @GetMapping
     public ApiResponse<PageResponse<SavedJob>> list(@RequestParam(defaultValue = "0") int page,
-                                                   @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok(service.list(userId(), page, size));
+                                                   @RequestParam(defaultValue = "20") int size,
+                                                   @RequestParam(required = false) String keyword,
+                                                   @RequestParam(defaultValue = "newest") String sort) {
+        return ApiResponse.ok(service.list(userId(), page, size, keyword, sort));
     }
 
     @GetMapping("/{jobId}")

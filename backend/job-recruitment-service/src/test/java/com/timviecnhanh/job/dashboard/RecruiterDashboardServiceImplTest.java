@@ -1,7 +1,10 @@
 package com.timviecnhanh.job.dashboard;
 
 import com.timviecnhanh.job.application.entity.Application;
+import com.timviecnhanh.job.application.enums.ApplicationRecruitmentStage;
 import com.timviecnhanh.job.application.enums.ApplicationStatus;
+import com.timviecnhanh.job.application.repository.ApplicationHistoryRepository;
+import com.timviecnhanh.job.application.repository.ApplicationInterviewRepository;
 import com.timviecnhanh.job.application.repository.ApplicationRepository;
 import com.timviecnhanh.job.common.exception.BusinessException;
 import com.timviecnhanh.job.common.exception.ErrorCode;
@@ -15,6 +18,7 @@ import com.timviecnhanh.job.job.repository.JobRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.data.domain.Page;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -38,17 +42,23 @@ class RecruiterDashboardServiceImplTest {
     private JobRepository jobRepository;
     @Mock
     private ApplicationRepository applicationRepository;
+    @Mock
+    private ApplicationHistoryRepository historyRepository;
+    @Mock
+    private ApplicationInterviewRepository interviewRepository;
 
     private RecruiterDashboardServiceImpl service;
     private Company company;
 
     @BeforeEach
     void setUp() {
-        service = new RecruiterDashboardServiceImpl(companyRepository, jobRepository, applicationRepository);
+        service = new RecruiterDashboardServiceImpl(companyRepository, jobRepository, applicationRepository,
+                historyRepository, interviewRepository);
         company = Company.builder().id(1L).ownerUserId(10L).name("Example").build();
         lenient().when(applicationRepository.findAllForRecruiterDashboardPeriod(
                 anyLong(), any(), any(), any())).thenAnswer(invocation ->
                 applicationRepository.findAllForRecruiterDashboard(invocation.getArgument(0)));
+        lenient().when(historyRepository.findRecentForJobs(any(), any())).thenReturn(Page.empty());
     }
 
     @Test
@@ -81,6 +91,25 @@ class RecruiterDashboardServiceImplTest {
         assertThat(result.applications().hired()).isZero();
         assertThat(result.jobEffectiveness().get(0).offered()).isEqualTo(1);
         assertThat(result.jobEffectiveness().get(0).hired()).isZero();
+    }
+
+    @Test
+    void hiredStageIsCountedOnlyAfterExplicitHireConfirmation() {
+        Job job = Job.builder().id(20L).company(company).postedBy(10L).title("Java")
+                .status(JobStatus.PUBLISHED).createdAt(Instant.now().minus(2, ChronoUnit.DAYS)).build();
+        Application application = Application.builder().id(31L).job(job).candidateId(100L)
+                .status(ApplicationStatus.OFFERED)
+                .recruitmentStage(ApplicationRecruitmentStage.HIRED)
+                .appliedAt(Instant.now().minus(1, ChronoUnit.HOURS)).build();
+        when(companyRepository.findByOwnerUserId(10L)).thenReturn(Optional.of(company));
+        when(jobRepository.findAllByCompanyIdOrderByUpdatedAtDesc(1L)).thenReturn(List.of(job));
+        when(applicationRepository.findAllForRecruiterDashboard(10L)).thenReturn(List.of(application));
+
+        RecruiterDashboardResponse result = service.getDashboard(10L, null, "2026-12-22", "2026-12-23");
+
+        assertThat(result.applications().hired()).isEqualTo(1);
+        assertThat(result.applications().offered()).isEqualTo(1);
+        assertThat(result.jobEffectiveness().get(0).hired()).isEqualTo(1);
     }
 
     @Test

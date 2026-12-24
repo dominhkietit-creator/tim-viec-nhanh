@@ -32,6 +32,11 @@ public interface CompanyService {
      */
     PageResponse<CompanyResponse> listCompaniesForAdmin(VerificationStatus status, int page, int size);
 
+    default PageResponse<CompanyResponse> listCompaniesForAdmin(
+            VerificationStatus status, String keyword, int page, int size) {
+        return listCompaniesForAdmin(status, page, size);
+    }
+
     /**
      * Admin phê duyệt ({@code VERIFIED}) hoặc từ chối ({@code REJECTED}) xác minh doanh nghiệp.
      */

@@ -53,4 +53,11 @@ public interface CandidateAccessLogRepository extends JpaRepository<CandidateAcc
     Page<CandidateAccessLog> findAllByOrderByAccessedAtDesc(Pageable pageable);
 
     Page<CandidateAccessLog> findAllByRecruiterIdOrderByAccessedAtDesc(Long recruiterId, Pageable pageable);
+
+    @Query("select c from CandidateAccessLog c")
+    Page<CandidateAccessLog> findForAdmin(Pageable pageable);
+
+    @Query("select c from CandidateAccessLog c where c.recruiterId = :recruiterId")
+    Page<CandidateAccessLog> findForAdminByRecruiterId(
+            @Param("recruiterId") Long recruiterId, Pageable pageable);
 }

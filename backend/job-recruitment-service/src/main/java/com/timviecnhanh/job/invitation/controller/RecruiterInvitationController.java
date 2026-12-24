@@ -45,6 +45,13 @@ public class RecruiterInvitationController {
         return ApiResponse.ok(invitationService.listSentInvitations(user.userId(), page, size));
     }
 
+    @PatchMapping("/api/invitations/{id}/cancel")
+    public ApiResponse<InvitationResponse> cancelInvitation(@PathVariable Long id) {
+        CurrentUser user = SecurityUtils.requireCurrentUser();
+        return ApiResponse.ok("Đã thu hồi lời mời",
+                invitationService.cancelInvitation(id, user.userId()));
+    }
+
     @GetMapping("/api/invitations/{id}/contact")
     public ApiResponse<CandidateContactDTO> getUnlockedContact(@PathVariable Long id) {
         CurrentUser user = SecurityUtils.requireCurrentUser();

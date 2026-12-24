@@ -21,6 +21,9 @@ public class ApplyJobRequest {
     @Positive(message = "Mã CV phải là số nguyên dương")
     private Long cvId;
 
+    @Positive(message = "Phiên bản CV phải là số nguyên dương")
+    private Integer expectedVersion;
+
     @Size(max = 5000, message = "Thư giới thiệu tối đa 5000 ký tự")
     private String coverLetter;
 }

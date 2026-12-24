@@ -32,6 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import com.timviecnhanh.job.notification.service.NotificationService;
+import com.timviecnhanh.job.notification.enums.NotificationType;
 
 /**
  * Cài đặt nghiệp vụ lời mời kết nối (UC-04), mở khóa liên hệ có điều kiện và quét hết hạn tự động.
@@ -48,6 +50,7 @@ public class JobInvitationServiceImpl implements JobInvitationService {
     private final JobRepository jobRepository;
     private final CandidateAccessLogRepository accessLogRepository;
     private final ExternalServiceGateway externalServiceGateway;
+    private final NotificationService notificationService;
 
     @Value("${app.invitation.expire-after-days:14}")
     private int expireAfterDays = 14;
@@ -107,6 +110,10 @@ public class JobInvitationServiceImpl implements JobInvitationService {
                 .actionType(AccessActionType.SEND_INVITATION)
                 .ipAddress(sanitizeIp(clientIp))
                 .build());
+        notificationService.create(request.getCandidateId(),NotificationType.INVITATION_RECEIVED,
+                "Bạn nhận được lời mời ứng tuyển",
+                "Bạn có lời mời mới cho vị trí "+job.getTitle()+".",
+                "INVITATION",saved.getId(),"invitation:"+saved.getId()+":received");
 
         log.info("Recruiter userId={} gửi lời mời invitationId={} tới candidateId={} cho jobId={}",
                 recruiterUserId, saved.getId(), request.getCandidateId(), request.getJobId());
@@ -119,6 +126,29 @@ public class JobInvitationServiceImpl implements JobInvitationService {
         Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), MAX_PAGE_SIZE));
         Page<JobInvitation> result = invitationRepository.findAllByRecruiterIdOrderByCreatedAtDesc(recruiterUserId, pageable);
         return PageResponse.from(result.map(InvitationResponse::from));
+    }
+
+    @Override
+    @Transactional
+    public InvitationResponse cancelInvitation(Long invitationId, Long recruiterUserId) {
+        JobInvitation invitation=invitationRepository.findForUpdateById(invitationId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVITATION_NOT_FOUND));
+        if(!invitation.getRecruiterId().equals(recruiterUserId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN,
+                    "Bạn không có quyền thu hồi lời mời của nhà tuyển dụng khác");
+        }
+        if(invitation.getStatus()!=InvitationStatus.SENT) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION,
+                    "Chỉ thu hồi được lời mời đang chờ phản hồi");
+        }
+        invitation.transitionTo(InvitationStatus.CANCELLED);
+        JobInvitation saved=invitationRepository.save(invitation);
+        notificationService.create(invitation.getCandidateId(),NotificationType.INVITATION_CANCELLED,
+                "Lời mời ứng tuyển đã bị thu hồi",
+                "Lời mời cho vị trí "+invitation.getJob().getTitle()+" đã bị thu hồi.",
+                "INVITATION",invitation.getId(),"invitation:"+invitation.getId()+":cancelled");
+        log.info("Recruiter userId={} thu hồi invitationId={}",recruiterUserId,invitationId);
+        return InvitationResponse.from(saved);
     }
 
     @Override
@@ -154,6 +184,11 @@ public class JobInvitationServiceImpl implements JobInvitationService {
 
         invitation.transitionTo(target);
         JobInvitation saved = invitationRepository.save(invitation);
+        notificationService.create(invitation.getRecruiterId(),
+                target==InvitationStatus.ACCEPTED?NotificationType.INVITATION_RESPONDED:NotificationType.INVITATION_RESPONDED,
+                "Ứng viên đã phản hồi lời mời",
+                "Ứng viên đã "+(target==InvitationStatus.ACCEPTED?"chấp nhận":"từ chối")+" lời mời.",
+                "INVITATION",invitation.getId(),"invitation:"+invitation.getId()+":responded:"+target.name());
         log.info("Ứng viên candidateId={} phản hồi invitationId={} -> {}",
                 candidateUserId, invitationId, target);
         return InvitationResponse.from(saved);

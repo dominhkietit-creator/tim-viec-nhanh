@@ -1,6 +1,7 @@
 package com.timviecnhanh.job.application.entity;
 
 import com.timviecnhanh.job.application.enums.ApplicationStatus;
+import com.timviecnhanh.job.application.enums.ApplicationRecruitmentStage;
 import com.timviecnhanh.job.common.exception.BusinessException;
 import com.timviecnhanh.job.common.exception.ErrorCode;
 import com.timviecnhanh.job.job.entity.Job;
@@ -65,6 +66,11 @@ public class Application {
             columnDefinition = "ENUM('PENDING', 'REVIEWED', 'INTERVIEWING', 'OFFERED', 'REJECTED', 'WITHDRAWN')")
     private ApplicationStatus status;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "recruitment_stage", nullable = false,
+            columnDefinition = "ENUM('APPLIED','SCREENING','SHORTLISTED','INTERVIEWING','OFFERED','OFFER_ACCEPTED','OFFER_DECLINED','OFFER_EXPIRED','HIRED','REJECTED','WITHDRAWN')")
+    private ApplicationRecruitmentStage recruitmentStage;
+
     @Column(name = "shortlisted", nullable = false)
     @Builder.Default
     private Boolean shortlisted = Boolean.FALSE;
@@ -99,6 +105,10 @@ public class Application {
         if (this.status == null) {
             this.status = ApplicationStatus.PENDING;
         }
+        if (this.recruitmentStage == null) {
+            this.recruitmentStage = ApplicationRecruitmentStage.fromLegacy(
+                    this.status, Boolean.TRUE.equals(this.shortlisted));
+        }
         if (this.shortlisted == null) {
             this.shortlisted = Boolean.FALSE;
         }
@@ -124,15 +134,30 @@ public class Application {
         this.status = target;
     }
 
-    public void appendHistory(String action, ApplicationStatus fromStatus, ApplicationStatus toStatus, String note, Long actorUserId) {
+    public void transitionRecruitmentStageTo(ApplicationRecruitmentStage target) {
+        ApplicationRecruitmentStage current = this.recruitmentStage == null
+                ? ApplicationRecruitmentStage.fromLegacy(this.status, Boolean.TRUE.equals(this.shortlisted))
+                : this.recruitmentStage;
+        if (!current.canTransitionTo(target)) {
+            throw new BusinessException(
+                    ErrorCode.INVALID_STATE_TRANSITION,
+                    "Không thể chuyển giai đoạn tuyển dụng từ " + current + " sang " + target);
+        }
+        this.recruitmentStage = target;
+    }
+
+    public ApplicationHistoryEntry appendHistory(
+            String action, ApplicationStatus fromStatus, ApplicationStatus toStatus, String note, Long actorUserId) {
         List<ApplicationHistoryEntry> next = new ArrayList<>(this.statusHistory == null ? List.of() : this.statusHistory);
-        next.add(new ApplicationHistoryEntry(
+        ApplicationHistoryEntry entry = new ApplicationHistoryEntry(
                 action,
                 fromStatus != null ? fromStatus.name() : null,
                 toStatus != null ? toStatus.name() : null,
                 note,
                 actorUserId,
-                Instant.now()));
+                Instant.now());
+        next.add(entry);
         this.statusHistory = next;
+        return entry;
     }
 }

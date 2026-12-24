@@ -1,6 +1,7 @@
 package com.timviecnhanh.job.application.repository;
 
 import com.timviecnhanh.job.application.entity.Application;
+import com.timviecnhanh.job.application.enums.ApplicationStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -20,15 +21,54 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
 
     boolean existsByJobIdAndCandidateId(Long jobId, Long candidateId);
 
+    boolean existsByIdAndCandidateId(Long id, Long candidateId);
+
     // Serialize competing status transitions without locking the joined job and company.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Application> findForUpdateById(Long id);
+
+    @EntityGraph(attributePaths = "job")
+    @Query("select a from Application a where a.id = :id")
+    Optional<Application> findWithJobById(@Param("id") Long id);
 
     @EntityGraph(attributePaths = {"job", "job.company"})
     Page<Application> findAllByCandidateIdOrderByAppliedAtDesc(Long candidateId, Pageable pageable);
 
     @EntityGraph(attributePaths = {"job", "job.company"})
+    @Query("""
+            select a from Application a
+            where a.candidateId = :candidateId
+              and (:status is null or a.status = :status)
+              and (
+                    :keyword is null or :keyword = ''
+                    or lower(a.job.title) like lower(concat('%', :keyword, '%'))
+                    or lower(a.job.company.name) like lower(concat('%', :keyword, '%'))
+              )
+            """)
+    Page<Application> findForCandidate(
+            @Param("candidateId") Long candidateId,
+            @Param("status") ApplicationStatus status,
+            @Param("keyword") String keyword,
+            Pageable pageable);
+
+    @EntityGraph(attributePaths = {"job", "job.company"})
     Page<Application> findAllByJobIdOrderByAppliedAtDesc(Long jobId, Pageable pageable);
+
+    @EntityGraph(attributePaths={"job","job.company"})
+    @Query("""
+            select a from Application a
+            where a.job.company.ownerUserId=:ownerUserId
+              and (:jobId is null or a.job.id=:jobId)
+              and (:status is null or a.status=:status)
+              and (:keyword is null or :keyword=''
+                   or lower(a.job.title) like lower(concat('%', :keyword, '%')))
+            """)
+    Page<Application> findAllForRecruiterCompany(
+            @Param("ownerUserId") Long ownerUserId,
+            @Param("jobId") Long jobId,
+            @Param("status") ApplicationStatus status,
+            @Param("keyword") String keyword,
+            Pageable pageable);
 
     @EntityGraph(attributePaths = {"job", "job.company"})
     @Query("""

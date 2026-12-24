@@ -2,6 +2,7 @@ package com.timviecnhanh.cv.api;
 
 import com.timviecnhanh.cv.api.Contracts.*;
 import com.timviecnhanh.cv.service.CvService;
+import com.timviecnhanh.storage.StoredImage;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +26,11 @@ public class CvController {
     @GetMapping("/{id}") public ApiResponse<CvView> detail(Authentication auth,@PathVariable Long id) { return ApiResponse.ok(service.detail(user(auth),id)); }
     @PostMapping @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<CvView> create(Authentication auth,@Valid @RequestBody CvInput input) { return ApiResponse.ok(service.create(user(auth),input)); }
+    @PostMapping("/{id}/duplicate")
+    public ApiResponse<CvView> duplicate(Authentication auth,@PathVariable Long id,
+                                          @RequestParam @NotBlank @Size(max=200) String title) {
+        return ApiResponse.ok(service.duplicate(user(auth),id,title));
+    }
     @PutMapping("/{id}") public ApiResponse<CvView> update(Authentication auth,@PathVariable Long id,@Valid @RequestBody CvInput input) { return ApiResponse.ok(service.update(user(auth),id,input)); }
     @PutMapping("/{id}/skills") public ApiResponse<CvView> skills(Authentication auth,@PathVariable Long id,@Valid @RequestBody SkillUpdate input) { return ApiResponse.ok(service.updateSkills(user(auth),id,input)); }
     @PatchMapping("/{id}/primary") public ApiResponse<CvView> primary(Authentication auth,@PathVariable Long id) { return ApiResponse.ok(service.makePrimary(user(auth),id)); }
@@ -33,6 +39,26 @@ public class CvController {
     @PostMapping(value="/upload",consumes=MediaType.MULTIPART_FORM_DATA_VALUE) @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<CvView> upload(Authentication auth,@RequestParam @NotBlank @Size(max=200) String title,@RequestPart MultipartFile file) {
         return ApiResponse.ok(service.upload(user(auth),title,file));
+    }
+    @PostMapping(value="/{id}/portrait",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<CvView> uploadPortrait(Authentication auth,@PathVariable Long id,
+                                               @RequestParam @Positive int expectedVersion,
+                                               @RequestPart("file") MultipartFile file) {
+        return ApiResponse.ok(service.uploadPortrait(user(auth),id,expectedVersion,file));
+    }
+    @DeleteMapping("/{id}/portrait")
+    public ApiResponse<CvView> deletePortrait(Authentication auth,@PathVariable Long id,
+                                               @RequestParam @Positive int expectedVersion) {
+        return ApiResponse.ok(service.deletePortrait(user(auth),id,expectedVersion));
+    }
+    @GetMapping(value="/{id}/portrait/{key}")
+    public ResponseEntity<byte[]> portrait(Authentication auth,@PathVariable Long id,
+                                           @PathVariable @Pattern(regexp="[a-f0-9]{64}\\.(?:jpg|png)") String key) {
+        StoredImage image=service.portrait(user(auth),id,key);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(image.contentType()))
+                .cacheControl(CacheControl.noStore())
+                .header("X-Content-Type-Options","nosniff")
+                .body(image.bytes());
     }
     @GetMapping("/{id}/versions") public ApiResponse<PageView<RevisionView>> versions(Authentication auth,@PathVariable Long id,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) { return ApiResponse.ok(service.versions(user(auth),id,page,size)); }
     @GetMapping("/{id}/versions/{version}") public ApiResponse<CvView> revision(Authentication auth,@PathVariable Long id,@PathVariable @Positive int version) { return ApiResponse.ok(service.revision(user(auth),id,version)); }

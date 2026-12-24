@@ -16,6 +16,7 @@ import com.timviecnhanh.job.invitation.entity.JobInvitation;
 import com.timviecnhanh.job.invitation.enums.InvitationStatus;
 import com.timviecnhanh.job.invitation.repository.JobInvitationRepository;
 import com.timviecnhanh.job.invitation.service.impl.JobInvitationServiceImpl;
+import com.timviecnhanh.job.notification.service.NotificationService;
 import com.timviecnhanh.job.job.entity.Job;
 import com.timviecnhanh.job.job.enums.JobStatus;
 import com.timviecnhanh.job.job.repository.JobRepository;
@@ -54,6 +55,8 @@ class JobInvitationServiceImplTest {
 
     @Mock
     private ExternalServiceGateway externalServiceGateway;
+    @Mock
+    private NotificationService notificationService;
 
     @InjectMocks
     private JobInvitationServiceImpl invitationService;
@@ -122,6 +125,33 @@ class JobInvitationServiceImplTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
                 .isEqualTo(ErrorCode.COMPANY_NOT_VERIFIED);
+    }
+
+    @Test
+    void cancelInvitation_sentInvitation_preservesRowAndSetsCancelled() {
+        JobInvitation inv=JobInvitation.builder()
+                .id(5L).job(publishedJob()).recruiterId(20L).candidateId(1001L)
+                .createdAt(Instant.now()).status(InvitationStatus.SENT).build();
+        when(invitationRepository.findForUpdateById(5L)).thenReturn(Optional.of(inv));
+        when(invitationRepository.save(any(JobInvitation.class))).thenAnswer(a->a.getArgument(0));
+
+        InvitationResponse response=invitationService.cancelInvitation(5L,20L);
+
+        assertThat(response.getStatus()).isEqualTo(InvitationStatus.CANCELLED);
+        verify(invitationRepository).save(inv);
+    }
+
+    @Test
+    void cancelInvitation_wrongRecruiter_throwsForbidden() {
+        JobInvitation inv=JobInvitation.builder()
+                .id(5L).job(publishedJob()).recruiterId(21L).candidateId(1001L)
+                .status(InvitationStatus.SENT).build();
+        when(invitationRepository.findForUpdateById(5L)).thenReturn(Optional.of(inv));
+
+        assertThatThrownBy(() -> invitationService.cancelInvitation(5L,20L))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex->((BusinessException)ex).getErrorCode())
+                .isEqualTo(ErrorCode.FORBIDDEN);
     }
 
     @Test

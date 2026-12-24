@@ -24,6 +24,14 @@ public interface CandidateDiscoveryService {
             int size,
             String clientIp);
 
+    default CandidateDiscoveryResponse discoverCandidates(
+            Long recruiterUserId,String keyword,String position,String location,String workType,
+            String education,Boolean openToWork,String skillId,String sort,
+            int page,int size,String clientIp) {
+        return discoverCandidates(recruiterUserId,position,location,workType,
+                skillId,page,size,clientIp);
+    }
+
     /**
      * Nhà tuyển dụng đã xác minh xem tóm tắt CV của ứng viên ẩn danh và ghi log {@code VIEW_CV}.
      */

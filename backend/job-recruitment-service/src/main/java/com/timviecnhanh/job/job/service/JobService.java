@@ -6,9 +6,11 @@ import com.timviecnhanh.job.job.dto.request.BulkCloseJobsRequest;
 import com.timviecnhanh.job.job.dto.request.ExtendJobRequest;
 import com.timviecnhanh.job.job.dto.request.UpsertJobRequest;
 import com.timviecnhanh.job.job.dto.response.BulkCloseJobsResponse;
+import com.timviecnhanh.job.job.dto.response.AdminJobSummaryResponse;
 import com.timviecnhanh.job.job.dto.response.JobDetailWorkspaceResponse;
 import com.timviecnhanh.job.job.dto.response.JobResponse;
 import com.timviecnhanh.job.job.enums.JobStatus;
+import com.timviecnhanh.job.job.enums.RiskLevel;
 
 /**
  * Giao diện nghiệp vụ quản lý vòng đời tin tuyển dụng V2 (CRUD, sao chép, gửi duyệt, mở lại, gia hạn, đóng tin, chi tiết & kiểm duyệt).
@@ -46,6 +48,18 @@ public interface JobService {
     }
 
     PageResponse<JobResponse> listJobsForAdmin(JobStatus status, int page, int size);
+
+    default PageResponse<JobResponse> listJobsForAdmin(
+            JobStatus status, String keyword, int page, int size) {
+        return listJobsForAdmin(status, page, size);
+    }
+
+    default PageResponse<JobResponse> listJobsForAdmin(
+            JobStatus status, String keyword, RiskLevel riskLevel, int page, int size) {
+        return listJobsForAdmin(status, keyword, page, size);
+    }
+
+    AdminJobSummaryResponse getAdminJobSummary();
 
     JobResponse moderateJob(Long jobId, AdminModerateJobRequest request);
 

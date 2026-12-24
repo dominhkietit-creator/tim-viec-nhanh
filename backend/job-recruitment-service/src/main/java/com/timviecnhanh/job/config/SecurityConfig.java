@@ -64,6 +64,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // API công khai tìm kiếm việc làm & từ điển kỹ năng (Tài liệu 6.1 STT 8)
                         .requestMatchers(HttpMethod.GET, "/api/jobs", "/api/jobs/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/companies/public", "/api/companies/public/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/skills", "/api/skills/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()

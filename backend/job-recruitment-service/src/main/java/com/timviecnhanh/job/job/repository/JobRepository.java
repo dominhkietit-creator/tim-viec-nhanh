@@ -1,6 +1,7 @@
 package com.timviecnhanh.job.job.repository;
 
 import com.timviecnhanh.job.job.entity.Job;
+import com.timviecnhanh.job.job.dto.response.AdminJobSummaryResponse;
 import com.timviecnhanh.job.job.enums.JobStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -28,6 +29,19 @@ public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificatio
 
     Page<Job> findAllByPostedByOrderByCreatedAtDesc(Long postedBy, Pageable pageable);
 
+    @EntityGraph(attributePaths = "company")
+    @Query("""
+            SELECT j FROM Job j
+            WHERE j.company.id = :companyId
+              AND j.status = com.timviecnhanh.job.job.enums.JobStatus.PUBLISHED
+              AND (j.expiresAt IS NULL OR j.expiresAt > :now)
+            ORDER BY j.publishedAt DESC, j.id DESC
+            """)
+    Page<Job> findActivePublishedByCompanyId(
+            @Param("companyId") Long companyId,
+            @Param("now") Instant now,
+            Pageable pageable);
+
     List<Job> findAllByCompanyId(Long companyId);
 
     List<Job> findAllByCompanyIdOrderByUpdatedAtDesc(Long companyId);
@@ -42,6 +56,27 @@ public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificatio
     boolean existsByCompanyIdAndStatus(Long companyId, JobStatus status);
 
     long countByPostedByAndStatusIn(Long postedBy, List<JobStatus> statuses);
+
+    @Query("""
+            SELECT new com.timviecnhanh.job.job.dto.response.AdminJobSummaryResponse(
+                COUNT(j),
+                COUNT(CASE WHEN j.status = com.timviecnhanh.job.job.enums.JobStatus.DRAFT THEN j.id END),
+                COUNT(CASE WHEN j.status = com.timviecnhanh.job.job.enums.JobStatus.PENDING_REVIEW THEN j.id END),
+                COUNT(CASE WHEN j.status = com.timviecnhanh.job.job.enums.JobStatus.PUBLISHED THEN j.id END),
+                COUNT(CASE WHEN j.status = com.timviecnhanh.job.job.enums.JobStatus.PUBLISHED
+                    AND (j.expiresAt IS NULL OR j.expiresAt > :asOf) THEN j.id END),
+                COUNT(CASE WHEN j.status = com.timviecnhanh.job.job.enums.JobStatus.PUBLISHED
+                    AND j.expiresAt IS NOT NULL AND j.expiresAt <= :asOf THEN j.id END),
+                COUNT(CASE WHEN j.status = com.timviecnhanh.job.job.enums.JobStatus.HIDDEN
+                    AND (j.moderationAction IS NULL OR j.moderationAction <> 'REJECTED') THEN j.id END),
+                COUNT(CASE WHEN j.status = com.timviecnhanh.job.job.enums.JobStatus.HIDDEN
+                    AND j.moderationAction = 'REJECTED' THEN j.id END),
+                COUNT(CASE WHEN j.status = com.timviecnhanh.job.job.enums.JobStatus.CLOSED THEN j.id END),
+                :asOf
+            )
+            FROM Job j
+            """)
+    AdminJobSummaryResponse getAdminJobSummary(@Param("asOf") Instant asOf);
 
     /**
      * Đếm số tin đang chiếm hạn mức (PENDING_REVIEW hoặc PUBLISHED chưa hết hạn) theo doanh nghiệp/nhà tuyển dụng.

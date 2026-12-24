@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +35,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Set;
+import com.timviecnhanh.job.client.dto.CandidateDiscoveryPageDTO;
 
 /**
  * Cài đặt nghiệp vụ Candidate Discovery (UC-04) với 4 lớp bảo vệ bắt buộc:
@@ -73,6 +75,20 @@ public class CandidateDiscoveryServiceImpl implements CandidateDiscoveryService 
             int page,
             int size,
             String clientIp) {
+        return discoverCandidates(recruiterUserId,null,position,location,workType,
+                null,null,skill,"updatedAt",page,size,clientIp);
+    }
+
+    @Override
+    @Transactional
+    public CandidateDiscoveryResponse discoverCandidates(
+            Long recruiterUserId,String keyword,String position,String location,String workType,
+            String education,Boolean openToWork,String skillId,String sort,
+            int page,int size,String clientIp) {
+        if(skillId!=null && !skillId.isBlank()) {
+            throw new BusinessException(ErrorCode.DISCOVERY_SKILL_FILTER_UNAVAILABLE,
+                    "Bộ lọc skillId chưa được hỗ trợ trong Candidate Discovery");
+        }
 
         int remainingWindow = verifyRecruiterEligibilityAndRateLimit(recruiterUserId);
 
@@ -80,17 +96,25 @@ public class CandidateDiscoveryServiceImpl implements CandidateDiscoveryService 
         int monthlyLimit = (quota.getMaxCandidateDiscoveryViews() != null)
                 ? quota.getMaxCandidateDiscoveryViews()
                 : 0;
+        if (Boolean.TRUE.equals(quota.getSubscriptionExpired())) {
+            throw new BusinessException(ErrorCode.SUBSCRIPTION_EXPIRED);
+        }
+        if (monthlyLimit <= 0) {
+            throw new BusinessException(ErrorCode.DISCOVERY_FEATURE_NOT_INCLUDED);
+        }
         Instant monthStart = currentUtcMonthStart();
         long usedViews = accessLogRepository.countDistinctCandidatesViewedSince(recruiterUserId, monthStart);
 
-        if (monthlyLimit <= 0 || usedViews >= monthlyLimit) {
+        if (usedViews >= monthlyLimit) {
             throw new BusinessException(ErrorCode.DISCOVERY_QUOTA_EXCEEDED);
         }
 
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
-        List<DiscoverableCandidateDTO> fetched = externalServiceGateway.searchDiscoverableCandidates(
-                position, location, workType, skill, safePage, safeSize);
+        CandidateDiscoveryPageDTO discoveryPage=externalServiceGateway.searchDiscoverableCandidates(
+                keyword,position,location,workType,education,openToWork,skillId,sort,safePage,safeSize);
+        List<DiscoverableCandidateDTO> fetched=discoveryPage==null||discoveryPage.candidates()==null
+                ?List.of():discoveryPage.candidates();
 
         // Lọc theo hạn mức còn lại để đảm bảo 1 lần gọi không vượt quá monthlyLimit
         List<DiscoverableCandidateDTO> allowed = new ArrayList<>();
@@ -137,6 +161,10 @@ public class CandidateDiscoveryServiceImpl implements CandidateDiscoveryService 
                 .distinctCandidatesViewedThisMonth(runningUsed)
                 .remainingViewsThisMonth(Math.max(0, monthlyLimit - runningUsed))
                 .candidates(allowed)
+                .page(discoveryPage==null?safePage:discoveryPage.page())
+                .size(discoveryPage==null?safeSize:discoveryPage.size())
+                .totalElements(discoveryPage==null?0L:discoveryPage.totalElements())
+                .totalPages(discoveryPage==null?0:discoveryPage.totalPages())
                 .build();
     }
 
@@ -149,8 +177,13 @@ public class CandidateDiscoveryServiceImpl implements CandidateDiscoveryService 
         int monthlyLimit = (quota.getMaxCandidateDiscoveryViews() != null)
                 ? quota.getMaxCandidateDiscoveryViews()
                 : 0;
+        if (Boolean.TRUE.equals(quota.getSubscriptionExpired())) {
+            throw new BusinessException(ErrorCode.SUBSCRIPTION_EXPIRED);
+        }
+        if (monthlyLimit <= 0) {
+            throw new BusinessException(ErrorCode.DISCOVERY_FEATURE_NOT_INCLUDED);
+        }
         Instant monthStart = currentUtcMonthStart();
-        if (monthlyLimit <= 0) throw new BusinessException(ErrorCode.DISCOVERY_QUOTA_EXCEEDED);
         boolean alreadyViewedThisMonth = accessLogRepository.viewedIds(recruiterUserId, List.of(candidateId), monthStart)
                 .contains(candidateId);
         if (!alreadyViewedThisMonth) {
@@ -177,10 +210,11 @@ public class CandidateDiscoveryServiceImpl implements CandidateDiscoveryService 
     @Override
     @Transactional(readOnly = true)
     public PageResponse<CandidateAccessLogResponse> listAccessLogsForAdmin(Long recruiterId, int page, int size) {
-        Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), MAX_PAGE_SIZE));
+        Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), MAX_PAGE_SIZE),
+                Sort.by(Sort.Direction.DESC, "accessedAt", "id"));
         Page<CandidateAccessLog> result = (recruiterId != null)
-                ? accessLogRepository.findAllByRecruiterIdOrderByAccessedAtDesc(recruiterId, pageable)
-                : accessLogRepository.findAllByOrderByAccessedAtDesc(pageable);
+                ? accessLogRepository.findForAdminByRecruiterId(recruiterId, pageable)
+                : accessLogRepository.findForAdmin(pageable);
         return PageResponse.from(result.map(CandidateAccessLogResponse::from));
     }
 
@@ -193,7 +227,7 @@ public class CandidateDiscoveryServiceImpl implements CandidateDiscoveryService 
         }
 
         if (!jobRepository.hasOpenJob(company.getId(), JobStatus.PUBLISHED, Instant.now())) {
-            throw new BusinessException(ErrorCode.FORBIDDEN,
+            throw new BusinessException(ErrorCode.DISCOVERY_ACCESS_DENIED,
                     "Doanh nghiệp cần có ít nhất 1 tin tuyển dụng đang công khai (PUBLISHED) để sử dụng Candidate Discovery");
         }
 

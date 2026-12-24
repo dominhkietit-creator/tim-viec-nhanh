@@ -26,6 +26,8 @@ public interface JobInvitationService {
      */
     PageResponse<InvitationResponse> listReceivedInvitations(Long candidateUserId, int page, int size);
 
+    InvitationResponse cancelInvitation(Long invitationId, Long recruiterUserId);
+
     /**
      * Ứng viên phản hồi lời mời ({@code ACCEPTED} hoặc {@code DECLINED}).
      */

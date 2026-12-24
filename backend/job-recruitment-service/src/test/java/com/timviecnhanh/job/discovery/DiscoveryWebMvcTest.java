@@ -40,7 +40,8 @@ class DiscoveryWebMvcTest {
 
     @Test
     void recruiterDiscovery_enforcesRecruiterRole() throws Exception {
-        when(discoveryService.discoverCandidates(eq(20L), any(), any(), any(), any(), eq(0), eq(20), any()))
+        when(discoveryService.discoverCandidates(eq(20L), any(), any(), any(), any(),
+                        isNull(), isNull(), isNull(), eq("updatedAt"), eq(0), eq(20), any()))
                 .thenReturn(CandidateDiscoveryResponse.builder()
                         .planCode("RECRUITER_BASIC")
                         .monthlyQuotaLimit(30)

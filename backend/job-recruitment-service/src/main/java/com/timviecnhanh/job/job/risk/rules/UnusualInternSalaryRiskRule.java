@@ -24,7 +24,8 @@ public class UnusualInternSalaryRiskRule implements JobRiskRule {
                 && context.job().getSalaryMax() > INTERN_SALARY_THRESHOLD_VND) {
             return Optional.of(new RiskFinding(
                     1,
-                    "Mức trợ cấp/lương vượt ngưỡng phổ biến của vị trí Thực tập sinh; ứng viên nên xác nhận rõ điều kiện chi trả."));
+                    "Mức trợ cấp/lương vượt ngưỡng phổ biến của vị trí Thực tập sinh; ứng viên nên xác nhận rõ điều kiện chi trả.",
+                    "UNREALISTIC_COMPENSATION","UNREALISTIC_COMPENSATION"));
         }
         return Optional.empty();
     }

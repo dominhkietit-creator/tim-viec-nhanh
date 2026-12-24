@@ -136,6 +136,29 @@ class SubscriptionServiceImplTest {
         assertThat(quota.activePaidPlan()).isFalse();
         assertThat(quota.planCode()).isEqualTo("FREE_RECRUITER");
         assertThat(quota.maxCandidateDiscoveryViews()).isZero();
+        assertThat(quota.subscriptionExpired()).isFalse();
+    }
+
+    @Test
+    @DisplayName("Quota nhận diện gói Recruiter đã hết hạn mà không cấp lại quyền lợi")
+    void recruiterExpiredSubscriptionIsReportedAlongsideFreeFallback() {
+        UserSubscription expired = UserSubscription.builder()
+                .id(702L)
+                .userId(2005L)
+                .status(SubscriptionStatus.EXPIRED)
+                .endDate(Instant.now().minus(1, ChronoUnit.DAYS))
+                .build();
+        when(userSubscriptionRepository.findFirstActiveByUserId(eq(2005L), any(Instant.class)))
+                .thenReturn(Optional.empty());
+        when(userSubscriptionRepository
+                .findFirstByUserIdAndStatusInAndEndDateLessThanEqualOrderByEndDateDescIdDesc(
+                        eq(2005L), any(), any(Instant.class)))
+                .thenReturn(Optional.of(expired));
+
+        QuotaDTO quota = subscriptionService.getUserQuota(2005L, UserRole.RECRUITER);
+
+        assertThat(quota.subscriptionExpired()).isTrue();
+        assertThat(quota.maxCandidateDiscoveryViews()).isZero();
     }
 
     @Test

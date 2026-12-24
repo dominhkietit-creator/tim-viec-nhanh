@@ -6,6 +6,8 @@ import com.timviecnhanh.job.common.security.CurrentUser;
 import com.timviecnhanh.job.common.security.SecurityUtils;
 import com.timviecnhanh.job.job.dto.request.AdminModerateJobRequest;
 import com.timviecnhanh.job.job.dto.response.JobResponse;
+import com.timviecnhanh.job.job.dto.response.AdminJobSummaryResponse;
+import com.timviecnhanh.job.job.enums.RiskLevel;
 import com.timviecnhanh.job.job.enums.JobStatus;
 import com.timviecnhanh.job.job.service.JobService;
 import jakarta.validation.Valid;
@@ -27,9 +29,16 @@ public class AdminJobController {
     @GetMapping
     public ApiResponse<PageResponse<JobResponse>> listJobs(
             @RequestParam(required = false) JobStatus status,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) RiskLevel riskLevel,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok(jobService.listJobsForAdmin(status, page, size));
+        return ApiResponse.ok(jobService.listJobsForAdmin(status, keyword, riskLevel, page, size));
+    }
+
+    @GetMapping("/summary")
+    public ApiResponse<AdminJobSummaryResponse> summary() {
+        return ApiResponse.ok(jobService.getAdminJobSummary());
     }
 
     @PatchMapping("/{id}/moderation")

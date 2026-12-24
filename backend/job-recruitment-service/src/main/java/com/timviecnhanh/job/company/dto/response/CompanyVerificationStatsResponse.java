@@ -5,6 +5,16 @@ public record CompanyVerificationStatsResponse(
         long needsAdditionalDocuments,
         long approved,
         long rejected,
-        long revoked
+        long revoked,
+        long unverified
 ) {
+    public CompanyVerificationStatsResponse(
+            long pending,
+            long needsAdditionalDocuments,
+            long approved,
+            long rejected,
+            long revoked
+    ) {
+        this(pending, needsAdditionalDocuments, approved, rejected, revoked, 0L);
+    }
 }

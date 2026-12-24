@@ -29,7 +29,8 @@ public class PersonalEmailContactRiskRule implements JobRiskRule {
             if (combined.contains(domain)) {
                 return Optional.of(new RiskFinding(
                         1,
-                        "Thông tin liên hệ trong bài đăng sử dụng hộp thư cá nhân thay vì tên miền doanh nghiệp."));
+                        "Thông tin liên hệ trong bài đăng sử dụng hộp thư cá nhân thay vì tên miền doanh nghiệp.",
+                        "PERSONAL_EMAIL_CONTACT","CONTACT_AND_COMPANY_CONTEXT"));
             }
         }
         return Optional.empty();

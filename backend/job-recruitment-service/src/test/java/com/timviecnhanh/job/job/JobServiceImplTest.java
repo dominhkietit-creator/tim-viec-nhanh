@@ -6,6 +6,7 @@ import com.timviecnhanh.job.company.entity.Company;
 import com.timviecnhanh.job.company.enums.VerificationStatus;
 import com.timviecnhanh.job.company.repository.CompanyRepository;
 import com.timviecnhanh.job.job.dto.request.AdminModerateJobRequest;
+import com.timviecnhanh.job.job.dto.request.ExtendJobRequest;
 import com.timviecnhanh.job.job.dto.request.JobSkillItemRequest;
 import com.timviecnhanh.job.job.dto.request.SalaryTierRequest;
 import com.timviecnhanh.job.job.dto.request.UpsertJobRequest;
@@ -40,6 +41,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 
 /**
  * Kiểm thử đơn vị cho JobServiceImpl (tạo JD + slug + job_skills, tăng version, chống IDOR, vòng đời kiểm duyệt).
@@ -208,9 +210,27 @@ class JobServiceImplTest {
 
         JobResponse published = jobService.moderateJob(801L, new AdminModerateJobRequest(JobStatus.PUBLISHED));
         assertThat(published.status()).isEqualTo(JobStatus.PUBLISHED);
+        verify(jobRiskEvaluator).applyRiskAssessment(job);
 
         JobResponse closed = jobService.closeJob(2005L, 801L);
         assertThat(closed.status()).isEqualTo(JobStatus.CLOSED);
+    }
+
+    @Test
+    @DisplayName("Mở lại tin tính lại risk snapshot trước khi gửi duyệt")
+    void reopenJobRecalculatesRiskSnapshot() {
+        Instant expiry = Instant.now().plus(30, ChronoUnit.DAYS);
+        Company company = Company.builder().id(101L).ownerUserId(2005L).name("ABC").build();
+        Job job = Job.builder().id(801L).company(company).postedBy(2005L)
+                .status(JobStatus.CLOSED).expiresAt(expiry).build();
+        when(jobRepository.findWithCompanyById(801L)).thenReturn(Optional.of(job));
+        when(jobRepository.save(any(Job.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(jobSkillRepository.findAllByJobId(801L)).thenReturn(List.of());
+
+        JobResponse reopened = jobService.reopenJob(2005L, 801L, new ExtendJobRequest(expiry));
+
+        assertThat(reopened.status()).isEqualTo(JobStatus.PENDING_REVIEW);
+        verify(jobRiskEvaluator).applyRiskAssessment(job);
     }
 
     @Test

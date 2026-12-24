@@ -185,14 +185,24 @@ public class CompanyServiceImpl implements CompanyService {
     @Override
     @Transactional(readOnly = true)
     public PageResponse<CompanyResponse> listCompaniesForAdmin(VerificationStatus status, int page, int size) {
+        return listCompaniesForAdmin(status, null, page, size);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<CompanyResponse> listCompaniesForAdmin(
+            VerificationStatus status, String keyword, int page, int size) {
         PageRequest pageable = PageRequest.of(
                 PageResponse.sanitizePage(page),
                 PageResponse.sanitizeSize(size),
-                Sort.by(Sort.Direction.DESC, "createdAt"));
-
-        Page<Company> result = (status != null)
-                ? companyRepository.findAllByVerificationStatusOrderByCreatedAtDesc(status, pageable)
-                : companyRepository.findAll(pageable);
+                Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        String normalized=keyword==null?"":keyword.trim();
+        if(normalized.length()>200) normalized=normalized.substring(0,200);
+        String escaped=normalized.isEmpty()?null:
+                normalized.toLowerCase(java.util.Locale.ROOT).replace("\\","\\\\").replace("%","\\%").replace("_","\\_");
+        String normalizedKeyword=escaped==null?null:"%"+escaped+"%";
+        Page<Company> result=companyRepository.searchAdminCompanies(
+                status, normalizedKeyword, pageable);
         return PageResponse.from(result.map(companyMapper::toResponse));
     }
 
@@ -313,19 +323,24 @@ public class CompanyServiceImpl implements CompanyService {
     public PageResponse<CompanyVerificationHistoryResponse> listMyVerificationHistory(
             Long ownerUserId, int page, int size) {
         Company company = findMyCompanyOrThrow(ownerUserId);
-        return listCompanyVerificationHistory(company.getId(), page, size);
+        return listVerificationHistory(company.getId(), page, size, false);
     }
 
     @Override
     @Transactional(readOnly = true)
     public PageResponse<CompanyVerificationHistoryResponse> listCompanyVerificationHistory(
             Long companyId, int page, int size) {
+        return listVerificationHistory(companyId, page, size, true);
+    }
+
+    private PageResponse<CompanyVerificationHistoryResponse> listVerificationHistory(
+            Long companyId, int page, int size, boolean includeAdminNotes) {
         PageRequest pageable = PageRequest.of(
                 PageResponse.sanitizePage(page),
                 PageResponse.sanitizeSize(size));
         return PageResponse.from(verificationHistoryRepository
                 .findAllByCompanyIdOrderByCreatedAtDesc(companyId, pageable)
-                .map(this::toHistoryResponse));
+                .map(history -> toHistoryResponse(history, includeAdminNotes)));
     }
 
     private void recordHistory(Company company, Long actorUserId, String actorRole,
@@ -344,11 +359,12 @@ public class CompanyServiceImpl implements CompanyService {
                 .build());
     }
 
-    private CompanyVerificationHistoryResponse toHistoryResponse(CompanyVerificationHistory history) {
+    private CompanyVerificationHistoryResponse toHistoryResponse(
+            CompanyVerificationHistory history, boolean includeAdminNotes) {
         return new CompanyVerificationHistoryResponse(
                 history.getId(), history.getCompanyId(), history.getFromStatus(), history.getToStatus(),
                 history.getAction(), history.getActorUserId(), history.getActorRole(),
-                history.getReason(), history.getNote(), history.getCreatedAt());
+                history.getReason(), includeAdminNotes ? history.getNote() : null, history.getCreatedAt());
     }
 
     @Override
@@ -405,10 +421,7 @@ public class CompanyServiceImpl implements CompanyService {
                 .filter(job -> job.getStatus() == JobStatus.HIDDEN
                         || job.getStatus() == JobStatus.CLOSED)
                 .count();
-        long openReports = 0;
-        for (com.timviecnhanh.job.job.entity.Job job : jobs) {
-            openReports += jobReportRepository.countByJobIdAndStatus(job.getId(), ReportStatus.OPEN);
-        }
+        long openReports = jobReportRepository.countByCompanyIdAndStatus(company.getId(), ReportStatus.OPEN);
         CompanyCompletenessResponse completeness = getProfileCompleteness(ownerUserId);
         List<String> reasons = new ArrayList<>();
         if (company.getVerificationStatus() != VerificationStatus.VERIFIED)
@@ -438,7 +451,8 @@ public class CompanyServiceImpl implements CompanyService {
                 companyRepository.countByVerificationStatus(VerificationStatus.NEEDS_ADDITIONAL_DOCUMENTS),
                 companyRepository.countByVerificationStatus(VerificationStatus.VERIFIED),
                 companyRepository.countByVerificationStatus(VerificationStatus.REJECTED),
-                verificationHistoryRepository.countByAction(VerificationAction.REVOKED));
+                verificationHistoryRepository.countByAction(VerificationAction.REVOKED),
+                companyRepository.countByVerificationStatus(VerificationStatus.UNVERIFIED));
     }
 
     private void addField(List<String> completed, List<String> missing, String label, String value) {

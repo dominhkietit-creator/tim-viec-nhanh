@@ -79,12 +79,19 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     public QuotaDTO getUserQuota(Long userId, UserRole fallbackRole) {
         UserRole effectiveRole = fallbackRole != null ? fallbackRole : UserRole.CANDIDATE;
         MySubscriptionResponse sub = getMySubscription(userId, effectiveRole);
+        boolean subscriptionExpired = sub.fallbackFree()
+                && userSubscriptionRepository
+                        .findFirstByUserIdAndStatusInAndEndDateLessThanEqualOrderByEndDateDescIdDesc(
+                                userId, java.util.List.of(SubscriptionStatus.ACTIVE, SubscriptionStatus.EXPIRED),
+                                Instant.now())
+                        .isPresent();
 
         return QuotaDTO.builder()
                 .userId(userId)
                 .planCode(sub.planCode())
                 .planName(sub.planName())
                 .activePaidPlan(!sub.fallbackFree())
+                .subscriptionExpired(subscriptionExpired)
                 .maxMatchResults(sub.maxMatchResults())
                 .autoRematchEnabled(sub.autoRematchEnabled())
                 .allowPremiumCvTemplates(sub.allowPremiumCvTemplates())

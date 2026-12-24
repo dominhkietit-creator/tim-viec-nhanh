@@ -40,6 +40,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Triển khai nghiệp vụ thanh toán: Checkout, đối soát Webhook có khóa bi quan & Idempotency (FR-09 / UC-05 / 6.3.3).
@@ -67,7 +68,7 @@ public class PaymentServiceImpl implements PaymentService {
         }
 
         String normalizedCode = request.planCode().trim().toUpperCase();
-        SubscriptionPlan plan = planRepository.findByCode(normalizedCode)
+        SubscriptionPlan plan = planRepository.findByCodeForUpdate(normalizedCode)
                 .orElseThrow(() -> new BusinessException(
                         ErrorCode.PLAN_NOT_FOUND,
                         "Không tìm thấy gói dịch vụ với mã: " + normalizedCode));
@@ -86,6 +87,28 @@ public class PaymentServiceImpl implements PaymentService {
 
         PaymentMethod method = request.paymentMethod() != null ? request.paymentMethod() : PaymentMethod.SANDBOX;
         PaymentGateway gateway = paymentGatewayFactory.getGateway(method);
+
+        Optional<PaymentTransaction> pending = paymentTransactionRepository
+                .findPendingForUserAndPlan(
+                        currentUser.userId(), plan.getId(), PaymentStatus.PENDING, PageRequest.of(0, 1))
+                .stream()
+                .findFirst();
+        if (pending.isPresent()) {
+            PaymentTransaction existing = pending.get();
+            if (existing.getPaymentMethod() == method) {
+                return CheckoutResponse.builder()
+                        .transactionId(existing.getId())
+                        .orderCode(existing.getOrderCode())
+                        .planCode(plan.getCode())
+                        .planName(plan.getName())
+                        .amountVnd(existing.getAmountVnd())
+                        .paymentMethod(existing.getPaymentMethod())
+                        .status(existing.getStatus())
+                        .paymentUrl(gateway.createPaymentUrl(existing))
+                        .createdAt(existing.getCreatedAt())
+                        .build();
+            }
+        }
 
         // Bảo mật: số tiền luôn lấy trực tiếp từ subscription_plans.price_vnd
         PaymentTransaction transaction = PaymentTransaction.builder()

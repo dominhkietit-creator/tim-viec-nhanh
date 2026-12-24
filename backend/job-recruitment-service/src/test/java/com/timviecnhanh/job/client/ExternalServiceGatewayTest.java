@@ -3,6 +3,7 @@ package com.timviecnhanh.job.client;
 import com.timviecnhanh.job.client.dto.CandidateContactDTO;
 import com.timviecnhanh.job.client.dto.DiscoverableCandidateDTO;
 import com.timviecnhanh.job.client.dto.SubscriptionQuotaDTO;
+import com.timviecnhanh.job.client.dto.CvSnapshotDTO;
 import com.timviecnhanh.job.client.feign.AuthUserFeignClient;
 import com.timviecnhanh.job.client.feign.CvFeignClient;
 import com.timviecnhanh.job.client.feign.SubscriptionFeignClient;
@@ -75,7 +76,7 @@ class ExternalServiceGatewayTest {
         assertThatThrownBy(() -> feignGateway.getRecruiterQuota(20L))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.UPSTREAM_SERVICE_UNAVAILABLE);
+                .isEqualTo(ErrorCode.SUBSCRIPTION_SERVICE_UNAVAILABLE);
     }
 
     @Test
@@ -126,5 +127,27 @@ class ExternalServiceGatewayTest {
                 .thenReturn(ApiResponse.ok(java.util.Map.of(1001L, 8L, 1002L, 8L)));
         assertThatThrownBy(() -> feignGateway.primaryCvIds(ids)).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> feignGateway.primaryCvIds(ids)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void cvSnapshotMapsVersionConflictToSpecific409Code() {
+        when(cvFeignClient.getApplicationSnapshot(99L,5L,1))
+                .thenThrow(new FeignException.Conflict("stale", dummyRequest(), null, null));
+
+        assertThatThrownBy(() -> feignGateway.getCvSnapshot(99L,5L,1))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.CV_VERSION_CONFLICT);
+    }
+
+    @Test
+    void cvSnapshotMapsMissingCvToSpecific404Code() {
+        when(cvFeignClient.getApplicationSnapshot(99L,5L,null))
+                .thenThrow(new FeignException.NotFound("missing", dummyRequest(), null, null));
+
+        assertThatThrownBy(() -> feignGateway.getCvSnapshot(99L,5L,null))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.CV_NOT_FOUND);
     }
 }

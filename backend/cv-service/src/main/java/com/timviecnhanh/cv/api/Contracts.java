@@ -37,4 +37,19 @@ public final class Contracts {
     public record RevisionView(int version, String title, Instant createdAt) {}
     public record Summary(Long cvId, Long candidateId, String title, List<String> skills, String summary, boolean primary) {}
     public record PageView<T>(List<T> content, int number, int size, long totalElements, int totalPages) {}
+    public record ApplicationSnapshotView(
+            Long cvId,
+            Long candidateId,
+            int cvVersion,
+            String sourceType,
+            Long templateId,
+            String templateVersion,
+            String title,
+            JsonNode structuredContent,
+            List<SkillView> skills,
+            int totalExperienceMonths,
+            int projectCount,
+            Instant createdAt,
+            Instant updatedAt,
+            byte[] pdf) {}
 }

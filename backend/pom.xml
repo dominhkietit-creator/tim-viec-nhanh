@@ -22,6 +22,7 @@
     </properties>
 
     <modules>
+        <module>image-storage</module>
         <module>auth-user-service</module>
         <module>cv-service</module>
         <module>ai-service</module>

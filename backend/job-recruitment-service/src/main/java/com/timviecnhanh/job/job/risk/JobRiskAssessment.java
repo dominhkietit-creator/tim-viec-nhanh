@@ -10,6 +10,10 @@ import java.util.List;
 public record JobRiskAssessment(
         RiskLevel riskLevel,
         List<String> riskSignals,
-        int totalScore
+        int totalScore,
+        List<RiskFinding> riskDetails
 ) {
+    public JobRiskAssessment(RiskLevel riskLevel,List<String> riskSignals,int totalScore) {
+        this(riskLevel,riskSignals,totalScore,List.of());
+    }
 }

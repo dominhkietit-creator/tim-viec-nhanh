@@ -30,6 +30,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
 import java.time.Instant;
@@ -82,7 +83,11 @@ class PaymentServiceImplTest {
                 .isActive(true)
                 .build();
 
-        when(planRepository.findByCode("PRO_STUDENT_MONTHLY")).thenReturn(Optional.of(proPlan));
+        when(planRepository.findByCodeForUpdate("PRO_STUDENT_MONTHLY")).thenReturn(Optional.of(proPlan));
+        when(paymentTransactionRepository
+                .findPendingForUserAndPlan(
+                        1001L, 2L, PaymentStatus.PENDING, PageRequest.of(0, 1)))
+                .thenReturn(new PageImpl<>(List.of()));
         when(paymentTransactionRepository.save(any(PaymentTransaction.class))).thenAnswer(inv -> {
             PaymentTransaction tx = inv.getArgument(0);
             tx.setId(5001L);
@@ -103,6 +108,32 @@ class PaymentServiceImplTest {
     }
 
     @Test
+    @DisplayName("Checkout trùng gói PENDING của cùng user/method trả lại cùng giao dịch")
+    void duplicateCheckoutShouldReusePendingTransaction() {
+        SubscriptionPlan proPlan = SubscriptionPlan.builder()
+                .id(2L).code("PRO_STUDENT_MONTHLY").name("Pro Sinh viên")
+                .targetRole(PlanTargetRole.CANDIDATE).priceVnd(39000).isActive(true).build();
+        PaymentTransaction existing = PaymentTransaction.builder()
+                .id(5002L).userId(1001L).plan(proPlan).orderCode("TVN-DUPLICATE")
+                .amountVnd(39000).paymentMethod(PaymentMethod.SANDBOX)
+                .status(PaymentStatus.PENDING).createdAt(Instant.now()).build();
+
+        when(planRepository.findByCodeForUpdate("PRO_STUDENT_MONTHLY")).thenReturn(Optional.of(proPlan));
+        when(paymentTransactionRepository
+                .findPendingForUserAndPlan(
+                        1001L, 2L, PaymentStatus.PENDING, PageRequest.of(0, 1)))
+                .thenReturn(new PageImpl<>(List.of(existing)));
+
+        CheckoutResponse res = paymentService.checkout(
+                new CurrentUser(1001L, UserRole.CANDIDATE),
+                new CheckoutRequest("PRO_STUDENT_MONTHLY", PaymentMethod.SANDBOX));
+
+        assertThat(res.transactionId()).isEqualTo(5002L);
+        assertThat(res.orderCode()).isEqualTo("TVN-DUPLICATE");
+        verify(paymentTransactionRepository, never()).save(any(PaymentTransaction.class));
+    }
+
+    @Test
     @DisplayName("Ứng viên mua gói dành cho RECRUITER bị chặn 403 PLAN_ROLE_MISMATCH")
     void candidateBuyingRecruiterPlanShouldFailWithRoleMismatch() {
         SubscriptionPlan b2bPlan = SubscriptionPlan.builder()
@@ -112,7 +143,7 @@ class PaymentServiceImplTest {
                 .priceVnd(500000)
                 .isActive(true)
                 .build();
-        when(planRepository.findByCode("RECRUITER_BASIC")).thenReturn(Optional.of(b2bPlan));
+        when(planRepository.findByCodeForUpdate("RECRUITER_BASIC")).thenReturn(Optional.of(b2bPlan));
 
         assertThatThrownBy(() -> paymentService.checkout(
                 new CurrentUser(1001L, UserRole.CANDIDATE),
@@ -127,7 +158,7 @@ class PaymentServiceImplTest {
     void checkoutFreeOrInactivePlanShouldFail() {
         SubscriptionPlan freePlan = SubscriptionPlan.builder()
                 .id(1L).code("FREE_CANDIDATE").targetRole(PlanTargetRole.CANDIDATE).priceVnd(0).isActive(true).build();
-        when(planRepository.findByCode("FREE_CANDIDATE")).thenReturn(Optional.of(freePlan));
+        when(planRepository.findByCodeForUpdate("FREE_CANDIDATE")).thenReturn(Optional.of(freePlan));
 
         assertThatThrownBy(() -> paymentService.checkout(
                 new CurrentUser(1001L, UserRole.CANDIDATE),
@@ -138,7 +169,7 @@ class PaymentServiceImplTest {
 
         SubscriptionPlan inactivePlan = SubscriptionPlan.builder()
                 .id(9L).code("OLD_PRO").targetRole(PlanTargetRole.CANDIDATE).priceVnd(39000).isActive(false).build();
-        when(planRepository.findByCode("OLD_PRO")).thenReturn(Optional.of(inactivePlan));
+        when(planRepository.findByCodeForUpdate("OLD_PRO")).thenReturn(Optional.of(inactivePlan));
 
         assertThatThrownBy(() -> paymentService.checkout(
                 new CurrentUser(1001L, UserRole.CANDIDATE),
@@ -153,7 +184,7 @@ class PaymentServiceImplTest {
     void unsupportedPaymentMethodShouldFailClearly() {
         SubscriptionPlan proPlan = SubscriptionPlan.builder()
                 .id(2L).code("PRO_STUDENT_MONTHLY").targetRole(PlanTargetRole.CANDIDATE).priceVnd(39000).isActive(true).build();
-        when(planRepository.findByCode("PRO_STUDENT_MONTHLY")).thenReturn(Optional.of(proPlan));
+        when(planRepository.findByCodeForUpdate("PRO_STUDENT_MONTHLY")).thenReturn(Optional.of(proPlan));
 
         assertThatThrownBy(() -> paymentService.checkout(
                 new CurrentUser(1001L, UserRole.CANDIDATE),

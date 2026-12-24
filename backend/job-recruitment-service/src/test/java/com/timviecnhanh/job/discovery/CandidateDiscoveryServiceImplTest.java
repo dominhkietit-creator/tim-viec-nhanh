@@ -2,6 +2,7 @@ package com.timviecnhanh.job.discovery;
 
 import com.timviecnhanh.job.client.ExternalServiceGateway;
 import com.timviecnhanh.job.client.dto.DiscoverableCandidateDTO;
+import com.timviecnhanh.job.client.dto.CandidateDiscoveryPageDTO;
 import com.timviecnhanh.job.client.dto.SubscriptionQuotaDTO;
 import com.timviecnhanh.job.common.exception.BusinessException;
 import com.timviecnhanh.job.common.exception.ErrorCode;
@@ -72,6 +73,15 @@ class CandidateDiscoveryServiceImplTest {
     }
 
     @Test
+    void skillFilterReturnsExplicitUnavailableInsteadOfFalseEmptyPage() {
+        assertThatThrownBy(() -> discoveryService.discoverCandidates(
+                20L,null,null,null,null,null,null,"1","updatedAt",0,20,"127.0.0.1"))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex->((BusinessException)ex).getErrorCode())
+                .isEqualTo(ErrorCode.DISCOVERY_SKILL_FILTER_UNAVAILABLE);
+    }
+
+    @Test
     void discover_unverifiedCompany_throws403CompanyNotVerified() {
         Company unverified = Company.builder()
                 .id(10L)
@@ -94,7 +104,7 @@ class CandidateDiscoveryServiceImplTest {
         assertThatThrownBy(() -> discoveryService.discoverCandidates(20L, null, null, null, null, 0, 20, "127.0.0.1"))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.FORBIDDEN);
+                .isEqualTo(ErrorCode.DISCOVERY_ACCESS_DENIED);
     }
 
     @Test
@@ -125,6 +135,38 @@ class CandidateDiscoveryServiceImplTest {
     }
 
     @Test
+    void discover_zeroPlanAllowanceIsFeatureNotIncluded() {
+        when(companyRepository.findForDiscoveryByOwnerUserId(20L)).thenReturn(Optional.of(verifiedCompany()));
+        when(jobRepository.hasOpenJob(eq(10L), eq(JobStatus.PUBLISHED), any())).thenReturn(true);
+        when(externalServiceGateway.getRecruiterQuota(20L)).thenReturn(
+                SubscriptionQuotaDTO.builder().planCode("FREE_RECRUITER")
+                        .maxCandidateDiscoveryViews(0).build());
+
+        assertThatThrownBy(() -> discoveryService.discoverCandidates(
+                20L, null, null, null, null, 0, 20, "127.0.0.1"))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.DISCOVERY_FEATURE_NOT_INCLUDED);
+        verify(accessLogRepository, never()).countDistinctCandidatesViewedSince(anyLong(), any());
+        verify(externalServiceGateway, never()).searchDiscoverableCandidates(any(), any(), any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
+    void discoverExpiredSubscriptionIsReportedBeforeFeatureOrQuota() {
+        when(companyRepository.findForDiscoveryByOwnerUserId(20L)).thenReturn(Optional.of(verifiedCompany()));
+        when(jobRepository.hasOpenJob(eq(10L), eq(JobStatus.PUBLISHED), any())).thenReturn(true);
+        when(externalServiceGateway.getRecruiterQuota(20L)).thenReturn(
+                SubscriptionQuotaDTO.builder().planCode("FREE_RECRUITER")
+                        .subscriptionExpired(true).maxCandidateDiscoveryViews(0).build());
+
+        assertThatThrownBy(() -> discoveryService.discoverCandidates(
+                20L, null, null, null, null, 0, 20, "127.0.0.1"))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.SUBSCRIPTION_EXPIRED);
+    }
+
+    @Test
     void discover_verifiedAndWithinQuota_returnsAnonymousCandidatesAndSavesAuditLogs() {
         when(companyRepository.findForDiscoveryByOwnerUserId(20L)).thenReturn(Optional.of(verifiedCompany()));
         when(jobRepository.hasOpenJob(eq(10L), eq(JobStatus.PUBLISHED), any())).thenReturn(true);
@@ -138,8 +180,9 @@ class CandidateDiscoveryServiceImplTest {
                 DiscoverableCandidateDTO.builder().candidateId(1002L).university("UIT").build(),
                 DiscoverableCandidateDTO.builder().candidateId(1003L).university("HUST").build()
         );
-        when(externalServiceGateway.searchDiscoverableCandidates(null, null, null, null, 0, 20))
-                .thenReturn(candidates);
+        when(externalServiceGateway.searchDiscoverableCandidates(
+                null,null,null,null,null,null,null,"updatedAt",0,20))
+                .thenReturn(new CandidateDiscoveryPageDTO(candidates,0,20,candidates.size(),1));
 
         // 1001 chưa xem (29/30), 1002 đã xem rồi (vẫn 29/30), 1003 chưa xem (30/30)
         when(accessLogRepository.viewedIds(eq(20L), eq(List.of(1001L, 1002L, 1003L)), any()))
@@ -171,9 +214,11 @@ class CandidateDiscoveryServiceImplTest {
         when(accessLogRepository.countByRecruiterIdAndAccessedAtAfter(eq(20L), any())).thenReturn(29L);
         when(externalServiceGateway.getRecruiterQuota(20L)).thenReturn(
                 SubscriptionQuotaDTO.builder().maxCandidateDiscoveryViews(100).build());
-        when(externalServiceGateway.searchDiscoverableCandidates(null, null, null, null, 0, 20))
-                .thenReturn(List.of(DiscoverableCandidateDTO.builder().candidateId(1001L).build(),
-                                    DiscoverableCandidateDTO.builder().candidateId(1002L).build()));
+        var windowCandidates=List.of(DiscoverableCandidateDTO.builder().candidateId(1001L).build(),
+                                    DiscoverableCandidateDTO.builder().candidateId(1002L).build());
+        when(externalServiceGateway.searchDiscoverableCandidates(
+                null,null,null,null,null,null,null,"updatedAt",0,20))
+                .thenReturn(new CandidateDiscoveryPageDTO(windowCandidates,0,20,2,1));
         when(externalServiceGateway.primaryCvIds(List.of(1001L))).thenReturn(java.util.Map.of(1001L, 7001L));
         var result = discoveryService.discoverCandidates(20L, null, null, null, null, 0, 20, null);
         assertThat(result.getCandidates().get(0).getPrimaryCvId()).isEqualTo(7001L);
@@ -191,7 +236,7 @@ class CandidateDiscoveryServiceImplTest {
                 SubscriptionQuotaDTO.builder().maxCandidateDiscoveryViews(0).build());
         assertThatThrownBy(() -> discoveryService.viewCandidateCvSummary(20L,1001L,99L,null))
                 .isInstanceOf(BusinessException.class)
-                .extracting(ex -> ((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.DISCOVERY_QUOTA_EXCEEDED);
+                .extracting(ex -> ((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.DISCOVERY_FEATURE_NOT_INCLUDED);
         verify(externalServiceGateway, never()).getCvSummary(any());
         verify(accessLogRepository, never()).viewedIds(any(), any(), any());
     }

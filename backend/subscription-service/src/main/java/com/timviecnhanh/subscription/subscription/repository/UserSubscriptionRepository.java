@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -30,6 +31,10 @@ public interface UserSubscriptionRepository extends JpaRepository<UserSubscripti
             ORDER BY us.endDate DESC, us.id DESC
             """)
     Optional<UserSubscription> findFirstActiveByUserId(@Param("userId") Long userId, @Param("now") Instant now);
+
+    @EntityGraph(attributePaths = "plan")
+    Optional<UserSubscription> findFirstByUserIdAndStatusInAndEndDateLessThanEqualOrderByEndDateDescIdDesc(
+            Long userId, List<SubscriptionStatus> statuses, Instant now);
 
     /**
      * Trừ AI Credits nguyên tử ngay ở tầng SQL để chống race condition khi nhiều request gọi đồng thời.

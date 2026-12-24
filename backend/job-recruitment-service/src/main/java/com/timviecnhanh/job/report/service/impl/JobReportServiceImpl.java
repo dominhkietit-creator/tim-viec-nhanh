@@ -19,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -79,10 +80,11 @@ public class JobReportServiceImpl implements JobReportService {
     @Override
     @Transactional(readOnly = true)
     public PageResponse<JobReportResponse> listReportsForAdmin(ReportStatus status, int page, int size) {
-        Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), MAX_PAGE_SIZE));
+        Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), MAX_PAGE_SIZE),
+                Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         Page<JobReport> result = (status != null)
-                ? jobReportRepository.findAllByStatusOrderByCreatedAtDesc(status, pageable)
-                : jobReportRepository.findAllByOrderByCreatedAtDesc(pageable);
+                ? jobReportRepository.findForAdminByStatus(status, pageable)
+                : jobReportRepository.findForAdmin(pageable);
         return PageResponse.from(result.map(JobReportResponse::from));
     }
 

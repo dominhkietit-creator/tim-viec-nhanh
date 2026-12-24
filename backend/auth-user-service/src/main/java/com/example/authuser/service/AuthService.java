@@ -100,7 +100,8 @@ public class AuthService {
                     .filter(account -> account.getStatus() == UserStatus.ACTIVE)
                     .orElseThrow(() -> new JwtException("user invalid"));
             if (!jwt.matchesCredentialsVersion(claims, user)) throw new JwtException("credentials changed");
-            return new UserInfo(user.getId(), user.getEmail(), user.getFullName(), user.getRole());
+            return new UserInfo(user.getId(), user.getEmail(), user.getFullName(),
+                    user.getAvatarUrl(), user.getRole());
         } catch (JwtException | IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Phiên đăng nhập không hợp lệ");
         }
@@ -188,6 +189,6 @@ public class AuthService {
 
     private AuthResponse toResponse(User u) {
         return new AuthResponse(jwt.accessToken(u), jwt.refreshToken(u),
-                new UserInfo(u.getId(), u.getEmail(), u.getFullName(), u.getRole()));
+                new UserInfo(u.getId(), u.getEmail(), u.getFullName(), u.getAvatarUrl(), u.getRole()));
     }
 }

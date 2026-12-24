@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.List;
+import java.time.Instant;
 
 /**
  * Tóm tắt CV nhận từ {@code cv-service} qua {@code GET /internal/cvs/{cvId}/summary}.
@@ -22,4 +23,7 @@ public class CvSummaryDTO {
     private List<String> skills;
     private String summary;
     private boolean primary;
+    private Integer cvVersion;
+    private Instant snapshotAt;
+    private String source;
 }

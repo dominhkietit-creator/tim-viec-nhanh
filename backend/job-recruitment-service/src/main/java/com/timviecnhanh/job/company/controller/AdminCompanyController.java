@@ -31,9 +31,10 @@ public class AdminCompanyController {
     @GetMapping
     public ApiResponse<PageResponse<CompanyResponse>> listCompanies(
             @RequestParam(required = false) VerificationStatus status,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok(companyService.listCompaniesForAdmin(status, page, size));
+        return ApiResponse.ok(companyService.listCompaniesForAdmin(status, keyword, page, size));
     }
 
     @GetMapping("/verification-stats")

@@ -22,4 +22,8 @@ public class CandidateDiscoveryResponse {
     private long distinctCandidatesViewedThisMonth;
     private long remainingViewsThisMonth;
     private List<DiscoverableCandidateDTO> candidates;
+    private Integer page;
+    private Integer size;
+    private Long totalElements;
+    private Integer totalPages;
 }

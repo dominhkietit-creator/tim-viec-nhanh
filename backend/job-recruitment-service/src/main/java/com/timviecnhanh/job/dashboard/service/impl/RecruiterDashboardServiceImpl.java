@@ -1,7 +1,13 @@
 package com.timviecnhanh.job.dashboard.service.impl;
 
 import com.timviecnhanh.job.application.entity.Application;
+import com.timviecnhanh.job.application.entity.ApplicationHistory;
+import com.timviecnhanh.job.application.entity.ApplicationInterview;
+import com.timviecnhanh.job.application.enums.ApplicationRecruitmentStage;
 import com.timviecnhanh.job.application.enums.ApplicationStatus;
+import com.timviecnhanh.job.application.enums.InterviewStatus;
+import com.timviecnhanh.job.application.repository.ApplicationHistoryRepository;
+import com.timviecnhanh.job.application.repository.ApplicationInterviewRepository;
 import com.timviecnhanh.job.application.repository.ApplicationRepository;
 import com.timviecnhanh.job.common.exception.BusinessException;
 import com.timviecnhanh.job.common.exception.ErrorCode;
@@ -16,6 +22,7 @@ import com.timviecnhanh.job.job.repository.JobRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.PageRequest;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -33,6 +40,8 @@ public class RecruiterDashboardServiceImpl implements RecruiterDashboardService 
     private final CompanyRepository companyRepository;
     private final JobRepository jobRepository;
     private final ApplicationRepository applicationRepository;
+    private final ApplicationHistoryRepository historyRepository;
+    private final ApplicationInterviewRepository interviewRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -89,16 +98,18 @@ public class RecruiterDashboardServiceImpl implements RecruiterDashboardService 
         long closed = allJobs.stream().filter(job -> job.getStatus() == JobStatus.CLOSED).count();
 
         long newApplications = allApplications.stream()
-                .filter(application -> application.getStatus() == ApplicationStatus.PENDING).count();
+                .filter(application -> stageOf(application) == ApplicationRecruitmentStage.APPLIED).count();
         long screening = allApplications.stream()
-                .filter(application -> application.getStatus() == ApplicationStatus.REVIEWED).count();
+                .filter(application -> stageOf(application) == ApplicationRecruitmentStage.SCREENING
+                        || stageOf(application) == ApplicationRecruitmentStage.SHORTLISTED).count();
         long interviewing = allApplications.stream()
-                .filter(application -> application.getStatus() == ApplicationStatus.INTERVIEWING).count();
+                .filter(application -> stageOf(application) == ApplicationRecruitmentStage.INTERVIEWING).count();
         long offered = allApplications.stream()
-                .filter(application -> application.getStatus() == ApplicationStatus.OFFERED).count();
-        long hired = 0;
+                .filter(application -> isOfferedStage(stageOf(application))).count();
+        long hired = allApplications.stream()
+                .filter(application -> stageOf(application) == ApplicationRecruitmentStage.HIRED).count();
         long rejectedApplications = allApplications.stream()
-                .filter(application -> application.getStatus() == ApplicationStatus.REJECTED).count();
+                .filter(application -> stageOf(application) == ApplicationRecruitmentStage.REJECTED).count();
 
         JobSummary jobSummary = new JobSummary(allJobs.size(), active, pending, rejected, expired, draft, closed);
         ApplicationSummary applicationSummary = new ApplicationSummary(
@@ -109,41 +120,47 @@ public class RecruiterDashboardServiceImpl implements RecruiterDashboardService 
                 new FunnelPoint("Tổng hồ sơ", allApplications.size()),
                 new FunnelPoint("Đang sàng lọc", screening),
                 new FunnelPoint("Phỏng vấn", interviewing),
-                new FunnelPoint("Đã gửi Offer", offered));
+                new FunnelPoint("Đã gửi Offer", offered),
+                new FunnelPoint("Đã nhận Offer", allApplications.stream()
+                        .filter(application -> stageOf(application) == ApplicationRecruitmentStage.OFFER_ACCEPTED
+                                || stageOf(application) == ApplicationRecruitmentStage.HIRED).count()),
+                new FunnelPoint("Đã tuyển", hired));
 
         List<JobEffectiveness> effectiveness = allJobs.stream().map(job -> {
             List<Application> jobApplications = allApplications.stream()
                     .filter(application -> application.getJob().getId().equals(job.getId())).toList();
             long jobScreening = jobApplications.stream()
-                    .filter(application -> application.getStatus() == ApplicationStatus.REVIEWED).count();
+                    .filter(application -> stageOf(application) == ApplicationRecruitmentStage.SCREENING
+                            || stageOf(application) == ApplicationRecruitmentStage.SHORTLISTED).count();
             long jobInterviewing = jobApplications.stream()
-                    .filter(application -> application.getStatus() == ApplicationStatus.INTERVIEWING).count();
+                    .filter(application -> stageOf(application) == ApplicationRecruitmentStage.INTERVIEWING).count();
             long jobOffered = jobApplications.stream()
-                    .filter(application -> application.getStatus() == ApplicationStatus.OFFERED).count();
-            long jobHired = 0;
+                    .filter(application -> isOfferedStage(stageOf(application))).count();
+            long jobHired = jobApplications.stream()
+                    .filter(application -> stageOf(application) == ApplicationRecruitmentStage.HIRED).count();
             long jobRejected = jobApplications.stream()
-                    .filter(application -> application.getStatus() == ApplicationStatus.REJECTED).count();
+                    .filter(application -> stageOf(application) == ApplicationRecruitmentStage.REJECTED).count();
             double offerRate = jobApplications.isEmpty() ? 0 :
                     Math.round(jobOffered * 1000.0 / jobApplications.size()) / 10.0;
             return new JobEffectiveness(job.getId(), job.getTitle(), job.getStatus().name(),
                     jobApplications.size(), jobScreening, jobInterviewing, jobOffered, jobHired, jobRejected, offerRate);
         }).sorted(Comparator.comparingLong(JobEffectiveness::applications).reversed()).limit(8).toList();
 
-        List<InterviewItem> interviewCandidates = allApplications.stream()
-                .filter(application -> application.getStatus() == ApplicationStatus.INTERVIEWING)
-                .sorted(Comparator.comparing(Application::getUpdatedAt,
-                        Comparator.nullsLast(Comparator.naturalOrder())).reversed())
-                .limit(10)
-                .map(application -> new InterviewItem(
-                        application.getId(),
-                        application.getCandidateId(),
-                        application.getJob().getId(),
-                        application.getJob().getTitle(),
-                        application.getUpdatedAt() != null ? application.getUpdatedAt() : application.getAppliedAt(),
-                        "Đang ở vòng phỏng vấn"))
+        Instant upcomingFrom = Instant.now();
+        List<InterviewItem> interviewCandidates = interviewRepository.findUpcomingForRecruiter(
+                        recruiterUserId, InterviewStatus.SCHEDULED, upcomingFrom,
+                        upcomingFrom.plus(30, ChronoUnit.DAYS), jobId, PageRequest.of(0, 10))
+                .stream()
+                .map(interview -> new InterviewItem(
+                        interview.getApplication().getId(),
+                        interview.getApplication().getCandidateId(),
+                        interview.getApplication().getJob().getId(),
+                        interview.getApplication().getJob().getTitle(),
+                        interview.getScheduledAt(),
+                        interview.getRoundName()))
                 .toList();
 
-        List<ActivityItem> recentActivities = buildRecentActivities(allJobs, allApplications);
+        List<ActivityItem> recentActivities = buildRecentActivities(allJobs, allApplications, allJobs);
         List<AlertItem> alerts = buildAlerts(allJobs, allApplications, now);
         List<InsightItem> insights = buildInsights(allJobs, allApplications);
         ComparisonSummary comparison = buildComparison(allApplications, previousApplications);
@@ -182,8 +199,48 @@ public class RecruiterDashboardServiceImpl implements RecruiterDashboardService 
                 .toList();
     }
 
-    private List<ActivityItem> buildRecentActivities(List<Job> jobs, List<Application> applications) {
+    private String activityTitle(String action) {
+        return switch (action) {
+            case "APPLIED" -> "Hồ sơ mới";
+            case "STAGE_CHANGED", "STATUS_CHANGED" -> "Cập nhật giai đoạn";
+            case "INTERVIEW_SCHEDULED" -> "Đã lên lịch phỏng vấn";
+            case "INTERVIEW_COMPLETED" -> "Phỏng vấn hoàn tất";
+            case "OFFER_SENT" -> "Đã gửi Offer";
+            case "OFFER_ACCEPTANCE_RECORDED" -> "Ghi nhận chấp nhận Offer";
+            case "HIRED_CONFIRMED" -> "Xác nhận đã tuyển";
+            default -> action.replace('_', ' ').toLowerCase();
+        };
+    }
+
+    private ApplicationRecruitmentStage stageOf(Application application) {
+        return application.getRecruitmentStage() == null
+                ? ApplicationRecruitmentStage.fromLegacy(
+                        application.getStatus(), Boolean.TRUE.equals(application.getShortlisted()))
+                : application.getRecruitmentStage();
+    }
+
+    private boolean isOfferedStage(ApplicationRecruitmentStage stage) {
+        return stage == ApplicationRecruitmentStage.OFFERED
+                || stage == ApplicationRecruitmentStage.OFFER_ACCEPTED
+                || stage == ApplicationRecruitmentStage.OFFER_DECLINED
+                || stage == ApplicationRecruitmentStage.OFFER_EXPIRED
+                || stage == ApplicationRecruitmentStage.HIRED;
+    }
+
+    private List<ActivityItem> buildRecentActivities(
+            List<Job> jobs, List<Application> applications, List<Job> companyJobs) {
         List<ActivityItem> result = new ArrayList<>();
+        List<Long> jobIds = companyJobs.stream().map(Job::getId).toList();
+        if (!jobIds.isEmpty()) {
+            historyRepository.findRecentForJobs(jobIds, PageRequest.of(0, 12))
+                    .getContent()
+                    .forEach(history -> result.add(new ActivityItem(
+                            "APPLICATION",
+                            activityTitle(history.getAction()),
+                            "Hồ sơ #" + history.getApplication().getId() + " · "
+                                    + history.getApplication().getJob().getTitle(),
+                            history.getOccurredAt())));
+        }
         applications.stream()
                 .sorted(Comparator.comparing(Application::getAppliedAt).reversed())
                 .limit(6)
@@ -306,9 +363,9 @@ public class RecruiterDashboardServiceImpl implements RecruiterDashboardService 
         long currentCount = current.size();
         long previousCount = previous.size();
         long currentNew = current.stream()
-                .filter(application -> application.getStatus() == ApplicationStatus.PENDING).count();
+                .filter(application -> stageOf(application) == ApplicationRecruitmentStage.APPLIED).count();
         long previousNew = previous.stream()
-                .filter(application -> application.getStatus() == ApplicationStatus.PENDING).count();
+                .filter(application -> stageOf(application) == ApplicationRecruitmentStage.APPLIED).count();
         return new ComparisonSummary(
                 toCurrentPrevious(currentCount, previousCount),
                 toCurrentPrevious(currentNew, previousNew));

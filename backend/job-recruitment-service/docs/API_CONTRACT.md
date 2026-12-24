@@ -42,7 +42,7 @@ Tài liệu này mô tả các API Public (qua API Gateway `/api/**`), Internal 
 | `PATCH` | `/api/jobs/{id}/submit` | `RECRUITER` (chủ tin) | Gửi tin nháp sang hàng đợi kiểm duyệt (`DRAFT -> PENDING_REVIEW`). |
 | `PATCH` | `/api/jobs/{id}/close` | `RECRUITER` (chủ tin) | Đóng tin đang công khai (`PUBLISHED -> CLOSED`). |
 | `GET` | `/api/recruiter/jobs?page=0&size=20` | `RECRUITER` | Xem danh sách tin tuyển dụng của chính mình. |
-| `GET` | `/api/admin/jobs?status=PENDING_REVIEW&page=0&size=20` | `ADMIN` | Xem danh sách tin tuyển dụng theo trạng thái để kiểm duyệt. |
+| `GET` | `/api/admin/jobs?status=PENDING_REVIEW&keyword=...&riskLevel=HIGH_CAUTION&page=0&size=20` | `ADMIN` | Lọc tin tuyển dụng theo trạng thái, tiêu đề/tên công ty và mức rủi ro; các filter được áp dụng trong truy vấn DB trước phân trang. |
 | `PATCH` | `/api/admin/jobs/{id}/moderation` | `ADMIN` | Duyệt đăng (`PUBLISHED`) hoặc ẩn (`HIDDEN`) tin tuyển dụng. |
 
 ### 2.4. Tìm kiếm & Xem chi tiết JD công khai (Bước B7)
@@ -59,6 +59,59 @@ Tài liệu này mô tả các API Public (qua API Gateway `/api/**`), Internal 
 | `POST` | `/api/jobs/{id}/reports` | `CANDIDATE` | Gửi báo cáo tin đang `PUBLISHED` (`201 Created`). Chống spam 1 báo cáo `OPEN`/ứng viên/tin (`409 JOB_409_DUPLICATE_REPORT`), tự động tính lại `riskLevel` & `riskSignals`. |
 | `GET` | `/api/admin/reports?status=OPEN&page=0&size=20` | `ADMIN` | Danh sách báo cáo tin tuyển dụng (lọc theo `status`, phân trang). |
 | `PATCH` | `/api/admin/reports/{id}` | `ADMIN` | Cập nhật trạng thái báo cáo (`OPEN -> REVIEWED -> RESOLVED\|DISMISSED`), hỗ trợ cờ `hideJob=true` để ẩn tin (`HIDDEN`) và tự động tính lại rủi ro cho tin. |
+
+### 2.5.1. Job risk warning (5.1A)
+
+Risk assessment is rule-based support information, not a fraud verdict. It does
+not reject applications, hide jobs, lock companies, or expose report contents.
+No new endpoint is introduced; the values are part of existing job responses:
+
+| Endpoint | Access | Risk fields |
+|---|---|---|
+| `GET /api/jobs` and `GET /api/jobs/{slug}` | Public, including candidates | `riskLevel`, `riskSignals` on each `PublicJobResponse` |
+| `GET /api/recruiter/jobs`, `GET /api/recruiter/jobs/{id}/detail` | Authenticated recruiter, owner-scoped | `riskLevel`, `riskSignals` through existing recruiter job DTOs |
+| `GET /api/admin/jobs` | `ADMIN` | `riskLevel`, `riskSignals` through `JobResponse` |
+
+Admin list supports optional `status`, `keyword`, and `riskLevel` filters in the
+same server-side query. `riskLevel` is matched against the persisted enum before
+`page`/`size` are applied; it is not a post-pagination or in-memory list filter.
+The existing DB column is sufficient; no migration or materialized view is
+required.
+
+`riskLevel` is nullable in the Java response type; persisted jobs normally get
+`LOW` on creation. The stable enum values are `LOW`, `NEEDS_VERIFICATION`, and
+`HIGH_CAUTION`. `riskSignals` is a nullable Java list, normalized by the mapper
+to `[]` in job responses. Each entry is a short Vietnamese explanation; no
+structured `riskDetails` property is serialized by the current public DTO.
+
+```json
+{
+  "riskLevel": "HIGH_CAUTION",
+  "riskSignals": [
+    "Mô tả đề cập đến khoản phí, đặt cọc hoặc yêu cầu nạp/mua tài sản trước làm việc."
+  ]
+}
+```
+
+Current internal rule codes (not separate API fields) are `COMPANY_UNVERIFIED`,
+`MISSING_TAX_CODE`, `MISSING_VERIFICATION_LINK`, `FINANCIAL_REQUEST`,
+`SENSITIVE_INFORMATION_REQUEST`, `PERSONAL_EMAIL_CONTACT`,
+`UNREALISTIC_COMPENSATION`, `MULTIPLE_OPEN_REPORTS`,
+`SUSPICIOUS_TASK_SCHEME`, `RECRUITMENT_CHAIN`, and
+`JOB_DESCRIPTION_QUALITY`. The public explanation only conveys a caution and
+candidate recommendation. Recruiters can use the same text to identify JD
+details needing clarification; Admin responses do not include reporter identity,
+private report text, or admin notes. Missing company/JD context is treated
+conservatively and does not itself prove misconduct. Email providers such as
+Gmail, Zalo/Telegram usage, absent logos, and missing websites are not standalone
+fraud findings.
+
+Thresholds remain `0-1` LOW, `2-3` NEEDS_VERIFICATION, and `4+` HIGH_CAUTION.
+The service never labels a job as a scam based solely on this evaluation.
+Public list and detail return the same persisted assessment snapshot. The
+snapshot is refreshed on JD create/update, report create/moderation, relevant
+company verification updates, admin moderation, and recruiter reopen. No
+runtime risk query is performed per public job detail.
 
 ### 2.6. Ứng tuyển & Quản lý hồ sơ ứng tuyển (Bước B9)
 

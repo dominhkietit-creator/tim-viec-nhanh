@@ -4,6 +4,7 @@ import com.timviecnhanh.job.client.dto.CandidateContactDTO;
 import com.timviecnhanh.job.client.dto.CvSummaryDTO;
 import com.timviecnhanh.job.client.dto.DiscoverableCandidateDTO;
 import com.timviecnhanh.job.client.dto.SubscriptionQuotaDTO;
+import com.timviecnhanh.job.client.dto.CvSnapshotDTO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
@@ -99,6 +100,31 @@ public class StubExternalServiceGateway implements ExternalServiceGateway {
     }
 
     @Override
+    public com.timviecnhanh.job.client.dto.CandidateDiscoveryPageDTO searchDiscoverableCandidates(
+            String keyword,String position,String location,String workType,String education,
+            Boolean openToWork,String skillId,String sort,int page,int size) {
+        int safeSize=Math.min(Math.max(1,size),50);
+        int safePage=Math.max(0,page);
+        List<DiscoverableCandidateDTO> filtered=SAMPLE_CANDIDATES.stream()
+                .filter(c -> keyword==null || keyword.isBlank()
+                        || (c.getDesiredPosition()+" "+c.getDesiredLocation()+" "+c.getMajor())
+                        .toLowerCase(Locale.ROOT).contains(keyword.trim().toLowerCase(Locale.ROOT)))
+                .filter(c -> matchesIgnoreCase(c.getDesiredPosition(),position))
+                .filter(c -> matchesIgnoreCase(c.getDesiredLocation(),location))
+                .filter(c -> workType==null || workType.isBlank()
+                        || workType.equalsIgnoreCase(c.getDesiredWorkType()))
+                .filter(c -> education==null || education.isBlank()
+                        || education.equalsIgnoreCase(c.getEducationLevel()))
+                .filter(c -> skillId==null || skillId.isBlank())
+                .toList();
+        int from=Math.min(safePage*safeSize,filtered.size());
+        int to=Math.min(from+safeSize,filtered.size());
+        int totalPages=(filtered.size()+safeSize-1)/safeSize;
+        return new com.timviecnhanh.job.client.dto.CandidateDiscoveryPageDTO(
+                filtered.subList(from,to),safePage,safeSize,filtered.size(),totalPages);
+    }
+
+    @Override
     public CandidateContactDTO getCandidateContact(Long candidateUserId) {
         log.debug("[dev-stub] Trả thông tin liên hệ giả lập cho candidateUserId={}", candidateUserId);
         return CandidateContactDTO.builder()
@@ -109,6 +135,16 @@ public class StubExternalServiceGateway implements ExternalServiceGateway {
                 .university("Cao đẳng Công Thương TP.HCM (HITC)")
                 .major("Công nghệ Thông tin")
                 .build();
+    }
+
+    @Override
+    public Map<Long,String> getCandidateNames(List<Long> candidateUserIds) {
+        Map<Long,String> names=new HashMap<>();
+        for(Long candidateUserId:candidateUserIds) {
+            if(candidateUserId!=null)
+                names.put(candidateUserId,"Nguyễn Văn Demo #"+candidateUserId);
+        }
+        return names;
     }
 
     @Override
@@ -138,6 +174,31 @@ public class StubExternalServiceGateway implements ExternalServiceGateway {
     public boolean ownsCv(Long userId, Long cvId) {
         return SAMPLE_CANDIDATES.stream().anyMatch(candidate ->
                 candidate.getCandidateId().equals(userId) && candidate.getPrimaryCvId().equals(cvId));
+    }
+
+    @Override
+    public CvSnapshotDTO getCvSnapshot(Long cvId, Long candidateUserId, Integer expectedVersion) {
+        if (!ownsCv(candidateUserId, cvId)) return null;
+        return CvSnapshotDTO.builder()
+                .cvId(cvId)
+                .candidateId(candidateUserId)
+                .cvVersion(1)
+                .sourceType("BUILDER")
+                .templateId(1L)
+                .templateVersion("1")
+                .title("CV Thực tập sinh Java Spring Boot (Stub)")
+                .structuredContent(null)
+                .skills(List.of())
+                .totalExperienceMonths(6)
+                .projectCount(1)
+                .createdAt(Instant.now())
+                .updatedAt(Instant.now())
+                .build();
+    }
+
+    @Override
+    public byte[] downloadApplicationPdf(Long cvId, Long candidateUserId) {
+        return null;
     }
 
     private boolean matchesIgnoreCase(String value, String filter) {
