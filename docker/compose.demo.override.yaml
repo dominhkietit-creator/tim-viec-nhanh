@@ -1,0 +1,16 @@
+services:
+  mysql:
+    volumes:
+      - demo-mysql-data:/var/lib/mysql
+      - ./docker/mysql:/docker-entrypoint-initdb.d:ro
+  frontend:
+    ports:
+      - 127.0.0.1:${DEMO_FRONTEND_PORT:-3050}:3000
+  mailpit:
+    ports:
+      - 127.0.0.1:${DEMO_MAILPIT_PORT:-8050}:8025
+
+volumes:
+  mysql-data:
+  demo-mysql-data:
+    name: tvn-demo_mysql-data

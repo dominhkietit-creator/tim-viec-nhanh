@@ -63,6 +63,8 @@ services:
   auth-user-service:
     <<: *backend
     image: tim-viec-nhanh/auth-user-service:local
+    volumes:
+      - user-assets:/var/lib/tvn/assets
     build:
       context: ./backend
       args: {SERVICE: auth-user-service}
@@ -96,6 +98,8 @@ services:
   cv-service:
     <<: *backend
     image: tim-viec-nhanh/cv-service:local
+    volumes:
+      - user-assets:/var/lib/tvn/assets
     build:
       context: ./backend
       args: {SERVICE: cv-service}
@@ -115,6 +119,10 @@ services:
       <<: *backend-env
       SERVER_PORT: "8083"
       DB_URL: jdbc:mysql://mysql:3306/tvn_job_db?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+      OFFERS_MAIL_HOST: mailpit
+      OFFERS_MAIL_PORT: "1025"
+      OFFERS_MAIL_FROM: no-reply@tvn.example.test
+    networks: [app, mail]
 
   ai-service:
     <<: *backend
@@ -128,6 +136,7 @@ services:
       DB_URL: jdbc:mysql://mysql:3306/tvn_ai_db?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
       AI_MODE: ${AI_MODE:-RULES}
       AI_DAILY_REQUEST_LIMIT: ${AI_DAILY_REQUEST_LIMIT:-100}
+      AI_MATCHING_V2_ENABLED: ${AI_MATCHING_V2_ENABLED:-false}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-4-hydrogen}
 
@@ -164,6 +173,7 @@ services:
       CV_SERVICE_URL: http://cv-service:8082
       JOB_SERVICE_URL: http://job-recruitment-service:8083
       SUBSCRIPTION_SERVICE_URL: http://subscription-service:8085
+      AI_LOCAL_VOICE_ENABLED: ${AI_LOCAL_VOICE_ENABLED:-false}
       AI_SERVICE_URL: http://ai-service:8084
       SITE_URL: ${SITE_URL:-http://localhost:3000}
     ports:
@@ -185,3 +195,4 @@ networks:
 
 volumes:
   mysql-data:
+  user-assets:

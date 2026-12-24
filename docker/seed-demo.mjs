@@ -1,13 +1,36 @@
 import { randomBytes } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { appendFile, readFile } from "node:fs/promises";
 
-const envFile = new URL("../.env", import.meta.url);
+if (!process.argv.includes("--apply") || !process.argv.includes("--project=tvn-demo")) {
+  throw new Error("Refusing to seed the shared environment; require --apply --project=tvn-demo.");
+}
+
+const envFile = new URL("../.env.demo", import.meta.url);
 const envText = await readFile(envFile, "utf8");
 const env = Object.fromEntries(envText.split(/\r?\n/).filter((line) => /^[A-Z_]+=/.test(line)).map((line) => {
   const separator = line.indexOf("=");
   return [line.slice(0, separator), line.slice(separator + 1).trim().replace(/^(['"])(.*)\1$/, "$2")];
 }));
-const base = `http://127.0.0.1:${Number(env.FRONTEND_PORT || 3000)}`;
+const frontendPort = Number(env.DEMO_FRONTEND_PORT || 3050);
+if (frontendPort !== 3050) {
+  throw new Error("Demo fixture target must use its isolated frontend port 3050.");
+}
+for (const service of ["frontend", "mysql"]) {
+  const containers = execFileSync("docker", [
+    "ps", "-q",
+    "--filter", "label=com.docker.compose.project=tvn-demo",
+    "--filter", `label=com.docker.compose.service=${service}`,
+  ], { encoding: "utf8" }).trim();
+  if (!containers) {
+    throw new Error(`Refusing to seed without a running tvn-demo ${service} container.`);
+  }
+}
+const base = `http://127.0.0.1:${frontendPort}`;
+const includeAi = process.argv.includes("--include-ai");
+if (includeAi && env.AI_MODE !== "RULES") {
+  throw new Error("AI fixture calls require AI_MODE=RULES in .env.demo to prevent paid provider requests.");
+}
 const domain = "tvn.example.test";
 const marker = "Hồ sơ mẫu Tìm Việc Nhanh";
 function createDemoVerificationPdf() {
@@ -63,10 +86,10 @@ async function allPages(path, token) {
 
 async function ensureVerificationDocument(token) {
   const assets = await api("/api/companies/me/assets", { token });
-  if (assets.some((asset) => asset.kind === "VERIFICATION_DOCUMENT")) return;
+  if (assets.some((asset) => asset.fileName === "demo-not-legal-evidence.pdf")) return;
 
   const form = new FormData();
-  form.append("file", new Blob([demoVerificationPdf], { type: "application/pdf" }), "demo-verification.pdf");
+  form.append("file", new Blob([demoVerificationPdf], { type: "application/pdf" }), "demo-not-legal-evidence.pdf");
   const response = await fetch(`${base}/api/companies/me/assets?kind=VERIFICATION_DOCUMENT`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },
@@ -81,12 +104,18 @@ async function ensureVerificationDocument(token) {
 
 const locations = ["TP. Hồ Chí Minh", "Hà Nội", "Đà Nẵng", "Cần Thơ", "Hải Phòng", "Bình Dương"];
 const companies = [
-  ["Mây Sông", "Nền tảng quản lý vận tải"], ["Đồi Thông", "Giáo dục trực tuyến"],
-  ["Lam Cảng", "Logistics"], ["Vườn Mã", "Phần mềm quản trị"],
-  ["Hải Đăng Số", "Phân tích dữ liệu"], ["Sao Giấy", "Thương mại điện tử"],
-  ["An Dương Lab", "Hạ tầng đám mây"], ["Mộc Bản", "Thiết kế sản phẩm"],
-  ["Cánh Diều Data", "Phân tích bán lẻ"], ["Mạch Nguồn", "Dịch vụ công nghệ"],
-  ["Sen Lam", "Ứng dụng di động"], ["Gió Biển Studio", "Sản phẩm số"],
+  ["Công ty TNHH Công nghệ VietCloud", "Nền tảng quản lý vận tải"],
+  ["Công ty CP Giáo dục Số EduNext", "Giáo dục trực tuyến"],
+  ["Đông Dương Logistics Tech", "Logistics"],
+  ["Công ty CP Phần mềm Sài Gòn Tech", "Phần mềm quản trị"],
+  ["Hòa Bình Data Analytics", "Phân tích dữ liệu"],
+  ["Tân Tiến E-Commerce", "Thương mại điện tử"],
+  ["An Dương Cloud Systems", "Hạ tầng đám mây"],
+  ["Hoàng Gia Product Lab", "Thiết kế sản phẩm"],
+  ["Minh Khang Retail Data", "Phân tích bán lẻ"],
+  ["Bình Minh FinTech JSC", "Dịch vụ công nghệ"],
+  ["Phương Đông Mobile Tech", "Ứng dụng di động"],
+  ["Nam Việt Software Studio", "Sản phẩm số"],
 ];
 const tracks = [
   ["Backend Java", "phát triển API quản lý đơn hàng và tích hợp hệ thống", ["Java", "Spring Boot", "MySQL"]],
@@ -143,11 +172,11 @@ try {
     let company = await api("/api/companies/me", { token: recruiter, allow: [404] });
     if (!company) company = await api("/api/companies", {
       token: recruiter, method: "POST",
-      body: { name: `${name} (Mẫu)`, taxCode: `99000000${number}`, website, industry, companySize: index % 2 ? "20–50 nhân sự" : "50–150 nhân sự", address: location, description: `${marker}. Doanh nghiệp giả lập trong lĩnh vực ${industry.toLowerCase()}.` },
+      body: { name, taxCode: `99000000${number}`, website, industry, companySize: index % 2 ? "20–50 nhân sự" : "50–150 nhân sự", address: location, description: `${marker}. Doanh nghiệp hoạt động trong lĩnh vực ${industry.toLowerCase()}.` },
     });
     if (company.website !== website) throw new Error(`Tài khoản tuyển dụng ${number} đang gắn với doanh nghiệp khác`);
+    await ensureVerificationDocument(recruiter);
     if (company.verificationStatus === "UNVERIFIED") {
-      await ensureVerificationDocument(recruiter);
       company = await api("/api/companies/me/verification", { token: recruiter, method: "POST" });
     }
     if (company.verificationStatus === "PENDING") {
@@ -227,7 +256,7 @@ try {
       }
       applicationCount++;
     }
-    if (index < 8 && sampleJobs.length) {
+    if (includeAi && index < 8 && sampleJobs.length) {
       const [job] = sampleJobs;
       await api(`/api/ai/cvs/${cv.id}/analyze`, { token: candidate, method: "POST", key: `seed-analysis-${cv.id}-v${cv.version}` });
       await api(`/api/ai/cvs/${cv.id}/matches/${job.id}`, { token: candidate, method: "POST" });

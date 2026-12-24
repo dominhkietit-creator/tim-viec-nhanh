@@ -3,6 +3,30 @@ setlocal
 set "TVN_DOCKER_ROOT=%~dp0"
 pushd "%TVN_DOCKER_ROOT%" || exit /b 1
 
+if /i "%~1"=="--help" goto help
+set "TVN_REBUILD="
+set "TVN_ALLOW_AI_CHANGE="
+set "TVN_START_EXISTING="
+set "TVN_STATUS="
+
+if not "%~1"=="" (
+  if /i "%~1"=="--start-existing" (
+    if not "%~2"=="" goto usage_error
+    set "TVN_START_EXISTING=1"
+  ) else if /i "%~1"=="--status" (
+    if not "%~2"=="" goto usage_error
+    set "TVN_STATUS=1"
+  ) else if /i "%~1"=="--rebuild" (
+    if "%~2"=="" goto usage_error
+    set "TVN_REBUILD=%~2"
+    if /i "%~3"=="--allow-ai-change" set "TVN_ALLOW_AI_CHANGE=1"
+    if not "%~3"=="" if /i not "%~3"=="--allow-ai-change" goto usage_error
+    if not "%~4"=="" goto usage_error
+  ) else (
+    goto usage_error
+  )
+)
+
 where docker >nul 2>&1
 if errorlevel 1 (
   echo Chua tim thay Docker CLI. Hay cai Docker Desktop va thu lai.
@@ -34,8 +58,10 @@ if errorlevel 1 (
   goto failed
 )
 
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%TVN_DOCKER_ROOT%docker\Initialize-LocalEnvironment.ps1" -ProjectRoot "%TVN_DOCKER_ROOT%."
-if errorlevel 1 goto failed
+if not defined TVN_STATUS (
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%TVN_DOCKER_ROOT%docker\Initialize-LocalEnvironment.ps1" -ProjectRoot "%TVN_DOCKER_ROOT%."
+  if errorlevel 1 goto failed
+)
 
 rem Compose gives inherited process variables precedence over .env; use the local file.
 set "MYSQL_PASSWORD="
@@ -70,19 +96,39 @@ if errorlevel 1 (
   goto failed
 )
 
-echo Dang build va khoi dong du an. Lan dau can Internet va co the mat vai phut.
-docker compose --env-file "%TVN_DOCKER_ROOT%.env" up -d --build --wait --wait-timeout 600
+if defined TVN_STATUS (
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%TVN_DOCKER_ROOT%docker\Start-SharedEnvironment.ps1" -Status
+) else if defined TVN_START_EXISTING (
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%TVN_DOCKER_ROOT%docker\Start-SharedEnvironment.ps1" -StartExisting
+) else if defined TVN_REBUILD (
+  if defined TVN_ALLOW_AI_CHANGE (
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%TVN_DOCKER_ROOT%docker\Start-SharedEnvironment.ps1" -RebuildService "%TVN_REBUILD%" -AllowAiChange
+  ) else (
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%TVN_DOCKER_ROOT%docker\Start-SharedEnvironment.ps1" -RebuildService "%TVN_REBUILD%"
+  )
+) else (
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%TVN_DOCKER_ROOT%docker\Start-SharedEnvironment.ps1"
+)
 if errorlevel 1 goto failed
 
-echo.
-echo Trang thai container:
-docker compose --env-file "%TVN_DOCKER_ROOT%.env" ps -a
-for /f "tokens=2 delims=:" %%P in ('docker compose --env-file "%TVN_DOCKER_ROOT%.env" port frontend 3000') do set "TVN_FRONTEND_PORT=%%P"
-echo.
-echo Frontend: http://localhost:%TVN_FRONTEND_PORT%
-echo Mailpit: http://localhost:8025
+if defined TVN_STATUS goto done_ok
 echo Thong tin dang nhap local duoc luu trong file .env (khong chia se file nay).
-echo Cac lan sau chay lai start-docker.cmd de ap dung thay doi.
+:done_ok
+popd
+exit /b 0
+
+:usage_error
+echo Usage: start-docker.cmd [--status ^| --start-existing ^| --rebuild service^|all [--allow-ai-change]]
+goto failed
+
+:help
+echo Usage: start-docker.cmd [--status ^| --start-existing ^| --rebuild service^|all [--allow-ai-change]]
+echo Services: frontend, auth-user-service, cv-service, job-recruitment-service, ai-service, subscription-service
+echo   --status          Read-only check of Docker Engine, WSL, images, and FRESH/STALE status.
+echo   --start-existing  Start using existing local images only (--no-build --pull never); never rebuilds AI.
+echo   --rebuild svc     Rebuild and recreate only the selected service (never touches AI unless approved).
+echo Normal startup reuses existing images, builds missing non-AI images, and blocks if AI source is newer than its image.
+echo AI rebuilds require owner approval and the explicit --allow-ai-change flag.
 popd
 exit /b 0
 
