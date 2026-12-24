@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AudioLines, Bot, LoaderCircle } from "lucide-react";
+import { AlertCircle, AudioLines, Clock, LoaderCircle, Mic, PhoneOff, ShieldCheck } from "lucide-react";
 import { apiRequest } from "@/lib/apiClient";
+import { classifyMicError, formatElapsedSeconds, getVoiceStateMeta } from "@/lib/interview-room-helpers";
 
 const endpoint = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
 const duration = 5 * 60_000;
@@ -68,7 +69,10 @@ export default function LiveInterview({ accessToken, cvId, job, consent, intervi
   const active = useRef(null);
   const [phase, setPhase] = useState("idle");
   const [message, setMessage] = useState("");
+  const [errorDetail, setErrorDetail] = useState(null);
   const [speaking, setSpeaking] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [confirmExit, setConfirmExit] = useState(false);
   const ready = Boolean(consent && cvId && job);
 
   useEffect(() => () => {
@@ -77,13 +81,24 @@ export default function LiveInterview({ accessToken, cvId, job, consent, intervi
     dispose(call);
   }, []);
 
-  function end(call, detail) {
+  useEffect(() => {
+    if (phase !== "live") return undefined;
+    const id = setInterval(() => {
+      setElapsedSeconds((sec) => sec + 1);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [phase]);
+
+  function end(call, detail, errObj = null) {
     if (active.current !== call) return;
     active.current = null;
     dispose(call);
     setSpeaking(false);
+    setConfirmExit(false);
+    setElapsedSeconds(0);
     setPhase("idle");
-    setMessage(detail);
+    setMessage(detail || "");
+    setErrorDetail(errObj);
   }
 
   async function start() {
@@ -93,6 +108,8 @@ export default function LiveInterview({ accessToken, cvId, job, consent, intervi
       onSpeaking: (value) => { if (active.current === call) setSpeaking(value); },
     };
     active.current = call;
+    setErrorDetail(null);
+    setElapsedSeconds(0);
     setPhase("connecting");
     setMessage("Đang kết nối…");
     try {
@@ -168,30 +185,173 @@ export default function LiveInterview({ accessToken, cvId, job, consent, intervi
         }
       };
     } catch (error) {
-      end(call, error.name === "NotAllowedError" ? "Hãy cấp quyền sử dụng micro để bắt đầu." : error.message);
+      const classified = classifyMicError(error);
+      end(call, classified.message, classified);
     }
   }
 
+  const stateMeta = getVoiceStateMeta(phase, speaking);
+
   if (phase !== "idle") {
-    const label = phase === "connecting" ? "Đang kết nối" : speaking ? "AI đang nói" : "AI đang nghe";
-    const Icon = phase === "connecting" ? LoaderCircle : speaking ? AudioLines : Bot;
-    return <div className="st-ai-result grid justify-items-center gap-4 py-6">
-      <div role="status" aria-label={label} title={label}
-        className={`grid size-24 place-items-center rounded-full text-emerald-900 ${speaking ? "bg-emerald-200 ring-4 ring-emerald-100" : "bg-emerald-50"}`}>
-        <Icon aria-hidden="true" className={`size-11 ${speaking ? "motion-safe:animate-pulse" : phase === "connecting" ? "motion-safe:animate-spin" : ""}`} />
+    return (
+      <div className="flex flex-col items-center gap-5 rounded-2xl border border-indigo-200/80 bg-gradient-to-b from-indigo-50/40 to-white px-6 py-8 text-center">
+        {/* Session Status & Real Elapsed Timer */}
+        <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-bold ${
+              stateMeta.tone === "indigo"
+                ? "border-indigo-200 bg-indigo-50 text-indigo-800"
+                : stateMeta.tone === "emerald"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                : "border-sky-200 bg-sky-50 text-sky-800"
+            }`}
+          >
+            {phase === "connecting" ? (
+              <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            ) : speaking ? (
+              <AudioLines className="size-3.5" aria-hidden="true" />
+            ) : (
+              <Mic className="size-3.5" aria-hidden="true" />
+            )}
+            <span>{stateMeta.label}</span>
+          </span>
+          {phase === "live" && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 font-bold tabular-nums text-slate-700">
+              <Clock className="size-3.5 text-slate-400" aria-hidden="true" />
+              <span>{formatElapsedSeconds(elapsedSeconds)} / 05:00</span>
+            </span>
+          )}
+        </div>
+
+        {/* Mascot Focal Ring (neutral state ring, NO fake audio waveform) */}
+        <div
+          role="status"
+          aria-label={stateMeta.label}
+          className={`relative grid size-28 place-items-center rounded-full border bg-white p-2 transition-all motion-reduce:transition-none ${
+            speaking
+              ? "border-indigo-300 ring-8 ring-indigo-100 motion-safe:animate-pulse"
+              : phase === "connecting"
+              ? "border-sky-300 ring-4 ring-sky-100"
+              : "border-emerald-300 ring-8 ring-emerald-50"
+          }`}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/hero-ai-mascot.webp"
+            alt="Trợ lý phỏng vấn AI Tìm Việc Nhanh"
+            width={84}
+            height={84}
+            className="size-full object-cover scale-110"
+          />
+        </div>
+
+        <div className="space-y-1 max-w-md">
+          <p className="text-base font-extrabold text-[#12263F]">{stateMeta.label}</p>
+          <p className="text-xs leading-relaxed text-slate-600">{message || stateMeta.sublabel}</p>
+        </div>
+
+        {confirmExit ? (
+          <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-950">
+            <span className="font-semibold">Bạn chắc chắn muốn kết thúc phiên phỏng vấn giọng nói này?</span>
+            <button
+              type="button"
+              onClick={() => end(active.current, "Đã kết thúc cuộc gọi.")}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-red-600 px-3.5 py-1.5 font-bold text-white hover:bg-red-700 cursor-pointer"
+            >
+              <PhoneOff className="size-3.5" aria-hidden="true" />
+              Kết thúc ngay
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmExit(false)}
+              className="inline-flex min-h-[34px] items-center rounded-full border border-slate-300 bg-white px-3.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              Tiếp tục nói
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmExit(true)}
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-red-200 bg-red-50 px-5 py-2 text-xs font-bold text-red-700 transition-colors hover:bg-red-600 hover:text-white cursor-pointer"
+          >
+            <PhoneOff className="size-4" aria-hidden="true" />
+            Kết thúc cuộc gọi
+          </button>
+        )}
       </div>
-      <button type="button" className="st-primary" onClick={() => end(active.current, "Đã kết thúc cuộc gọi.")}>Kết thúc cuộc gọi</button>
-    </div>;
+    );
   }
 
   return (
-    <div className="st-ai-result">
-      <h3 className="font-semibold">Gọi phỏng vấn thử với AI</h3>
-      <p className="text-sm">Gemini nhận nội dung CV, tin tuyển dụng và âm thanh từ micro. Mỗi lần cấp phiên gọi dùng 1 lượt phỏng vấn, tối đa 5 phút.</p>
-      {!ready && <p className="text-sm">Hãy chọn CV và tin tuyển dụng, rồi bật quyền cho phép AI phân tích CV trong mục Góp ý CV.</p>}
-      {remaining === 0 && <p className="text-sm font-medium">Bạn đã hết lượt phỏng vấn AI trong tháng.</p>}
-      <button type="button" className="st-primary" disabled={!ready || remaining === 0} onClick={start}>Bắt đầu với tin đã chọn</button>
-      <p role="status">{message}</p>
+    <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/60 p-5">
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-2xl border border-indigo-100 bg-white p-1.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/hero-ai-mascot.webp"
+            alt="Linh vật Trợ lý phỏng vấn giọng nói"
+            width={48}
+            height={48}
+            className="size-full object-cover scale-110"
+          />
+        </div>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-base font-extrabold text-[#12263F]">Phỏng vấn giọng nói trực tiếp (Gemini Live)</h3>
+            <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
+              Yêu cầu Micro
+            </span>
+          </div>
+          <p className="text-xs leading-relaxed text-slate-600">
+            Trò chuyện trực tiếp bằng tiếng Việt với AI theo CV và tin tuyển dụng đã chọn. Phiên tối đa 5 phút và sử dụng 1 lượt phỏng vấn trong tháng.
+          </p>
+        </div>
+      </div>
+
+      <div className="flex items-start gap-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5 text-[11px] text-slate-600">
+        <ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden="true" />
+        <span>Micro chỉ được bật khi bạn chủ động bấm bắt đầu và tự động giải phóng ngay khi kết thúc hoặc rời trang.</span>
+      </div>
+
+      {!ready && (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
+          Hãy chọn CV, tin tuyển dụng và bật quyền cho phép AI phân tích CV trước khi bắt đầu.
+        </p>
+      )}
+      {remaining === 0 && (
+        <p className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-800">
+          Bạn đã hết lượt phỏng vấn AI trong tháng này.
+        </p>
+      )}
+
+      {errorDetail && (
+        <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50/80 p-3.5 text-xs text-red-950">
+          <AlertCircle className="mt-0.5 size-4 shrink-0 text-red-600" aria-hidden="true" />
+          <div className="space-y-0.5">
+            <p className="font-extrabold">{errorDetail.title}</p>
+            <p className="leading-relaxed opacity-90">{errorDetail.message}</p>
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          disabled={!ready || remaining === 0}
+          onClick={start}
+          className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-indigo-600 px-5 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+        >
+          <Mic className="size-4" aria-hidden="true" />
+          Bắt đầu luyện phỏng vấn giọng nói
+        </button>
+      </div>
+
+      {message && !errorDetail && (
+        <p role="status" className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700">
+          {message}
+        </p>
+      )}
     </div>
   );
 }

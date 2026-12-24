@@ -18,6 +18,26 @@ export function loadAdminCompanyAssets(session, companyId) {
   return apiRequest(`/api/admin/companies/${companyId}/assets`, { session });
 }
 
+export function loadMyCompanyCompleteness(session) {
+  return apiRequest("/api/companies/me/profile-completeness", { session });
+}
+
+export function loadMyCompanyTrustSignals(session) {
+  return apiRequest("/api/companies/me/trust-signals", { session });
+}
+
+export function loadMyCompanyVerificationHistory(session, page = 0, size = 20) {
+  return apiRequest(`/api/companies/me/verification-history?page=${page}&size=${size}`, { session });
+}
+
+export function loadAdminVerificationStats(session) {
+  return apiRequest("/api/admin/companies/verification-stats", { session });
+}
+
+export function loadAdminCompanyVerificationHistory(session, companyId, page = 0, size = 20) {
+  return apiRequest(`/api/admin/companies/${companyId}/verification-history?page=${page}&size=${size}`, { session });
+}
+
 export async function downloadCompanyAsset(session, path, fileName) {
   const fetchAsset = (token) =>
     fetch(path, {

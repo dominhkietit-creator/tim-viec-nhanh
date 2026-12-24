@@ -290,6 +290,7 @@
 
 .workspace {
   min-height: 100vh;
+  min-width: 0;
   margin-left: var(--portal-sidebar);
   transition: margin-left var(--motion-normal) var(--ease-out);
 }
@@ -717,7 +718,7 @@
 
 @keyframes content-in {
   from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  to { opacity: 1; transform: none; }
 }
 
 @keyframes drawer-in {
@@ -745,6 +746,7 @@
 }
 
 @media (max-width: 767px) {
+  .headerEnd > span { display: none; }
   .main { min-height: calc(100vh - 3.85rem); padding: 1.2rem 0.9rem 2rem; }
   .loadingStats { grid-template-columns: 1fr; gap: 0.6rem; }
   .loadingStats i { height: 4.5rem; }

@@ -1,16 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Bookmark, CalendarCheck, CalendarClock, CheckSquare, ChevronLeft, ChevronRight,
-  Columns3, Cpu, Download, Eye, FileText, Gift, GraduationCap, GripVertical,
-  History, List, Mail, Phone, Save, Star, Users, X,
+  Bookmark, CalendarCheck, CalendarClock, CheckSquare, Columns3, Eye, Gift, GripVertical,
+  List, Users, X,
 } from "lucide-react";
 import {
-  Alert, Avatar, Badge, Button, Card, Modal, PageHeader, PortalConfirmModal,
-  PortalDrawer, PortalEmptyState, PortalErrorState, PortalPagination,
-  PortalSearchInput, PortalSkeleton, PortalStatCard, PortalTimeline, Select,
-  StatusBadge, Table, Td, Textarea, Th,
+  Avatar, Badge, Button, Card, Modal, PageHeader, PortalConfirmModal,
+  PortalEmptyState, PortalPagination, PortalSearchInput, PortalStatCard,
+  Select, StatusBadge, Table, Td, Textarea, Th,
 } from "@/components/portal-ui";
 import motion from "@/components/portal-motion.module.css";
 import {
@@ -18,7 +16,15 @@ import {
   loadApplicationDetail, bulkUpdateApplications, downloadApplicationCv, toast,
 } from "@/lib/store";
 import { useSession } from "@/lib/hooks";
-import { APP_STATUS, formatDate, formatDateTime } from "@/lib/format";
+import { APP_STATUS, RECRUITMENT_STAGE, formatDate } from "@/lib/format";
+import { AtsCandidateDrawer } from "@/components/ats-candidate-drawer";
+import {
+  canDragAtsCard,
+  computeAtsKpis,
+  matchesAtsStageFilter,
+  resolveKanbanColumnKey,
+  resolveRecruitmentStage,
+} from "@/lib/ats-workflow";
 
 const PAGE_SIZE = 10;
 
@@ -33,16 +39,14 @@ const KANBAN_COLUMNS = [
   { key: "SCREENING", label: "Sàng lọc", status: "REVIEWED", shortlisted: false, tone: "border-t-sky-500" },
   { key: "SHORTLISTED", label: "Danh sách tiềm năng", status: "REVIEWED", shortlisted: true, tone: "border-t-amber-500" },
   { key: "INTERVIEWING", label: "Phỏng vấn", status: "INTERVIEWING", shortlisted: null, tone: "border-t-indigo-500" },
-  { key: "OFFERED", label: "Đề nghị tuyển dụng", status: "OFFERED", shortlisted: null, tone: "border-t-emerald-500" },
+  { key: "OFFERED", label: "Đề nghị tuyển dụng", status: "OFFERED", shortlisted: null, tone: "border-t-violet-500" },
+  { key: "HIRED", label: "Đã tuyển", status: null, shortlisted: null, readOnly: true, tone: "border-t-emerald-500" },
   { key: "REJECTED", label: "Từ chối", status: "REJECTED", shortlisted: null, tone: "border-t-rose-500" },
+  { key: "WITHDRAWN", label: "Ứng viên rút đơn", status: null, shortlisted: null, readOnly: true, tone: "border-t-slate-300" },
 ];
 
 function columnKeyOf(app) {
-  if (app.status === "PENDING") return "NEW";
-  if (app.status === "REVIEWED") return app.shortlisted ? "SHORTLISTED" : "SCREENING";
-  if (app.status === "INTERVIEWING") return "INTERVIEWING";
-  if (app.status === "OFFERED") return "OFFERED";
-  return "REJECTED";
+  return resolveKanbanColumnKey(app);
 }
 
 function canTransitionStatus(fromStatus, toStatus) {
@@ -57,7 +61,6 @@ export default function RecruiterApplications() {
   const session = useSession();
   const jobs = useStore((s) => s.jobs);
   const apps = useStore((s) => s.applications);
-  const cvs = useStore((s) => s.cvs);
 
   const [viewMode, setViewMode] = useState("table"); // "table" | "kanban"
   const [jobId, setJobId] = useState(() => {
@@ -74,6 +77,7 @@ export default function RecruiterApplications() {
   const [sortBy, setSortBy] = useState("newest");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
 
   // Selection for controlled bulk actions
   const [selectedIds, setSelectedIds] = useState([]);
@@ -82,14 +86,22 @@ export default function RecruiterApplications() {
   const [bulkNote, setBulkNote] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
 
-  // Detail drawer state
+  // Detail drawer state (supports deep-link ?app={applicationId} from Interviews/Offers)
+  const [deepLinkAppId] = useState(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = new URLSearchParams(window.location.search).get("app");
+      const parsed = Number(raw);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    } catch {
+      return null;
+    }
+  });
+  const [deepLinkConsumed, setDeepLinkConsumed] = useState(false);
   const [activeAppId, setActiveAppId] = useState(null);
   const [detailData, setDetailData] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
-  const [notesDraft, setNotesDraft] = useState("");
-  const [ratingDraft, setRatingDraft] = useState(0);
-  const [savingAts, setSavingAts] = useState(false);
   const [downloadingCv, setDownloadingCv] = useState(false);
 
   // Status change & Kanban drag state
@@ -106,15 +118,17 @@ export default function RecruiterApplications() {
 
   const mine = useMemo(() => {
     const ids = new Set(myJobs.map((j) => j.id));
-    return apps.filter((a) => ids.has(a.jobId) && a.status !== "WITHDRAWN");
+    return apps.filter((a) => ids.has(a.jobId));
   }, [apps, myJobs]);
+
+  const kpis = useMemo(() => computeAtsKpis(mine), [mine]);
 
   const filtered = useMemo(() => {
     const keyword = q.trim().toLowerCase();
     const minR = Number(minRating) || 0;
     const list = mine.filter((a) => {
       if (jobId && String(a.jobId) !== jobId) return false;
-      if (statusFilter !== "ALL" && a.status !== statusFilter) return false;
+      if (!matchesAtsStageFilter(a, statusFilter)) return false;
       if (shortlistOnly && !a.shortlisted) return false;
       if (minR > 0 && (a.rating || 0) < minR) return false;
       if (!keyword) return true;
@@ -140,25 +154,35 @@ export default function RecruiterApplications() {
     [mine, activeAppId]
   );
 
-  const openDetail = async (app) => {
+  const detailSeqRef = useRef(0);
+
+  const openDetail = useCallback(async (app) => {
+    const seq = ++detailSeqRef.current;
     setActiveAppId(app.id);
-    setNotesDraft(app.internalNotes || "");
-    setRatingDraft(app.rating || 0);
     setDetailData(null);
     setDetailError("");
     setDetailLoading(true);
     const res = await loadApplicationDetail(app.id);
+    if (seq !== detailSeqRef.current) return;
     setDetailLoading(false);
     if (res.ok) {
       setDetailData(res.detail);
-      if (res.detail?.application) {
-        setNotesDraft(res.detail.application.internalNotes || "");
-        setRatingDraft(res.detail.application.rating || 0);
-      }
     } else {
       setDetailError(res.error || "Không thể tải chi tiết ứng viên.");
     }
-  };
+  }, []);
+
+  // Auto-open Candidate Detail Drawer when deep-linked via /recruiter/applications?app={id}
+  useEffect(() => {
+    if (!deepLinkAppId || deepLinkConsumed || mine.length === 0) return undefined;
+    const match = mine.find((a) => Number(a.id) === deepLinkAppId);
+    if (!match) return undefined;
+    const timer = window.setTimeout(() => {
+      setDeepLinkConsumed(true);
+      void openDetail(match);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [deepLinkAppId, deepLinkConsumed, mine, openDetail]);
 
   const changeStatus = async (application, status) => {
     if (busyAppId !== null) return false;
@@ -208,7 +232,7 @@ export default function RecruiterApplications() {
     const currentColKey = columnKeyOf(app);
     if (currentColKey === targetCol.key) return;
 
-    if (!canTransitionStatus(app.status, targetCol.status)) {
+    if (targetCol.readOnly || !canDragAtsCard(app) || !targetCol.status || !canTransitionStatus(app.status, targetCol.status)) {
       toast(
         `Không thể chuyển trực tiếp từ "${APP_STATUS[app.status]?.label || app.status}" sang "${targetCol.label}" theo quy trình nghiệp vụ.`,
         "warning"
@@ -280,9 +304,9 @@ export default function RecruiterApplications() {
   return (
     <>
       <PageHeader
-        eyebrow="Applicant Tracking System (ATS)"
+        eyebrow="Quản lý tuyển dụng (ATS)"
         title="Quản lý hồ sơ ứng tuyển"
-        description="Quy trình chuẩn: Mới ứng tuyển → Sàng lọc → Danh sách tiềm năng → Phỏng vấn → Đề nghị / Đã tuyển hoặc Từ chối. Quyết định tuyển dụng luôn thuộc về bạn."
+        description="Theo dõi ứng viên theo từng giai đoạn tuyển dụng. Quyết định tuyển dụng luôn thuộc về bạn."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1" role="group" aria-label="Chế độ hiển thị">
@@ -291,71 +315,111 @@ export default function RecruiterApplications() {
                 onClick={() => setViewMode("table")}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${viewMode === "table" ? "bg-primary-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
               >
-                <List className="size-3.5" aria-hidden="true" /> Table View
+                <List className="size-3.5" aria-hidden="true" /> Danh sách
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode("kanban")}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${viewMode === "kanban" ? "bg-primary-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
               >
-                <Columns3 className="size-3.5" aria-hidden="true" /> Kanban View
+                <Columns3 className="size-3.5" aria-hidden="true" /> Bảng Kanban
               </button>
             </div>
-            <Button size="sm" variant="secondary" icon={CalendarClock} href="/recruiter/dashboard">
+            <Button size="sm" variant="secondary" icon={CalendarClock} href="/recruiter/interviews">
               Lịch phỏng vấn
+            </Button>
+            <Button size="sm" variant="secondary" icon={Gift} href="/recruiter/offers">
+              Quản lý Offer
             </Button>
           </div>
         }
       />
 
-      <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <PortalStatCard icon={Users} label="Tổng hồ sơ" value={mine.length} hint={`${mine.filter((a) => a.status === "PENDING").length} hồ sơ mới`} />
-        <PortalStatCard icon={Bookmark} label="Danh sách tiềm năng" value={mine.filter((a) => a.shortlisted).length} hint="Ứng viên đã gắn sao" tone="primary" />
-        <PortalStatCard icon={CalendarCheck} label="Đang phỏng vấn" value={mine.filter((a) => a.status === "INTERVIEWING").length} hint="Sẵn sàng lên lịch phỏng vấn" />
-        <PortalStatCard icon={Gift} label="Đề nghị / Đã tuyển" value={mine.filter((a) => a.status === "OFFERED").length} hint={`${mine.filter((a) => a.status === "REJECTED").length} đã từ chối`} tone="success" />
+      {/* Compact single-row KPI strip so Kanban starts immediately above the fold */}
+      <div className="mb-3 flex flex-wrap items-center gap-2" role="region" aria-label="Thống kê nhanh hồ sơ">
+        {[
+          { key: "ALL", label: "Tổng hồ sơ", value: kpis.total, tone: "border-slate-200 bg-white text-slate-900" },
+          { key: "PENDING", label: "Mới", value: kpis.applied, tone: "border-sky-200 bg-sky-50/70 text-sky-900" },
+          { key: "INTERVIEWING", label: "Phỏng vấn", value: kpis.interviewing, tone: "border-indigo-200 bg-indigo-50/70 text-indigo-900" },
+          { key: "OFFERED", label: "Đề nghị", value: kpis.offered, tone: "border-violet-200 bg-violet-50/70 text-violet-900" },
+          { key: "HIRED", label: "Đã tuyển", value: kpis.hired, tone: "border-emerald-200 bg-emerald-50/70 text-emerald-900" },
+          { key: "REJECTED", label: "Từ chối", value: kpis.rejected, tone: "border-rose-200 bg-rose-50/70 text-rose-900" },
+          { key: "WITHDRAWN", label: "Ứng viên rút", value: kpis.withdrawn, tone: "border-slate-200 bg-slate-50 text-slate-700" },
+        ].map((item) => {
+          const active = statusFilter === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => { setStatusFilter(item.key); setPage(0); }}
+              className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition-all focus-visible:outline-2 focus-visible:outline-primary-600 ${item.tone} ${active ? "ring-2 ring-primary-500/40" : "hover:border-slate-300"}`}
+            >
+              <span className="text-slate-600">{item.label}</span>
+              <strong className={`text-sm font-bold ${motion.tabular}`}>{item.value}</strong>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => { setShortlistOnly((v) => !v); setPage(0); }}
+          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all focus-visible:outline-2 focus-visible:outline-primary-600 ${
+            shortlistOnly
+              ? "border-amber-400 bg-amber-50 text-amber-900 ring-2 ring-amber-300/50"
+              : "border-slate-200 bg-white text-slate-600 hover:border-amber-300"
+          }`}
+        >
+          <Bookmark className="size-3.5 text-amber-500" aria-hidden="true" />
+          Tiềm năng <strong className={motion.tabular}>{kpis.shortlisted}</strong>
+        </button>
       </div>
 
-      <Card className="mb-5 p-4">
-        <div className="flex flex-wrap items-end gap-3">
+      {/* Compact 1-line primary filter bar + collapsible advanced filters */}
+      <Card className="mb-4 p-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <PortalSearchInput
-            className="min-w-52 flex-1"
+            className="min-w-48 flex-1"
             ariaLabel="Tìm hồ sơ ứng tuyển"
             value={q}
             onChange={(val) => { setQ(val); setPage(0); }}
-            placeholder="Tìm tên ứng viên, #ID, vị trí, ghi chú…"
+            placeholder="Tìm ứng viên, vị trí, ghi chú…"
           />
-          <Select wrapperClassName="w-56 max-w-full" aria-label="Lọc theo tin tuyển dụng" value={jobId} onChange={(e) => { setJobId(e.target.value); setPage(0); }}>
+          <Select wrapperClassName="w-52 max-w-full" aria-label="Lọc theo tin tuyển dụng" value={jobId} onChange={(e) => { setJobId(e.target.value); setPage(0); }}>
             <option value="">Tất cả tin tuyển dụng</option>
             {myJobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
           </Select>
-          <Select wrapperClassName="w-40" aria-label="Lọc theo trạng thái" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }}>
+          <Select wrapperClassName="w-44 max-w-full" aria-label="Lọc theo trạng thái" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }}>
             <option value="ALL">Mọi trạng thái</option>
-            {["PENDING", "REVIEWED", "INTERVIEWING", "OFFERED", "REJECTED"].map((k) => (
-              <option key={k} value={k}>{APP_STATUS[k].label}</option>
+            {["PENDING", "REVIEWED", "INTERVIEWING", "OFFERED", "HIRED", "REJECTED", "WITHDRAWN"].map((k) => (
+              <option key={k} value={k}>
+                {k === "HIRED" ? "Đã tuyển" : k === "WITHDRAWN" ? "Ứng viên rút đơn" : APP_STATUS[k]?.label || k}
+              </option>
             ))}
           </Select>
-          <Select wrapperClassName="w-36" aria-label="Đánh giá tối thiểu" value={minRating} onChange={(e) => { setMinRating(e.target.value); setPage(0); }}>
-            <option value="0">Mọi đánh giá</option>
-            <option value="3">Từ 3★ trở lên</option>
-            <option value="4">Từ 4★ trở lên</option>
-            <option value="5">Chỉ 5★</option>
-          </Select>
-          <Select wrapperClassName="w-40" aria-label="Sắp xếp" value={sortBy} onChange={(e) => { setSortBy(e.target.value); setPage(0); }}>
-            <option value="newest">Mới nhất</option>
-            <option value="oldest">Cũ nhất</option>
-            <option value="rating">Đánh giá cao nhất</option>
-            <option value="aiScore">Điểm AI cao nhất</option>
-          </Select>
-          <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-            <input
-              type="checkbox"
-              checked={shortlistOnly}
-              onChange={(e) => { setShortlistOnly(e.target.checked); setPage(0); }}
-              className="size-4 rounded border-slate-300 text-primary-600"
-            />
-            Chỉ tiềm năng
-          </label>
+          <Button
+            size="sm"
+            variant={showAdvancedFilters || minRating !== "0" || sortBy !== "newest" ? "soft" : "secondary"}
+            onClick={() => setShowAdvancedFilters((v) => !v)}
+            aria-expanded={showAdvancedFilters}
+          >
+            Bộ lọc nâng cao{(minRating !== "0" || sortBy !== "newest") ? " •" : ""}
+          </Button>
         </div>
+        {showAdvancedFilters && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-2.5 border-t border-slate-100 pt-2.5">
+            <Select wrapperClassName="w-44" aria-label="Đánh giá tối thiểu" value={minRating} onChange={(e) => { setMinRating(e.target.value); setPage(0); }}>
+              <option value="0">Mọi đánh giá</option>
+              <option value="3">Từ 3★ trở lên</option>
+              <option value="4">Từ 4★ trở lên</option>
+              <option value="5">Chỉ 5★</option>
+            </Select>
+            <Select wrapperClassName="w-44" aria-label="Sắp xếp" value={sortBy} onChange={(e) => { setSortBy(e.target.value); setPage(0); }}>
+              <option value="newest">Mới nhất</option>
+              <option value="oldest">Cũ nhất</option>
+              <option value="rating">Đánh giá cao nhất</option>
+              <option value="aiScore">Điểm AI cao nhất</option>
+            </Select>
+          </div>
+        )}
 
         {viewMode === "table" && selectedIds.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary-200 bg-primary-50/70 px-4 py-2.5 text-sm">
@@ -432,7 +496,7 @@ export default function RecruiterApplications() {
                       <Td className="max-w-56 truncate text-slate-700">{job?.title || `Tin #${a.jobId}`}</Td>
                       <Td>
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <StatusBadge map={APP_STATUS} value={a.status} />
+                          <StatusBadge map={RECRUITMENT_STAGE} value={resolveRecruitmentStage(a)} />
                           {a.shortlisted && <Badge tone="warning">Tiềm năng</Badge>}
                         </div>
                       </Td>
@@ -483,27 +547,28 @@ export default function RecruiterApplications() {
           <PortalPagination className="mt-5" page={safePage} totalPages={totalPages} onPageChange={setPage} />
         </>
       ) : (
-        <div className="space-y-3">
-          <p className="text-xs text-slate-500">
-            Kéo thả thẻ ứng viên giữa các cột hợp lệ theo quy trình tuyển dụng. Nếu chuyển trạng thái thất bại ở máy chủ, thẻ sẽ tự động khôi phục về cột ban đầu.
-          </p>
-          <div className="grid gap-4 overflow-x-auto pb-2 md:grid-cols-2 xl:grid-cols-6">
-            {KANBAN_COLUMNS.map((col) => {
-              const items = kanbanBuckets[col.key] || [];
-              const isOver = dragOverCol === col.key;
-              return (
-                <section
-                  key={col.key}
-                  aria-label={col.label}
-                  onDragOver={(e) => { e.preventDefault(); setDragOverCol(col.key); }}
-                  onDragLeave={() => setDragOverCol(null)}
-                  onDrop={(e) => { e.preventDefault(); handleKanbanDrop(col); }}
-                  className={`flex min-h-80 flex-col rounded-2xl border border-t-4 bg-slate-50/80 p-3 ${motion.kanbanDropZone} ${col.tone} ${isOver ? motion.kanbanDropZoneActive : "border-slate-200"}`}
-                >
-                  <header className="mb-3 flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">{col.label}</h3>
-                    <Badge className={motion.tabular}>{items.length}</Badge>
-                  </header>
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Bảng Kanban hồ sơ ứng tuyển (dùng phím mũi tên trái/phải hoặc cuộn ngang để xem đủ các cột)"
+          className="flex gap-3.5 overflow-x-auto pb-3 focus-visible:outline-2 focus-visible:outline-primary-600"
+        >
+          {KANBAN_COLUMNS.map((col) => {
+            const items = kanbanBuckets[col.key] || [];
+            const isOver = dragOverCol === col.key;
+            return (
+              <section
+                key={col.key}
+                aria-label={col.label}
+                onDragOver={(e) => { e.preventDefault(); setDragOverCol(col.key); }}
+                onDragLeave={() => setDragOverCol(null)}
+                onDrop={(e) => { e.preventDefault(); handleKanbanDrop(col); }}
+                className={`flex max-h-[70vh] min-h-80 min-w-[248px] flex-1 flex-col overflow-y-auto rounded-2xl border border-t-4 bg-slate-50/80 p-3 pt-0 ${motion.kanbanDropZone} ${col.tone} ${isOver ? motion.kanbanDropZoneActive : "border-slate-200"}`}
+              >
+                <header className="sticky top-0 z-10 -mx-3 mb-2.5 flex items-center justify-between gap-2 border-b border-slate-200/70 bg-slate-50/95 px-3 py-2.5 backdrop-blur-xs">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">{col.label}</h3>
+                  <Badge className={motion.tabular}>{items.length}</Badge>
+                </header>
                   <div className="flex-1 space-y-2.5">
                     {isOver && draggingId && (
                       <div className="rounded-xl border-2 border-dashed border-primary-400 bg-primary-50/60 px-3 py-2 text-center text-[11px] font-medium text-primary-700">
@@ -518,18 +583,20 @@ export default function RecruiterApplications() {
                       items.map((a) => {
                         const job = myJobs.find((j) => j.id === a.jobId);
                         const isDragging = draggingId === a.id;
-                        const nextSteps = NEXT[a.status] || [];
+                        const draggableCard = busyAppId !== a.id && canDragAtsCard(a);
+                        const stage = resolveRecruitmentStage(a);
+                        const nextSteps = draggableCard ? (NEXT[a.status] || []) : [];
                         return (
                           <article
                             key={a.id}
-                            draggable={busyAppId !== a.id}
-                            onDragStart={() => setDraggingId(a.id)}
+                            draggable={draggableCard}
+                            onDragStart={() => { if (draggableCard) setDraggingId(a.id); }}
                             onDragEnd={() => { setDraggingId(null); setDragOverCol(null); }}
-                            className={`cursor-grab rounded-xl border border-slate-200 bg-white p-3 shadow-xs active:cursor-grabbing ${motion.kanbanCard} ${isDragging ? motion.kanbanCardDragging : ""} ${busyAppId === a.id ? "opacity-60" : ""}`}
+                            className={`${draggableCard ? "cursor-grab active:cursor-grabbing" : "cursor-default"} rounded-xl border border-slate-200 bg-white p-3 shadow-xs ${motion.kanbanCard} ${isDragging ? motion.kanbanCardDragging : ""} ${busyAppId === a.id ? "opacity-60" : ""}`}
                           >
                             <div className="flex items-start justify-between gap-1.5">
                               <div className="flex min-w-0 items-start gap-1.5">
-                                <GripVertical className="mt-0.5 size-3.5 shrink-0 text-slate-300" aria-hidden="true" />
+                                {draggableCard && <GripVertical className="mt-0.5 size-3.5 shrink-0 text-slate-300" aria-hidden="true" />}
                                 <button
                                   type="button"
                                   onClick={() => openDetail(a)}
@@ -538,14 +605,16 @@ export default function RecruiterApplications() {
                                   {a.candidateName}
                                 </button>
                               </div>
-                              <button
-                                type="button"
-                                aria-label={a.shortlisted ? "Bỏ đánh dấu tiềm năng" : "Đánh dấu tiềm năng"}
-                                onClick={() => toggleShortlist(a)}
-                                className={`shrink-0 rounded p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-primary-600 ${a.shortlisted ? "text-amber-500" : "text-slate-300 hover:text-amber-500"}`}
-                              >
-                                <Bookmark className="size-3.5 fill-current" />
-                              </button>
+                              {stage !== "WITHDRAWN" && (
+                                <button
+                                  type="button"
+                                  aria-label={a.shortlisted ? "Bỏ đánh dấu tiềm năng" : "Đánh dấu tiềm năng"}
+                                  onClick={() => toggleShortlist(a)}
+                                  className={`shrink-0 rounded p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-primary-600 ${a.shortlisted ? "text-amber-500" : "text-slate-300 hover:text-amber-500"}`}
+                                >
+                                  <Bookmark className="size-3.5 fill-current" />
+                                </button>
+                              )}
                             </div>
                             <p className="mt-1 truncate pl-5 text-xs text-slate-500">{job?.title || `Tin #${a.jobId}`}</p>
                             <div className="mt-2 flex flex-wrap items-center justify-between gap-1 pl-5 text-[11px] text-slate-500">
@@ -579,209 +648,42 @@ export default function RecruiterApplications() {
                 </section>
               );
             })}
-          </div>
         </div>
       )}
 
-      {/* Candidate Detail & ATS Drawer */}
-      <PortalDrawer
+      {/* Phase 3 Candidate Detail & 7-Tab ATS Workspace Drawer */}
+      <AtsCandidateDrawer
+        key={activeApp?.id || "closed"}
         open={!!activeApp}
         onClose={() => setActiveAppId(null)}
-        title={detailData?.candidate?.fullName || activeApp?.candidateName || "Chi tiết hồ sơ ứng tuyển"}
-        description={activeApp ? `Hồ sơ #${activeApp.id} · Nộp ngày ${formatDate(activeApp.appliedAt)}` : ""}
-        width="max-w-xl"
-        headerActions={
-          activeApp && filtered.length > 1 && (() => {
-            const idx = filtered.findIndex((x) => x.id === activeApp.id);
-            const prevApp = idx > 0 ? filtered[idx - 1] : null;
-            const nextApp = idx >= 0 && idx < filtered.length - 1 ? filtered[idx + 1] : null;
-            return (
-              <div className="flex items-center gap-1" aria-label="Chuyển hồ sơ">
-                <button
-                  type="button"
-                  disabled={!prevApp}
-                  onClick={() => prevApp && openDetail(prevApp)}
-                  aria-label="Hồ sơ trước"
-                  title="Hồ sơ trước"
-                  className="rounded-lg border border-slate-200 p-1.5 text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-800 disabled:opacity-40"
-                >
-                  <ChevronLeft className="size-4" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  disabled={!nextApp}
-                  onClick={() => nextApp && openDetail(nextApp)}
-                  aria-label="Hồ sơ tiếp theo"
-                  title="Hồ sơ tiếp theo"
-                  className="rounded-lg border border-slate-200 p-1.5 text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-800 disabled:opacity-40"
-                >
-                  <ChevronRight className="size-4" aria-hidden="true" />
-                </button>
-              </div>
-            );
-          })()
+        app={activeApp}
+        job={activeApp ? myJobs.find((j) => j.id === activeApp.jobId) : null}
+        session={session}
+        detailData={detailData}
+        detailLoading={detailLoading}
+        detailError={detailError}
+        onRetryDetail={() => activeApp && openDetail(activeApp)}
+        onPrev={
+          activeApp && filtered.length > 1 && filtered.findIndex((x) => x.id === activeApp.id) > 0
+            ? () => openDetail(filtered[filtered.findIndex((x) => x.id === activeApp.id) - 1])
+            : null
         }
-        footer={
-          activeApp && (
-            <>
-              <Button size="sm" variant="secondary" icon={Download} loading={downloadingCv} onClick={handleDownloadCv}>
-                Tải CV PDF
-              </Button>
-              {(NEXT[activeApp.status] || []).map(([st, label, Icon, v]) => (
-                <Button
-                  key={st}
-                  size="sm"
-                  variant={v}
-                  icon={Icon}
-                  disabled={busyAppId !== null}
-                  onClick={() => (st === "REJECTED" ? setConfirmReject(activeApp) : changeStatus(activeApp, st))}
-                >
-                  {label}
-                </Button>
-              ))}
-            </>
-          )
+        onNext={
+          activeApp && filtered.length > 1 && filtered.findIndex((x) => x.id === activeApp.id) < filtered.length - 1
+            ? () => openDetail(filtered[filtered.findIndex((x) => x.id === activeApp.id) + 1])
+            : null
         }
-      >
-        {activeApp && (
-          <div className="space-y-5 text-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3">
-              <div className="flex items-center gap-2">
-                <StatusBadge map={APP_STATUS} value={activeApp.status} />
-                {activeApp.shortlisted && <Badge tone="warning">Ứng viên tiềm năng</Badge>}
-              </div>
-              <Button
-                size="sm"
-                variant={activeApp.shortlisted ? "soft" : "secondary"}
-                icon={Bookmark}
-                disabled={busyAppId !== null}
-                onClick={() => toggleShortlist(activeApp)}
-              >
-                {activeApp.shortlisted ? "Đã đánh dấu tiềm năng" : "Đánh dấu tiềm năng"}
-              </Button>
-            </div>
-
-            {detailLoading && <PortalSkeleton lines={4} />}
-            {detailError && <PortalErrorState title="Không tải được toàn bộ dữ liệu liên kết" description={detailError} onRetry={() => openDetail(activeApp)} />}
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-xl border border-slate-200 p-3">
-                <p className="text-xs text-slate-400">Vị trí ứng tuyển</p>
-                <p className="mt-0.5 font-semibold text-slate-900">
-                  {myJobs.find((j) => j.id === activeApp.jobId)?.title || `Tin #${activeApp.jobId}`}
-                </p>
-              </div>
-              <div className="rounded-xl border border-slate-200 p-3">
-                <p className="flex items-center gap-1 text-xs text-slate-400"><Cpu className="size-3.5" /> Điểm phù hợp AI</p>
-                <p className="mt-0.5 font-semibold text-slate-900">
-                  {activeApp.aiMatchScore != null
-                    ? `${activeApp.aiMatchScore}% (chỉ mang tính tham khảo)`
-                    : "Chưa có dữ liệu điểm AI cho hồ sơ này"}
-                </p>
-              </div>
-            </div>
-
-            {detailData?.candidate && (
-              <div className="rounded-xl bg-slate-50 p-4">
-                <h4 className="font-semibold text-slate-900">Thông tin ứng viên đã nộp hồ sơ</h4>
-                <div className="mt-2 grid gap-1.5 text-xs text-slate-600">
-                  {detailData.candidate.email && <p className="flex items-center gap-2"><Mail className="size-3.5 text-slate-400" /> {detailData.candidate.email}</p>}
-                  {detailData.candidate.phone && <p className="flex items-center gap-2"><Phone className="size-3.5 text-slate-400" /> {detailData.candidate.phone}</p>}
-                  {(detailData.candidate.university || detailData.candidate.major) && (
-                    <p className="flex items-center gap-2"><GraduationCap className="size-3.5 text-slate-400" /> {[detailData.candidate.university, detailData.candidate.major].filter(Boolean).join(" · ")}</p>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <div className="rounded-xl border border-slate-200 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="flex items-center gap-1.5 font-semibold text-slate-900">
-                  <FileText className="size-4 text-primary-600" aria-hidden="true" />
-                  CV đính kèm: {detailData?.cvSummary?.title || cvs.find((c) => c.id === activeApp.cvId)?.title || `CV #${activeApp.cvId}`}
-                </h4>
-                <Button size="sm" variant="ghost" icon={Download} disabled={downloadingCv} onClick={handleDownloadCv}>
-                  Tải PDF
-                </Button>
-              </div>
-              {detailData?.cvSummary?.skills?.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {detailData.cvSummary.skills.map((skill) => <Badge key={skill}>{skill}</Badge>)}
-                </div>
-              )}
-              {detailData?.cvSummary?.summary && (
-                <p className="mt-3 whitespace-pre-line text-xs leading-relaxed text-slate-600">{detailData.cvSummary.summary}</p>
-              )}
-            </div>
-
-            <div>
-              <h4 className="font-semibold text-slate-900">Thư giới thiệu</h4>
-              <p className="mt-1 whitespace-pre-line rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
-                {activeApp.coverLetter || "Ứng viên không đính kèm thư giới thiệu."}
-              </p>
-            </div>
-
-            {activeApp.status === "INTERVIEWING" && (
-              <Alert
-                tone="info"
-                title="Đặt lịch phỏng vấn"
-                action={<Button size="sm" variant="secondary" href="/recruiter/dashboard">Mở danh sách phỏng vấn</Button>}
-              >
-                Hồ sơ đang ở vòng Phỏng vấn. Bạn có thể theo dõi danh sách ứng viên chờ lịch tại Dashboard tuyển dụng.
-              </Alert>
-            )}
-
-            <div className="space-y-3 rounded-xl border border-slate-200 p-4">
-              <h4 className="font-semibold text-slate-900">Đánh giá & Ghi chú nội bộ (chỉ nhà tuyển dụng xem)</h4>
-              <div className="flex items-center gap-1.5">
-                <span className="mr-2 text-xs text-slate-500">Đánh giá:</span>
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <button
-                    key={star}
-                    type="button"
-                    aria-label={`Đánh giá ${star} sao`}
-                    onClick={() => setRatingDraft(star)}
-                    className={`rounded p-1 transition-colors ${star <= ratingDraft ? "text-amber-500" : "text-slate-300 hover:text-amber-400"}`}
-                  >
-                    <Star className="size-5 fill-current" />
-                  </button>
-                ))}
-                {ratingDraft > 0 && <span className="ml-1 text-xs font-semibold text-slate-700">{ratingDraft}/5</span>}
-              </div>
-              <Textarea
-                label="Ghi chú nội bộ"
-                rows={3}
-                value={notesDraft}
-                onChange={(e) => setNotesDraft(e.target.value)}
-                placeholder="Ghi lại nhận xét sau vòng sàng lọc hoặc phỏng vấn (ứng viên không nhìn thấy)…"
-              />
-              <div className="flex justify-end">
-                <Button size="sm" icon={Save} disabled={savingAts} onClick={saveAtsDetails}>
-                  {savingAts ? "Đang lưu…" : "Lưu đánh giá & ghi chú"}
-                </Button>
-              </div>
-            </div>
-
-            <div>
-              <h4 className="mb-2 flex items-center gap-1.5 font-semibold text-slate-900">
-                <History className="size-4 text-slate-400" aria-hidden="true" />
-                Lịch sử xử lý hồ sơ
-              </h4>
-              <PortalTimeline
-                emptyText="Chưa có bản ghi lịch sử chi tiết cho hồ sơ này."
-                items={[...(activeApp.statusHistory || [])].reverse().map((entry, idx) => ({
-                  id: idx,
-                  title:
-                    entry.action === "STATUS_CHANGED"
-                      ? `Chuyển trạng thái: ${entry.fromStatus || "—"} → ${entry.toStatus || "—"}`
-                      : entry.note || entry.action,
-                  meta: formatDateTime(entry.occurredAt),
-                }))}
-              />
-            </div>
-          </div>
-        )}
-      </PortalDrawer>
+        onToggleShortlist={toggleShortlist}
+        onDownloadCv={handleDownloadCv}
+        downloadingCv={downloadingCv}
+        onStageUpdated={(updated) => {
+          if (!updated?.id) return;
+          // Refresh store-backed status cleanly when stage advances
+          if (updated.status && activeApp && updated.status !== activeApp.status) {
+            void updateApplicationStatus(updated.id, updated.status);
+          }
+        }}
+      />
 
       {/* Controlled Bulk Action Modal */}
       <Modal

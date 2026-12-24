@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, Target, FileText, Mic, Briefcase, Inbox, Crown, ShieldCheck,
   Building2, Users, SearchCheck, Send, CreditCard, BadgeCheck, ClipboardList, Flag,
-  Layers, Palette, Receipt, Wallet, Cpu, History,
+  Layers, Palette, Receipt, Wallet, Cpu, History, CalendarClock, FileCheck2,
 } from "lucide-react";
 
 export const NAV = {
@@ -20,7 +20,9 @@ export const NAV = {
     { href: "/recruiter/company", label: "Doanh nghiệp", icon: Building2 },
     { href: "/recruiter/jobs", label: "Tin tuyển dụng", icon: Briefcase },
     { href: "/recruiter/applications", label: "Ứng viên ứng tuyển", icon: Users, badgeKey: "applications" },
-    { href: "/recruiter/discovery", label: "Candidate Discovery", icon: SearchCheck },
+    { href: "/recruiter/interviews", label: "Lịch phỏng vấn", icon: CalendarClock },
+    { href: "/recruiter/offers", label: "Quản lý Offer", icon: FileCheck2 },
+    { href: "/recruiter/discovery", label: "Khám phá ứng viên", icon: SearchCheck },
     { href: "/recruiter/invitations", label: "Lời mời đã gửi", icon: Send },
     { href: "/recruiter/subscription", label: "Gói dịch vụ", icon: CreditCard },
   ],

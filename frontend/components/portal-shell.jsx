@@ -13,10 +13,13 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Search,
   ShieldCheck,
   X,
 } from "lucide-react";
 import { Avatar, Badge, Button } from "@/components/portal-ui";
+import { PortalCommandPalette } from "@/components/portal-command-palette";
+import NotificationBell from "@/components/NotificationBell";
 import { NAV } from "@/lib/nav";
 import { cx, ROLE_LABEL } from "@/lib/format";
 import { homeOf, logout, useStore } from "@/lib/store";
@@ -35,7 +38,14 @@ const GROUPS = {
   ],
   RECRUITER: [
     ["Tổng quan", ["/recruiter/dashboard"]],
-    ["Tuyển dụng", ["/recruiter/jobs", "/recruiter/applications", "/recruiter/discovery", "/recruiter/invitations"]],
+    ["Tuyển dụng", [
+      "/recruiter/jobs",
+      "/recruiter/applications",
+      "/recruiter/interviews",
+      "/recruiter/offers",
+      "/recruiter/discovery",
+      "/recruiter/invitations",
+    ]],
     ["Doanh nghiệp", ["/recruiter/company", "/recruiter/subscription"]],
   ],
 };
@@ -43,6 +53,7 @@ const ROUTE_LABELS = {
   "/recruiter/jobs/new": "Đăng tin mới",
   "/recruiter/jobs/edit": "Chỉnh sửa tin tuyển dụng",
   "/recruiter/jobs/detail": "Chi tiết tin tuyển dụng",
+  "/recruiter/notifications": "Thông báo",
 };
 
 function usePortalBadges(role, session) {
@@ -192,14 +203,29 @@ export function PortalShell({ role, children }) {
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window === "undefined") return false;
     try {
-      return window.sessionStorage.getItem(COLLAPSE_STORAGE_KEY) === "1";
+      const saved = window.sessionStorage.getItem(COLLAPSE_STORAGE_KEY);
+      if (saved === "1") return true;
+      if (saved === "0") return false;
+      return window.innerWidth >= 1024 && window.innerWidth <= 1280;
     } catch {
       return false;
     }
   });
   const [mobilePath, setMobilePath] = useState(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const mobileOpen = mobilePath === pathname;
   const setMobileOpen = (open) => setMobilePath(open ? pathname : null);
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
@@ -318,12 +344,23 @@ export function PortalShell({ role, children }) {
             <Breadcrumbs pathname={pathname} role={role} />
           </div>
           <div className={styles.headerEnd}>
-            {role === "RECRUITER" && pathname !== "/recruiter/jobs/new" && (
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Tìm nhanh điều hướng (Ctrl+K)"
+              className="hidden h-9 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs font-medium text-slate-500 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-primary-600 md:inline-flex"
+            >
+              <Search size={14} aria-hidden="true" />
+              <span>Tìm nhanh…</span>
+              <kbd className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-400 ring-1 ring-slate-200">Ctrl K</kbd>
+            </button>
+            {role === "RECRUITER" && !["/recruiter/jobs/new", "/recruiter/dashboard", "/recruiter/jobs"].includes(pathname) && (
               <Link href="/recruiter/jobs/new" className={styles.quickAction}>
                 <Plus size={15} aria-hidden="true" />
                 <span>Đăng tin mới</span>
               </Link>
             )}
+            {role === "RECRUITER" && <NotificationBell />}
             <Badge tone={role === "ADMIN" ? "danger" : "primary"}>{PORTAL_TITLE[role]}</Badge>
             <AccountMenu session={session} />
           </div>
@@ -331,6 +368,7 @@ export function PortalShell({ role, children }) {
         <main className={styles.main} key={pathname}>
           {children}
         </main>
+        <PortalCommandPalette role={role} open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       </div>
     </div>
   );
@@ -357,7 +395,7 @@ export function PortalForbidden() {
 
 export function PortalFailure({ retry }) {
   return (
-    <main className={styles.messagePage}>
+    <section className={styles.messagePage} aria-label="Lỗi tải trang">
       <div className={styles.messageCode}>!</div>
       <h1>Không thể tải trang</h1>
       <p>Đã xảy ra lỗi ngoài dự kiến. Thử tải lại nội dung; phiên và dữ liệu đã lưu không bị thay đổi.</p>
@@ -367,13 +405,13 @@ export function PortalFailure({ retry }) {
           Trang chủ
         </Button>
       </div>
-    </main>
+    </section>
   );
 }
 
 export function PortalNotFound({ role }) {
   return (
-    <main className={styles.messagePage}>
+    <section className={styles.messagePage} aria-label="Không tìm thấy trang">
       <div className={styles.messageCode}>404</div>
       <h1>Không tìm thấy trang</h1>
       <p>
@@ -385,7 +423,7 @@ export function PortalNotFound({ role }) {
           Trang chủ
         </Button>
       </div>
-    </main>
+    </section>
   );
 }
 

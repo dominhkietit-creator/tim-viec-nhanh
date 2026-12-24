@@ -71,3 +71,25 @@ test("All Admin and Recruiter routes import UI primitives exclusively from porta
     );
   }
 });
+
+import { filterCommands, normalizeVi, resolveTabsList } from "../lib/portal-helpers.js";
+
+test("resolveTabsList safely handles tabs prop, legacy items prop, and undefined without crashing .map", () => {
+  const sample = [{ key: "ALL", label: "Tất cả" }, { key: "PENDING", label: "Chờ duyệt" }];
+  assert.deepEqual(resolveTabsList(sample, undefined), sample);
+  assert.deepEqual(resolveTabsList(undefined, sample), sample);
+  assert.deepEqual(resolveTabsList(undefined, undefined), []);
+  assert.deepEqual(resolveTabsList(null, null), []);
+  assert.deepEqual(resolveTabsList(undefined, undefined).map((t) => t.key), []);
+});
+
+test("Command Palette search matches Vietnamese with and without diacritics and respects role-scoped command list", () => {
+  assert.equal(normalizeVi("Đăng tin tuyển dụng mới"), "dang tin tuyen dung moi");
+  const recruiterCmds = [
+    { id: "new-job", label: "Đăng tin tuyển dụng mới", group: "Thao tác nhanh", keywords: "/recruiter/jobs/new" },
+    { id: "ats", label: "Hồ sơ ứng tuyển (ATS)", group: "Không gian tuyển dụng", keywords: "/recruiter/applications" },
+  ];
+  assert.equal(filterCommands(recruiterCmds, "dang tin").length, 1);
+  assert.equal(filterCommands(recruiterCmds, "ung tuyen")[0].id, "ats");
+  assert.equal(filterCommands(recruiterCmds, "quan tri").length, 0);
+});

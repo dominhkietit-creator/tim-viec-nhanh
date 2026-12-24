@@ -3,125 +3,62 @@ import { TimViecNhanhLogo } from "./Icons";
 
 export default function Footer() {
   return (
-    <footer className="mt-auto border-t border-line bg-surface">
-      <div className="mx-auto max-w-[1320px] px-4 py-10 sm:px-6 lg:px-8">
+    <footer className="mt-auto border-t border-slate-200 bg-white">
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-8 md:grid-cols-12">
           <div className="md:col-span-4">
-            <Link href="/" className="flex items-center gap-2.5">
+            <Link href="/" className="inline-flex items-center gap-2.5">
               <TimViecNhanhLogo className="h-8 w-8" />
-              <span className="text-xl font-extrabold tracking-tight">
-                <span className="text-[#12263F]">Tìm Việc</span>{" "}
-                <span className="text-brand-red">Nhanh</span>
+              <span className="text-lg font-extrabold tracking-tight text-slate-900">
+                Tìm Việc <span className="text-primary-600">Nhanh</span>
               </span>
             </Link>
-            <p className="mt-3 max-w-sm text-xs leading-6 text-ink-secondary">
-              Tìm Việc Nhanh — Trợ lý nghề nghiệp AI toàn diện cho sinh viên: phân tích CV,
-              đối sánh việc làm có giải thích, luyện phỏng vấn theo JD và kết nối doanh nghiệp an toàn.
+            <p className="mt-3 max-w-sm text-xs leading-6 text-slate-600">
+              Nền tảng tìm việc làm và tuyển dụng tích hợp AI cho sinh viên và doanh nghiệp:
+              khám phá cơ hội việc làm xác thực, tối ưu CV và kết nối tuyển dụng minh bạch.
             </p>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-blue-border bg-brand-blue-soft px-2.5 py-1 text-[11px] font-bold text-brand-blue-dark">
-                <span className="h-2 w-2 rounded-full bg-brand-blue" />
-                #329DD2
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-canvas px-2.5 py-1 text-[11px] font-bold text-ink-secondary">
-                <span className="h-2 w-2 rounded-full border border-line-strong bg-canvas" />
-                #F8FAFC
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-red-border bg-brand-red-soft px-2.5 py-1 text-[11px] font-bold text-brand-red">
-                <span className="h-2 w-2 rounded-full bg-brand-red" />
-                #EB2F33
-              </span>
-            </div>
           </div>
 
           <div className="md:col-span-3">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-ink">
-              Dành cho Sinh viên
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+              Dành cho Ứng viên
             </h3>
-            <ul className="mt-3 space-y-2 text-xs font-medium text-ink-secondary">
-              <li>
-                <Link href="/jobs" className="hover:text-brand-blue">
-                  Tìm việc nhanh
-                </Link>
-              </li>
-              <li>
-                <Link href="/ai-studio" className="hover:text-brand-blue">
-                  Trợ lý AI (CV · Đối sánh · Phỏng vấn)
-                </Link>
-              </li>
-              <li>
-                <Link href="/my-jobs" className="hover:text-brand-blue">
-                  Việc của tôi & Quản lý CV
-                </Link>
-              </li>
-              <li>
-                <Link href="/saved" className="hover:text-brand-blue">
-                  Việc làm đã lưu
-                </Link>
-              </li>
+            <ul className="mt-3 space-y-2 text-xs font-medium text-slate-600">
+              <li><Link href="/jobs" prefetch={false} className="hover:text-primary-700">Tìm việc làm</Link></li>
+              <li><Link href="/companies" prefetch={false} className="hover:text-primary-700">Danh sách doanh nghiệp</Link></li>
+              <li><Link href="/cv-templates" prefetch={false} className="hover:text-primary-700">Mẫu CV chuyên nghiệp</Link></li>
+              <li><Link href="/ai-studio" prefetch={false} className="hover:text-primary-700">Trợ lý AI nghề nghiệp</Link></li>
+              <li><Link href="/my-jobs" prefetch={false} className="hover:text-primary-700">Việc của tôi & Quản lý CV</Link></li>
             </ul>
           </div>
 
           <div className="md:col-span-3">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-ink">
-              Doanh nghiệp & Gói dịch vụ
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+              Dành cho Nhà tuyển dụng
             </h3>
-            <ul className="mt-3 space-y-2 text-xs font-medium text-ink-secondary">
-              <li>
-                <Link href="/recruiter" className="hover:text-brand-blue">
-                  Candidate Discovery
-                </Link>
-              </li>
-              <li>
-                <Link href="/pricing" className="hover:text-brand-blue">
-                  Gói Free · Pro · B2B
-                </Link>
-              </li>
-              <li>
-                <Link href="/notifications" className="hover:text-brand-blue">
-                  Trung tâm thông báo
-                </Link>
-              </li>
-              <li>
-                <Link href="/auth" className="hover:text-brand-blue">
-                  Đăng nhập / Đăng ký
-                </Link>
-              </li>
+            <ul className="mt-3 space-y-2 text-xs font-medium text-slate-600">
+              <li><Link href="/employers" prefetch={false} className="hover:text-primary-700">Giải pháp tuyển dụng</Link></li>
+              <li><Link href="/recruiter/dashboard" prefetch={false} className="hover:text-primary-700">Cổng Nhà tuyển dụng</Link></li>
+              <li><Link href="/pricing" prefetch={false} className="hover:text-primary-700">Bảng giá gói dịch vụ</Link></li>
+              <li><Link href="/recruiter/jobs/new" prefetch={false} className="hover:text-primary-700">Đăng tin tuyển dụng</Link></li>
             </ul>
           </div>
 
           <div className="md:col-span-2">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-ink">
-              Microservices
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+              Hỗ trợ
             </h3>
-            <ul className="mt-3 space-y-1.5 font-mono text-[11px] text-ink-muted">
-              <li className="flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-brand-blue" />
-                Auth :8081
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-brand-blue" />
-                CV :8082
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-brand-blue" />
-                Job :8083
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-brand-red" />
-                AI :8084
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-brand-blue" />
-                Sub :8085
-              </li>
+            <ul className="mt-3 space-y-2 text-xs font-medium text-slate-600">
+              <li><Link href="/career" prefetch={false} className="hover:text-primary-700">Cẩm nang nghề nghiệp</Link></li>
+              <li><Link href="/tools" prefetch={false} className="hover:text-primary-700">Công cụ tiện ích</Link></li>
+              <li><Link href="/help" prefetch={false} className="hover:text-primary-700">Trung tâm trợ giúp</Link></li>
             </ul>
           </div>
         </div>
 
-        <div className="mt-8 flex flex-col items-center justify-between gap-3 border-t border-line pt-5 text-xs text-ink-muted sm:flex-row">
-          <p>© 2026 Tìm Việc Nhanh. Nền tảng tuyển dụng AI cho sinh viên Việt Nam.</p>
-          <p className="font-semibold text-ink-secondary">An toàn · Minh bạch · Hai chiều</p>
+        <div className="mt-8 flex flex-col items-center justify-between gap-3 border-t border-slate-100 pt-6 text-xs text-slate-500 sm:flex-row">
+          <p>© 2026 Tìm Việc Nhanh. Bảo lưu mọi quyền.</p>
+          <p>Nền tảng tuyển dụng & định hướng nghề nghiệp tích hợp AI.</p>
         </div>
       </div>
     </footer>

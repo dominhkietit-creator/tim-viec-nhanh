@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -20,7 +21,7 @@ import {
   Alert,
   Avatar,
   Badge,
-  Card,
+  Card as BaseCard,
   CardHeader,
   EmptyState,
   Field as BaseField,
@@ -36,6 +37,7 @@ import {
   Toggle as BaseToggle,
 } from "@/components/ui";
 import { cx } from "@/lib/format";
+import { resolveTabsList } from "@/lib/portal-helpers";
 import { useStore } from "@/lib/store";
 import motion from "./portal-motion.module.css";
 
@@ -43,7 +45,6 @@ export {
   Alert,
   Avatar,
   Badge,
-  Card,
   CardHeader,
   EmptyState as PortalEmptyState,
   PageHeader,
@@ -269,15 +270,23 @@ export function Toggle({ checked, onChange, label, disabled }) {
   );
 }
 
+/* ------------------------------ Card ------------------------------ */
+export function Card({ className, ...rest }) {
+  return <BaseCard className={cx("min-w-0", className)} {...rest} />;
+}
+
 /* ------------------------------ Tabs ------------------------------ */
-export function Tabs({ items, value, onChange, className }) {
+export function Tabs({ tabs, items, value, onChange, className, ...rest }) {
   return (
-    <BaseTabs
-      items={items}
-      value={value}
-      onChange={onChange}
-      className={cx(motion.tabular, className)}
-    />
+    <div className="max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <BaseTabs
+        tabs={resolveTabsList(tabs, items)}
+        value={value}
+        onChange={onChange}
+        className={cx(motion.tabular, className)}
+        {...rest}
+      />
+    </div>
   );
 }
 
@@ -356,51 +365,65 @@ const CHART_BAR_TONE = {
 export function PortalBarChart({ data = [], height = 160, tone = "primary", unit = "" }) {
   const max = Math.max(...data.map((d) => Number(d.v) || 0), 1);
   const barCls = CHART_BAR_TONE[tone] || CHART_BAR_TONE.primary;
+  const dense = data.length > 14;
+  const tickStep = dense ? Math.max(4, Math.ceil(data.length / 5)) : 1;
   return (
-    <div className="flex items-end gap-2 pt-7" style={{ height: height + 28 }} role="img" aria-label="Biểu đồ xu hướng theo cột">
-      {data.map((d, idx) => {
-        const val = Number(d.v) || 0;
-        const pct = Math.max(val > 0 ? 6 : 2, Math.round((val / max) * 100));
-        const hasPrev = typeof d.previous === "number";
-        return (
-          <div
-            key={`${d.d}-${idx}`}
-            tabIndex={0}
-            className="group/bar relative flex h-full flex-1 flex-col items-center justify-end gap-1.5 rounded-md focus-visible:outline-2 focus-visible:outline-primary-600"
-          >
+    <div className="min-w-0 w-full overflow-x-auto">
+      <div
+        className={cx("flex w-full items-end pt-7", dense ? "min-w-[300px] gap-0.5 sm:gap-1" : "gap-2")}
+        style={{ height: height + 28 }}
+        role="img"
+        aria-label="Biểu đồ xu hướng theo cột"
+      >
+        {data.map((d, idx) => {
+          const val = Number(d.v) || 0;
+          const pct = val > 0 ? Math.max(8, Math.round((val / max) * 100)) : 0;
+          const hasPrev = typeof d.previous === "number";
+          const showLabel = !dense || idx === 0 || idx === data.length - 1 || idx % tickStep === 0;
+          return (
             <div
-              role="tooltip"
-              className="pointer-events-none absolute -top-7 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover/bar:opacity-100 group-focus-visible/bar:opacity-100"
+              key={`${d.d}-${idx}`}
+              tabIndex={0}
+              className="group/bar relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-primary-600"
             >
-              <span className={motion.tabular}>
-                {d.d}: <strong>{val}{unit}</strong>
-                {hasPrev ? ` (kỳ trước: ${d.previous}${unit})` : ""}
+              <div
+                role="tooltip"
+                className="pointer-events-none absolute -top-7 left-1/2 z-20 hidden -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[11px] font-medium text-white shadow-lg group-hover/bar:block group-focus-visible/bar:block"
+              >
+                <span className={motion.tabular}>
+                  {d.d}: <strong>{val}{unit}</strong>
+                  {hasPrev ? ` (kỳ trước: ${d.previous}${unit})` : ""}
+                </span>
+              </div>
+              <span className={cx("h-3.5 text-[10px] font-medium text-slate-500", motion.tabular, dense && val === 0 && "invisible")}>
+                {val}{unit}
+              </span>
+              <div className="flex w-full flex-1 items-end border-b border-slate-200/70">
+                {val > 0 ? (
+                  <div
+                    className={cx("w-full rounded-t-sm transition-[height,background-color] duration-200 ease-out", barCls)}
+                    style={{ height: `${pct}%`, minHeight: 4 }}
+                  />
+                ) : (
+                  <div className="w-full" style={{ height: 0 }} aria-hidden="true" />
+                )}
+              </div>
+              <span className={cx("h-4 whitespace-nowrap text-[10px] text-slate-400", motion.tabular)}>
+                {showLabel ? d.d : ""}
               </span>
             </div>
-            <span className={cx("text-[11px] font-medium text-slate-500", motion.tabular)}>
-              {val}{unit}
-            </span>
-            <div className="flex w-full flex-1 items-end">
-              <div
-                className={cx("w-full rounded-t-md transition-[height,background-color] duration-200 ease-out", barCls)}
-                style={{ height: `${pct}%`, minHeight: 4 }}
-              />
-            </div>
-            <span className={cx("max-w-full truncate text-[11px] text-slate-400", motion.tabular)}>
-              {d.d}
-            </span>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
   );
 }
 
 /* ------------------------------ Table ------------------------------ */
-export function Table({ children, className, stickyHeader = false }) {
+export function Table({ children, className, wrapperClassName, stickyHeader = false }) {
   return (
-    <div className={cx("overflow-x-auto rounded-2xl border border-slate-200/80 bg-white shadow-xs", className)}>
-      <table className={cx("w-full border-collapse text-left text-sm", stickyHeader && "[&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10")}>
+    <div className={cx("w-full overflow-x-auto rounded-2xl border border-slate-200/80 bg-white shadow-xs", wrapperClassName)}>
+      <table className={cx("w-full border-collapse text-left text-sm", stickyHeader && "[&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10", className)}>
         {children}
       </table>
     </div>
@@ -439,9 +462,9 @@ export function Modal({ open, onClose, title, description, children, footer, siz
 
   useDialogFocusTrap(open, dialogRef, onClose);
 
-  if (!mounted) return null;
+  if (!mounted || typeof document === "undefined") return null;
 
-  return (
+  return createPortal(
     <div
       className={cx("fixed inset-0 z-[55] flex items-center justify-center p-4", exiting && "pointer-events-none")}
       role="presentation"
@@ -497,7 +520,8 @@ export function Modal({ open, onClose, title, description, children, footer, siz
           </footer>
         )}
       </section>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -514,7 +538,8 @@ export function PortalSearchInput({
     <div className={cx("relative", className)}>
       <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
       <input
-        type="search"
+        type="text"
+        inputMode="search"
         aria-label={ariaLabel}
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -705,7 +730,7 @@ export function PortalDrawer({
 
   useDialogFocusTrap(open, drawerRef, onClose);
 
-  if (!mounted) return null;
+  if (!mounted || typeof document === "undefined") return null;
 
   const slideCls =
     side === "right"
@@ -716,7 +741,7 @@ export function PortalDrawer({
       ? motion.drawerLeftExit
       : motion.drawerLeftEnter;
 
-  return (
+  return createPortal(
     <div className={cx("fixed inset-0 z-[55]", exiting && "pointer-events-none")} role="presentation">
       <button
         type="button"
@@ -769,7 +794,8 @@ export function PortalDrawer({
           </footer>
         )}
       </section>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -862,16 +888,48 @@ export function PortalPagination({ page, totalPages, onPageChange, className }) 
   const current = Math.max(0, Math.min(page, Math.max(0, totalPages - 1)));
   if (totalPages <= 1) return null;
   return (
-    <nav className={cx("flex items-center justify-between gap-3", className)} aria-label="Phân trang">
+    <nav className={cx("flex flex-wrap items-center justify-between gap-3", className)} aria-label="Phân trang">
       <span className={cx("text-sm text-slate-500", motion.tabular)}>
         Trang <strong className="text-slate-800">{current + 1}</strong> / {totalPages}
       </span>
-      <div className="flex gap-2">
-        <Button size="sm" variant="secondary" icon={ChevronLeft} disabled={current === 0} onClick={() => onPageChange(current - 1)}>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button
+          size="sm"
+          variant="secondary"
+          aria-label="Trang đầu"
+          disabled={current === 0}
+          onClick={() => onPageChange(0)}
+        >
+          Đầu
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          icon={ChevronLeft}
+          aria-label="Trang trước"
+          disabled={current === 0}
+          onClick={() => onPageChange(current - 1)}
+        >
           Trước
         </Button>
-        <Button size="sm" variant="secondary" iconRight={ChevronRight} disabled={current >= totalPages - 1} onClick={() => onPageChange(current + 1)}>
+        <Button
+          size="sm"
+          variant="secondary"
+          iconRight={ChevronRight}
+          aria-label="Trang sau"
+          disabled={current >= totalPages - 1}
+          onClick={() => onPageChange(current + 1)}
+        >
           Sau
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          aria-label="Trang cuối"
+          disabled={current >= totalPages - 1}
+          onClick={() => onPageChange(totalPages - 1)}
+        >
+          Cuối
         </Button>
       </div>
     </nav>

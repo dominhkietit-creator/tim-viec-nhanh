@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle, Briefcase, CalendarClock, CheckSquare, Clock3, Copy,
-  Download, Eye, FileText, Pencil, Plus, RefreshCw, Send, Users, XCircle,
+  Download, Eye, FileText, MoreHorizontal, Pencil, Plus, RefreshCw, Send, Users, XCircle,
 } from "lucide-react";
 import {
-  Alert, Badge, Button, Card, Input, Modal, PageHeader, PortalConfirmModal,
+  Alert, Badge, Button, Card, Input, Modal, PageHeader, PortalConfirmModal, PortalDropdown,
   PortalEmptyState, PortalErrorState, PortalPagination, PortalRefreshingBadge, PortalSearchInput,
   PortalSkeleton, PortalStatCard, Select, StatusBadge, Table, Tabs, Td, Th,
 } from "@/components/portal-ui";
@@ -57,6 +57,7 @@ function readInitialQuery(key, fallback) {
 export default function RecruiterJobs() {
   const session = useSession();
   const plan = useMyPlan();
+  const mySub = useStore((s) => (session ? s.subscriptions[session.id] : null));
   const storeJobs = useStore((s) => s.jobs);
   const apps = useStore((s) => s.applications);
 
@@ -110,9 +111,12 @@ export default function RecruiterJobs() {
     [groupKey]
   );
 
-  // True backend search/filter/sort/pagination
+  const sessionId = session?.id;
+  const accessToken = session?.accessToken;
+
+  // True backend search/filter/sort/pagination (keyed on primitive sessionId/accessToken to prevent x2 calls)
   useEffect(() => {
-    if (!session) return;
+    if (!sessionId || !accessToken) return;
     let active = true;
     loadRecruiterJobsPage({
       status: activeGroup.status,
@@ -132,7 +136,7 @@ export default function RecruiterJobs() {
       setLoading(false);
     });
     return () => { active = false; };
-  }, [session, activeGroup.status, activeGroup.expired, keyword, sortBy, page, reloadTick]);
+  }, [sessionId, accessToken, activeGroup.status, activeGroup.expired, keyword, sortBy, page, reloadTick]);
 
   const triggerReload = useCallback(() => {
     setLoading(true);
@@ -159,9 +163,14 @@ export default function RecruiterJobs() {
     const pending = mine.filter((j) => j.status === "PENDING_REVIEW").length;
     const expired = mine.filter((j) => j.status === "PUBLISHED" && daysUntil(j.expiresAt) !== null && daysUntil(j.expiresAt) <= 0).length;
     const totalApps = mine.reduce((sum, j) => sum + (appStatsMap.get(j.id)?.total || 0), 0);
-    const quotaMax = plan && plan.priceVnd > 0 ? 20 : 3;
+    const quotaMax =
+      typeof mySub?.maxActiveJobs === "number"
+        ? mySub.maxActiveJobs
+        : typeof plan?.maxActiveJobs === "number"
+        ? plan.maxActiveJobs
+        : null;
     return { total: mine.length, activePublished, pending, expired, totalApps, quotaUsed: activePublished + pending, quotaMax };
-  }, [storeJobs, session.companyId, appStatsMap, plan]);
+  }, [storeJobs, session.companyId, appStatsMap, plan, mySub]);
 
   const rows = pageData?.content || [];
 
@@ -280,9 +289,9 @@ export default function RecruiterJobs() {
   return (
     <>
       <PageHeader
-        eyebrow="Job Management Workspace"
+        eyebrow="Quản lý tuyển dụng"
         title="Quản lý tin tuyển dụng"
-        description="Vòng đời chuẩn: Bản nháp → Chờ duyệt → Đang hoạt động → Đóng / Gia hạn / Sao chép / Gửi duyệt lại."
+        description="Quản lý vòng đời tin tuyển dụng từ bản nháp, kiểm duyệt đến đóng hoặc gia hạn."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="secondary" icon={Download} onClick={handleExportCsv} disabled={!rows.length}>
@@ -382,7 +391,7 @@ export default function RecruiterJobs() {
                       <Th>Lương & SL</Th>
                       <Th>Hồ sơ ATS</Th>
                       <Th>Hạn nộp</Th>
-                      <Th className="text-right">Thao tác</Th>
+                      <Th className="sticky right-0 bg-slate-50 text-right shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.1)]">Thao tác</Th>
                     </tr>
                   </thead>
                   <tbody>
@@ -407,7 +416,7 @@ export default function RecruiterJobs() {
                               {j.title}
                             </Link>
                             <p className="mt-0.5 text-xs text-slate-500">
-                              {j.industry ? `${j.industry} · ` : ""}{j.location || "—"} · v{j.version}
+                              {j.industry ? `${j.industry} · ` : ""}{j.location || "—"}
                             </p>
                             {j.status === "HIDDEN" && (
                               <p className="mt-1.5 flex items-start gap-1 rounded-lg bg-danger-50 px-2 py-1 text-xs text-danger-700">
@@ -429,9 +438,9 @@ export default function RecruiterJobs() {
                             <p className="font-medium text-slate-800">{formatSalary(j)}</p>
                             <p className="text-xs text-slate-500">Tuyển {j.headcount || 1} người</p>
                           </Td>
-                          <Td>
-                            <Link href={`/recruiter/applications?job=${j.id}`} className="inline-flex items-center gap-1 font-semibold text-primary-700 hover:underline">
-                              <Users className="size-3.5" aria-hidden="true" />
+                          <Td className="whitespace-nowrap">
+                            <Link href={`/recruiter/applications?job=${j.id}`} className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-primary-700 hover:underline">
+                              <Users className="size-3.5 shrink-0" aria-hidden="true" />
                               {stat.total} hồ sơ
                             </Link>
                             {(stat.interviewing > 0 || stat.offered > 0) && (
@@ -443,19 +452,11 @@ export default function RecruiterJobs() {
                             {isExpired && <Badge tone="danger" className="mt-1">Đã hết hạn</Badge>}
                             {isExpiringSoon && <Badge tone="warning" className="mt-1">Còn {leftDays} ngày</Badge>}
                           </Td>
-                          <Td className="text-right">
-                            <div className="flex flex-wrap justify-end gap-1.5">
-                              <Button size="sm" variant="ghost" icon={FileText} href={`/recruiter/jobs/detail?id=${j.id}`} aria-label={`Chi tiết ${j.title}`} />
-                              <Button size="sm" variant="ghost" icon={Pencil} href={`/recruiter/jobs/edit?id=${j.id}`} aria-label={`Chỉnh sửa ${j.title}`} />
-                              <Button size="sm" variant="ghost" icon={Copy} disabled={busyJobId !== null} onClick={() => handleDuplicate(j)} aria-label={`Sao chép ${j.title}`} />
+                          <Td className="sticky right-0 whitespace-nowrap bg-white text-right shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.08)]">
+                            <div className="inline-flex items-center justify-end gap-1.5">
                               {j.status === "DRAFT" && (
                                 <Button size="sm" variant="soft" icon={Send} disabled={busyJobId !== null} onClick={() => changeStatus(j.id, "PENDING_REVIEW")}>
                                   {busyJobId === j.id ? "Đang gửi…" : "Gửi duyệt"}
-                                </Button>
-                              )}
-                              {["PUBLISHED", "DRAFT", "PENDING_REVIEW"].includes(j.status) && (
-                                <Button size="sm" variant="secondary" icon={CalendarClock} disabled={busyJobId !== null} onClick={() => openDeadlineModal("extend", j)}>
-                                  Gia hạn
                                 </Button>
                               )}
                               {j.status === "PUBLISHED" && (
@@ -468,9 +469,53 @@ export default function RecruiterJobs() {
                                   {j.status === "HIDDEN" ? "Gửi duyệt lại" : "Mở lại"}
                                 </Button>
                               )}
-                              {j.status === "PUBLISHED" && !isExpired && (
-                                <Button size="sm" variant="ghost" icon={Eye} href={`/jobs?job=${j.id}`} aria-label="Xem tin công khai" />
-                              )}
+                              <PortalDropdown label="" icon={MoreHorizontal} align="end">
+                                {(close) => (
+                                  <div className="min-w-44 space-y-0.5 text-left text-xs">
+                                    <Link
+                                      href={`/recruiter/jobs/detail?id=${j.id}`}
+                                      onClick={() => close()}
+                                      className="flex items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-slate-700 hover:bg-slate-100"
+                                    >
+                                      <FileText className="size-3.5 text-slate-500" aria-hidden="true" /> Xem chi tiết
+                                    </Link>
+                                    <Link
+                                      href={`/recruiter/jobs/edit?id=${j.id}`}
+                                      onClick={() => close()}
+                                      className="flex items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-slate-700 hover:bg-slate-100"
+                                    >
+                                      <Pencil className="size-3.5 text-slate-500" aria-hidden="true" /> Chỉnh sửa
+                                    </Link>
+                                    <button
+                                      type="button"
+                                      disabled={busyJobId !== null}
+                                      onClick={() => { close(); handleDuplicate(j); }}
+                                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                                    >
+                                      <Copy className="size-3.5 text-slate-500" aria-hidden="true" /> Nhân bản tin
+                                    </button>
+                                    {["PUBLISHED", "DRAFT", "PENDING_REVIEW"].includes(j.status) && (
+                                      <button
+                                        type="button"
+                                        disabled={busyJobId !== null}
+                                        onClick={() => { close(); openDeadlineModal("extend", j); }}
+                                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                                      >
+                                        <CalendarClock className="size-3.5 text-slate-500" aria-hidden="true" /> Gia hạn nộp
+                                      </button>
+                                    )}
+                                    {j.status === "PUBLISHED" && !isExpired && (
+                                      <Link
+                                        href={`/jobs?job=${j.id}`}
+                                        onClick={() => close()}
+                                        className="flex items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-slate-700 hover:bg-slate-100"
+                                      >
+                                        <Eye className="size-3.5 text-slate-500" aria-hidden="true" /> Xem tin công khai
+                                      </Link>
+                                    )}
+                                  </div>
+                                )}
+                              </PortalDropdown>
                             </div>
                           </Td>
                         </tr>

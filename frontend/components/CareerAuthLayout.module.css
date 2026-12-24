@@ -1,85 +1,123 @@
-/* Scoped layout for CareerAuthLayout (/login, /register, /forgot-password, /reset-password)
- * Fixes Next.js <Image fill> occluding the form when candidate-design.css is not loaded.
- */
+/* Clean centered SaaS authentication layout (/login, /register, /forgot-password, /reset-password) */
 .layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   min-height: 100dvh;
-  background: #f8fafc;
-}
-
-.mainCol {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  grid-template-rows: auto 1fr;
-  min-width: 0;
-  padding: 24px clamp(20px, 4.5vw, 64px) 40px;
+  background-color: #f7f9fc;
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(50, 157, 210, 0.12), transparent 52%),
+    radial-gradient(circle at 85% 10%, rgba(235, 47, 51, 0.05), transparent 36%);
 }
 
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding: 20px 24px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
 }
 
 .backLink {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.85rem;
+  font-weight: 600;
   white-space: nowrap;
-  color: #475569;
-  font-size: 0.875rem;
-  font-weight: 500;
   text-decoration: none;
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
 }
 
 .backLink:hover {
-  color: #0f172a;
+  border-color: #c4e5f6;
+  background: #ebf6fc;
+  color: #1a658c;
 }
 
-.formSection {
-  align-self: center;
-  justify-self: center;
-  width: min(100%, 420px);
-  margin-block: 28px;
+.center {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 16px 48px;
 }
 
-.formSection h1 {
-  font-size: clamp(1.75rem, 3.2vw, 2.35rem);
-  font-weight: 750;
-  letter-spacing: -0.035em;
-  line-height: 1.15;
-  color: #0f172a;
-}
-
-.formSection > p:first-of-type {
-  margin-top: 8px;
-  color: #64748b;
-  font-size: 0.925rem;
-  line-height: 1.55;
-}
-
-.imageCol {
-  position: relative;
-  min-height: 100%;
+.card {
+  width: 100%;
+  max-width: 440px;
   overflow: hidden;
-  background: #14532d;
+  border-radius: 20px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  box-shadow: 0 12px 32px -12px rgba(15, 37, 64, 0.12), 0 2px 6px rgba(15, 37, 64, 0.04);
+  animation: tvn-scale-in 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.imageCol img {
-  object-fit: cover;
-  object-position: 50% 42%;
+.accentBar {
+  height: 4px;
+  width: 100%;
+  background: linear-gradient(90deg, #329dd2 0%, #2587b8 65%, #eb2f33 100%);
 }
 
-@media (max-width: 820px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
+.cardBody {
+  padding: 32px 28px 28px;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: #0f2540;
+}
+
+.description {
+  margin: 8px 0 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: #64748b;
+}
+
+.trustNote {
+  margin-top: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: #64748b;
+  text-align: center;
+}
+
+@media (max-width: 480px) {
+  .header {
+    padding: 14px 16px;
+    gap: 10px;
   }
 
-  .imageCol {
-    display: none;
+  .backLink {
+    padding: 7px 12px;
+    font-size: 0.8rem;
+  }
+
+  .cardBody {
+    padding: 24px 20px 22px;
   }
 }

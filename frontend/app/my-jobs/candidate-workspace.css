@@ -3,24 +3,24 @@
 /* waive: 49b · Global footer labels wrap at narrow widths to keep their full text readable. */
 
 :root {
-  --candidate-paper: #f4f6f5;
+  --candidate-paper: #f8fafc;
   --candidate-surface: #ffffff;
-  --candidate-tint: #e8f3ef;
-  --candidate-ink: #132a27;
-  --candidate-muted: #4b615b;
-  --candidate-rule: #dce5e1;
-  --candidate-edge: #93a89f;
-  --candidate-accent: #12645e;
-  --candidate-deep: #0d363b;
-  --candidate-on-accent: #f5fff9;
-  --candidate-danger: #9f2347;
+  --candidate-tint: #eef7fc;
+  --candidate-ink: #12263f;
+  --candidate-muted: #475569;
+  --candidate-rule: #e2e8f0;
+  --candidate-edge: #cbd5e1;
+  --candidate-accent: #329dd2;
+  --candidate-deep: #12263f;
+  --candidate-on-accent: #ffffff;
+  --candidate-danger: #c81e1e;
   --candidate-warm: #fef3c7;
-  --candidate-rose: #fce7ee;
-  --candidate-focus: #116951;
+  --candidate-rose: #fee2e2;
+  --candidate-focus: #329dd2;
   --candidate-radius: 1rem;
-  --candidate-control: .6rem;
-  --candidate-shadow-sm: 0 1px 2px rgba(13, 54, 59, .05), 0 4px 12px rgba(13, 54, 59, .03);
-  --candidate-shadow-md: 0 8px 24px -6px rgba(13, 54, 59, .14);
+  --candidate-control: .65rem;
+  --candidate-shadow-sm: 0 1px 2px rgba(18, 38, 63, .05), 0 4px 12px rgba(18, 38, 63, .03);
+  --candidate-shadow-md: 0 8px 24px -6px rgba(18, 38, 63, .12);
 }
 
 .candidate-workspace {

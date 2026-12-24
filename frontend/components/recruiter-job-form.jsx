@@ -13,7 +13,7 @@ import {
 import { RiskBadge } from "@/components/job-parts";
 import { useStore, createJob, updateJob, setJobStatus, reopenJob, toast } from "@/lib/store";
 import { useSession, useMyCompany } from "@/lib/hooks";
-import { analyzeRisk } from "@/lib/risk";
+import { analyzeRisk, resolveJobRisk, RISK_ADVISORY_DISCLAIMER } from "@/lib/risk";
 import { evaluateJobQuality } from "@/lib/job-quality";
 import { JOB_TEMPLATES } from "@/lib/job-templates";
 import { EDUCATION, JOB_STATUS, LEVELS, WORK_TYPES, formatDate, formatSalary } from "@/lib/format";
@@ -427,11 +427,20 @@ export function RecruiterJobForm({ mode = "create", initialJob = null }) {
   if (!company) {
     return (
       <>
-        <PageHeader eyebrow="Tuyển dụng" title={mode === "create" ? "Đăng tin tuyển dụng" : "Chỉnh sửa tin tuyển dụng"} />
+        <PageHeader
+          eyebrow="Tuyển dụng"
+          title={mode === "create" ? "Đăng tin tuyển dụng" : "Chỉnh sửa tin tuyển dụng"}
+          description="Mọi tin tuyển dụng cần gắn với hồ sơ doanh nghiệp hợp lệ để bảo vệ ứng viên và hiển thị minh bạch trạng thái xác minh."
+        />
         <PortalEmptyState
           title="Cần hoàn thiện hồ sơ doanh nghiệp trước khi đăng tin"
-          description="Hãy tạo thông tin pháp nhân doanh nghiệp để gắn vào tin tuyển dụng của bạn."
-          action={<Button href="/recruiter/company">Tạo hồ sơ doanh nghiệp</Button>}
+          description="Bước 1: Điền tên pháp nhân, mã số thuế và địa chỉ trụ sở tại mục Hồ sơ doanh nghiệp. Bước 2: Quay lại trang này để tạo và gửi duyệt tin tuyển dụng mới."
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button href="/recruiter/company">Hoàn thiện hồ sơ doanh nghiệp</Button>
+              <Button href="/recruiter/jobs" variant="secondary">Quay lại danh sách tin</Button>
+            </div>
+          }
         />
       </>
     );
@@ -918,27 +927,47 @@ export function RecruiterJobForm({ mode = "create", initialJob = null }) {
           </Card>
 
           <Card>
-            <CardHeader title="Phân tích rủi ro tự động" action={<RiskBadge level={risk.riskLevel} />} />
-            <div className="space-y-3 p-5 text-sm">
-              {risk.riskSignals.length === 0 ? (
-                <p className="flex items-start gap-2 text-slate-600">
-                  <ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-500" aria-hidden="true" />
-                  Chưa phát hiện dấu hiệu cần lưu ý.
-                </p>
-              ) : (
-                <ul className="space-y-2">
-                  {risk.riskSignals.map((sig) => (
-                    <li key={sig} className="flex items-start gap-2 text-slate-700">
-                      <ShieldAlert className="mt-0.5 size-4 shrink-0 text-danger-500" aria-hidden="true" />
-                      {sig}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <p className="rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">
-                Hệ thống kiểm tra tự động các tín hiệu minh bạch (lương, pháp nhân, từ khóa yêu cầu đóng phí) trước khi gửi Quản trị viên duyệt.
-              </p>
-            </div>
+            {(() => {
+              const savedRisk = initialJob?.id ? resolveJobRisk(initialJob) : { source: "UNAVAILABLE" };
+              const hasOfficial = savedRisk.source === "BACKEND";
+              const displayLevel = hasOfficial ? savedRisk.level : risk.riskLevel;
+              const displaySignals = hasOfficial ? savedRisk.signals : risk.riskSignals;
+              return (
+                <>
+                  <CardHeader
+                    title="Kiểm tra chất lượng & minh bạch tin đăng"
+                    subtitle={
+                      hasOfficial
+                        ? "Đánh giá chính thức từ hệ thống (cập nhật lại khi bạn lưu thay đổi)"
+                        : "Kiểm tra sơ bộ trên trình duyệt — chưa phải kết quả kiểm duyệt chính thức"
+                    }
+                    action={<RiskBadge level={displayLevel} />}
+                  />
+                  <div className="space-y-3 p-5 text-sm">
+                    {displaySignals.length === 0 ? (
+                      <p className="flex items-start gap-2 text-slate-600">
+                        <ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-500" aria-hidden="true" />
+                        Chưa phát hiện dấu hiệu cần làm rõ thêm.
+                      </p>
+                    ) : (
+                      <ul className="space-y-2">
+                        {displaySignals.map((sig) => (
+                          <li key={sig} className="flex items-start gap-2 text-slate-700">
+                            <ShieldAlert className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden="true" />
+                            <span>{sig}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <p className="rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">
+                      {hasOfficial
+                        ? RISK_ADVISORY_DISCLAIMER
+                        : "Kiểm tra sơ bộ giúp bạn bổ sung đầy đủ thông tin doanh nghiệp và mô tả công việc minh bạch hơn trước khi gửi duyệt."}
+                    </p>
+                  </div>
+                </>
+              );
+            })()}
           </Card>
 
           {company?.verificationStatus !== "VERIFIED" && (

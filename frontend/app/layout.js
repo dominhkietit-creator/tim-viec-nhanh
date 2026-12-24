@@ -1,5 +1,8 @@
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+import "./stitch.css";
+import "./candidate-design.css";
+import "./my-jobs/candidate-workspace.css";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import AiQuickChat from "@/components/AiQuickChat";
@@ -32,11 +35,11 @@ export default function RootLayout({ children }) {
     >
       <body className="min-h-full flex flex-col bg-canvas text-ink selection:bg-brand-blue/20 selection:text-brand-blue-dark">
         <Providers>
-          <HideOnRoutes prefixes={["/admin", "/login", "/recruiter"]}>
+          <HideOnRoutes prefixes={["/admin", "/login", "/register", "/forgot-password", "/reset-password", "/recruiter"]}>
             <Navbar />
           </HideOnRoutes>
           <div className="flex-1 flex flex-col">{children}</div>
-          <HideOnRoutes prefixes={["/admin", "/login", "/recruiter"]}>
+          <HideOnRoutes prefixes={["/admin", "/login", "/register", "/forgot-password", "/reset-password", "/recruiter"]}>
             <Footer />
             <AiQuickChat />
           </HideOnRoutes>

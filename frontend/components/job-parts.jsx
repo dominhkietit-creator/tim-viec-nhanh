@@ -7,7 +7,8 @@ import { RISK, LEVELS, WORK_TYPES, formatSalary, formatDate, cx } from "@/lib/fo
 import { useStore } from "@/lib/store";
 
 export function RiskBadge({ level }) {
-  const r = RISK[level] || RISK.LOW;
+  if (!level || !RISK[level]) return null;
+  const r = RISK[level];
   const Icon = level === "LOW" ? ShieldCheck : level === "HIGH_CAUTION" ? ShieldAlert : AlertTriangle;
   return <Badge tone={r.tone} icon={Icon}>{r.label}</Badge>;
 }

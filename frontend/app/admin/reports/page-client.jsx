@@ -2,51 +2,55 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Check, EyeOff, Loader, Search } from "lucide-react";
+import { Check, Eye, EyeOff, Loader, Search } from "lucide-react";
 import {
-  Badge, Button, Card, PageHeader, PortalConfirmModal, PortalEmptyState,
-  PortalPagination, Select, StatusBadge, Tabs,
+  Badge, Button, Card, PageHeader, PortalConfirmModal, PortalDrawer, PortalEmptyState, PortalErrorState,
+  PortalPagination, PortalRefreshingBadge, PortalSkeleton, Select, StatusBadge, Tabs,
 } from "@/components/portal-ui";
 import { RiskBadge } from "@/components/job-parts";
-import { useStore, resolveReport, reviewReport, refreshAdminData } from "@/lib/store";
+import { useStore, resolveReport, reviewReport } from "@/lib/store";
+import { useAdminPage } from "@/lib/useAdminPage";
 import { REPORT_STATUS, REASON_CODE, formatDateTime } from "@/lib/format";
-import { AdminDataStatus } from "@/components/admin-data-status";
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 15;
 
 export default function AdminReports() {
-  const reports = useStore((s) => s.reports);
   const jobs = useStore((s) => s.jobs);
   const users = useStore((s) => s.users);
-  const status = useStore((s) => s.dataStatus.reports);
-  const [tab, setTab] = useState("OPEN");
+  const [tab, setTab] = useState("ALL");
   const [reasonFilter, setReasonFilter] = useState("ALL");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
   const [busyReportId, setBusyReportId] = useState(null);
   const [confirmState, setConfirmState] = useState(null);
+  const [detailReport, setDetailReport] = useState(null);
 
-  const filtered = useMemo(() => {
+  const { rows: reports, totalElements, totalPages, loading, error, reload } = useAdminPage(
+    "/api/admin/reports",
+    {
+      status: tab !== "ALL" ? tab : undefined,
+      page,
+      size: PAGE_SIZE,
+    }
+  );
+
+  const shown = useMemo(() => {
     const keyword = q.trim().toLowerCase();
     return reports.filter((r) => {
-      if (tab !== "ALL" && r.status !== tab) return false;
       if (reasonFilter !== "ALL" && r.reasonCode !== reasonFilter) return false;
       if (!keyword) return true;
       const job = jobs.find((x) => x.id === r.jobId);
       const user = users.find((x) => x.id === r.reporterUserId);
       return `${job?.title || ""} ${user?.fullName || ""} ${r.details || ""} #${r.jobId}`.toLowerCase().includes(keyword);
     });
-  }, [reports, jobs, users, tab, reasonFilter, q]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages - 1);
-  const shown = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+  }, [reports, jobs, users, reasonFilter, q]);
 
   const startReview = async (reportId) => {
     if (busyReportId !== null) return;
     setBusyReportId(reportId);
-    await reviewReport(reportId);
+    const res = await reviewReport(reportId);
     setBusyReportId(null);
+    if (res?.ok) reload();
   };
 
   const processReport = async (reportId, hideJob) => {
@@ -54,7 +58,10 @@ export default function AdminReports() {
     setBusyReportId(reportId);
     const res = await resolveReport(reportId, hideJob);
     setBusyReportId(null);
-    if (res?.ok) setConfirmState(null);
+    if (res?.ok) {
+      setConfirmState(null);
+      reload();
+    }
   };
 
   return (
@@ -64,18 +71,18 @@ export default function AdminReports() {
         title="Báo cáo tin đáng ngờ"
         description="Xem xét phản ánh từ ứng viên. Hệ thống không tự kết luận lừa đảo – quyết định ẩn tin do Quản trị viên thực hiện."
       />
-      <AdminDataStatus status={status} onRetry={refreshAdminData} />
-      {status && !status.loading && !status.error && (
+      {error && <PortalErrorState message={error} onRetry={reload} />}
+      {!error && (
         <>
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <Tabs
               value={tab}
               onChange={(v) => { setTab(v); setPage(0); }}
               tabs={[
-                { key: "OPEN", label: "Mới", count: reports.filter((r) => r.status === "OPEN").length },
-                { key: "REVIEWING", label: "Đang xử lý", count: reports.filter((r) => r.status === "REVIEWING").length },
+                { key: "ALL", label: "Tất cả", count: totalElements },
+                { key: "OPEN", label: "Mới" },
+                { key: "REVIEWING", label: "Đang xử lý" },
                 { key: "RESOLVED", label: "Đã xử lý" },
-                { key: "ALL", label: "Tất cả", count: reports.length },
               ]}
             />
             <div className="flex flex-wrap items-center gap-2">
@@ -146,6 +153,14 @@ export default function AdminReports() {
                       )}
                       {r.status !== "RESOLVED" && (
                         <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={Eye}
+                            onClick={() => setDetailReport({ report: r, job: j, reporter: u })}
+                          >
+                            Xem chi tiết
+                          </Button>
                           {r.status === "OPEN" && (
                             <Button
                               size="sm"
@@ -181,11 +196,73 @@ export default function AdminReports() {
                   );
                 })}
               </div>
-              <PortalPagination className="mt-5" page={safePage} totalPages={totalPages} onPageChange={setPage} />
+              <PortalPagination className="mt-5" page={page} totalPages={totalPages} onPageChange={setPage} />
             </>
           )}
         </>
       )}
+
+      <PortalDrawer
+        open={Boolean(detailReport)}
+        onClose={() => setDetailReport(null)}
+        title={detailReport ? `Chi tiết báo cáo #${detailReport.report.id}` : ""}
+        description={detailReport ? (detailReport.job?.title || `Tin tuyển dụng #${detailReport.report.jobId}`) : ""}
+      >
+        {detailReport && (
+          <div className="space-y-4 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="danger">{REASON_CODE[detailReport.report.reasonCode] || detailReport.report.reasonCode}</Badge>
+              <StatusBadge map={REPORT_STATUS} value={detailReport.report.status} />
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs space-y-2">
+              <div><strong>Đối tượng bị báo cáo:</strong> {detailReport.job?.title || `Tin tuyển dụng #${detailReport.report.jobId}`}</div>
+              <div><strong>Người gửi phản ánh:</strong> {detailReport.reporter?.fullName || `Tài khoản #${detailReport.report.reporterUserId}`}</div>
+              <div><strong>Thời điểm ghi nhận:</strong> {formatDateTime(detailReport.report.createdAt)}</div>
+              {detailReport.report.resolvedBy && <div><strong>Người xử lý:</strong> #{detailReport.report.resolvedBy}</div>}
+              {detailReport.report.resolutionNote && <div><strong>Kết quả xử lý:</strong> {detailReport.report.resolutionNote}</div>}
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Nội dung phản ánh</p>
+              <p className="mt-1.5 whitespace-pre-wrap rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-700">
+                {detailReport.report.details || "Không có mô tả chi tiết kèm theo."}
+              </p>
+            </div>
+            <p className="text-xs text-slate-500">
+              Hệ thống không tự động ẩn tin hay khóa tài khoản chỉ dựa trên báo cáo. Mọi quyết định xử lý do Quản trị viên xác nhận thủ công.
+            </p>
+            {detailReport.report.status !== "RESOLVED" && (
+              <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+                <Button
+                  size="sm"
+                  variant="danger"
+                  icon={EyeOff}
+                  disabled={busyReportId !== null}
+                  onClick={() => {
+                    const target = detailReport;
+                    setDetailReport(null);
+                    setConfirmState({ report: target.report, jobTitle: target.job?.title || `Tin #${target.report.jobId}` });
+                  }}
+                >
+                  Xác thực & ẩn tin
+                </Button>
+                <Button
+                  size="sm"
+                  variant="soft"
+                  icon={Check}
+                  disabled={busyReportId !== null}
+                  onClick={() => {
+                    const id = detailReport.report.id;
+                    setDetailReport(null);
+                    processReport(id, false);
+                  }}
+                >
+                  Không vi phạm
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </PortalDrawer>
 
       <PortalConfirmModal
         open={!!confirmState}

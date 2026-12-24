@@ -10,6 +10,7 @@ import {
 import { useStore } from "@/lib/store";
 import { FEATURE_TYPE, formatDateTime } from "@/lib/format";
 import { apiRequest } from "@/lib/apiClient";
+import { formatAiCostLabel } from "@/lib/admin-metrics";
 
 const PAGE_SIZE = 20;
 
@@ -121,7 +122,8 @@ export default function AdminAiUsage() {
             <PortalStatCard
               icon={Coins}
               label="Chi phí ước tính"
-              value={`$${Number(usage.stats.estimatedCostUsd || 0).toFixed(3)}`}
+              value={formatAiCostLabel(usage.stats.estimatedCostUsd, usage.stats.costUnavailable)}
+              hint="Backend chưa tính chi phí thực theo từng model"
               tone="primary"
             />
           </div>

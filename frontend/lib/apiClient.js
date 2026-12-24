@@ -153,13 +153,18 @@ export function mapPlanFromBackend(p, fallbackPlans = []) {
     monthlyAiInterviews: p.monthlyAiInterviews ?? 0,
     bonusAiCredits: p.bonusAiCredits ?? 0,
     maxCandidateDiscoveryViews: p.maxCandidateDiscoveryViews ?? 0,
+    maxActiveJobs: typeof p.maxActiveJobs === "number" ? p.maxActiveJobs : null,
     isActive: p.active ?? p.isActive ?? true,
     tagline: fallback?.tagline || p.name,
-    features: fallback?.features || [
+    features: fallback?.features || (p.targetRole === "RECRUITER" ? [
+      ...(typeof p.maxActiveJobs === "number" && p.maxActiveJobs > 0 ? [`Tối đa ${p.maxActiveJobs} tin tuyển dụng hoạt động đồng thời`] : []),
+      ...(p.maxCandidateDiscoveryViews ? [`${p.maxCandidateDiscoveryViews} lượt xem hồ sơ ứng viên / chu kỳ`] : []),
+      "Quản lý hồ sơ ATS & kiểm duyệt ưu tiên",
+    ] : [
       `Top ${p.maxMatchResults ?? 0} việc làm phù hợp`,
       `${p.monthlyAiInterviews ?? 0} phiên phỏng vấn AI / tháng`,
       ...(p.maxCandidateDiscoveryViews ? [`${p.maxCandidateDiscoveryViews} lượt xem hồ sơ ứng viên / tháng`] : []),
-    ],
+    ]),
   };
 }
 
@@ -300,10 +305,11 @@ export function mapApplicationFromBackend(a, fallbackUsers = []) {
     id: a.id,
     jobId: a.jobId,
     candidateId: a.candidateId,
-    candidateName: user?.fullName || `Ứng viên #${a.candidateId}`,
+    candidateName: a.candidateName || user?.fullName || `Ứng viên #${a.candidateId}`,
     cvId: a.cvId,
     coverLetter: a.coverLetter || "",
     status: a.status,
+    recruitmentStage: a.recruitmentStage || null,
     shortlisted: !!a.shortlisted,
     rating: a.rating ?? null,
     internalNotes: a.internalNotes || "",
@@ -356,4 +362,49 @@ export function mapTransactionFromBackend(tx, userId) {
     createdAt: tx.createdAt ? String(tx.createdAt).slice(0, 19) : new Date().toISOString().slice(0, 19),
     webhookPayload: tx.webhookPayload || null,
   };
+}
+
+
+// ------------------------------- FE4.6B Account Avatar & CV Portrait APIs -------------------------------
+
+export function uploadAccountAvatar(formData, session) {
+  return apiRequest("/api/users/me/avatar", {
+    method: "POST",
+    body: formData,
+    session,
+  });
+}
+
+export function deleteAccountAvatar(session) {
+  return apiRequest("/api/users/me/avatar", {
+    method: "DELETE",
+    session,
+  });
+}
+
+export function uploadCvPortrait(cvId, expectedVersion, formData, session) {
+  const qs = `?expectedVersion=${encodeURIComponent(expectedVersion)}`;
+  return apiRequest(`/api/cvs/${encodeURIComponent(cvId)}/portrait${qs}`, {
+    method: "POST",
+    body: formData,
+    session,
+  });
+}
+
+export function deleteCvPortrait(cvId, expectedVersion, session) {
+  const qs = `?expectedVersion=${encodeURIComponent(expectedVersion)}`;
+  return apiRequest(`/api/cvs/${encodeURIComponent(cvId)}/portrait${qs}`, {
+    method: "DELETE",
+    session,
+  });
+}
+
+/** Official CV duplicate API (preserves independent portrait via content hash, template, theme & hidden sections). */
+export function duplicateCv(cvId, title, session) {
+  const safeTitle = String(title || "Bản sao CV").trim().slice(0, 200) || "Bản sao CV";
+  const qs = `?title=${encodeURIComponent(safeTitle)}`;
+  return apiRequest(`/api/cvs/${encodeURIComponent(cvId)}/duplicate${qs}`, {
+    method: "POST",
+    session,
+  });
 }

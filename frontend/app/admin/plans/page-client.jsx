@@ -100,7 +100,7 @@ export default function AdminPlans() {
       <PageHeader
         eyebrow="Vận hành thương mại"
         title="Cấu hình gói dịch vụ"
-        description="Quyền lợi và hạn mức được quản lý động theo bảng subscription_plans, áp dụng ngay cho kiểm tra hạn mức hệ thống."
+        description="Quyền lợi và hạn mức gói dịch vụ được áp dụng trực tiếp cho kiểm tra hạn mức hệ thống."
         actions={<Button icon={Plus} onClick={openCreate}>Tạo gói mới</Button>}
       />
       <AdminDataStatus status={status} onRetry={refreshAdminData} />
@@ -124,7 +124,7 @@ export default function AdminPlans() {
                   <Th>Quyền lợi AI & CV</Th>
                   <Th>Xem HS B2B</Th>
                   <Th>Mở bán</Th>
-                  <Th className="text-right">Thao tác</Th>
+                  <Th className="sticky right-0 bg-slate-50 text-right shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.1)]">Thao tác</Th>
                 </tr>
               </thead>
               <tbody>
@@ -156,7 +156,7 @@ export default function AdminPlans() {
                         label={`Mở bán ${p.name}`}
                       />
                     </Td>
-                    <Td className="text-right">
+                    <Td className="sticky right-0 bg-white text-right shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.08)]">
                       <Button size="sm" variant="secondary" icon={Pencil} onClick={() => openEdit(p)}>
                         Chỉnh sửa
                       </Button>

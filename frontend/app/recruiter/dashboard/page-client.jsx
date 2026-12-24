@@ -33,9 +33,12 @@ function monthBounds(offset = 0) {
 
 export default function RecruiterDashboard() {
   const session = useSession();
+  const sessionId = session?.id;
+  const accessToken = session?.accessToken;
   const company = useMyCompany();
   const plan = useMyPlan();
   const jobs = useStore((s) => s.jobs);
+  const mySub = useStore((s) => (sessionId ? s.subscriptions[sessionId] : null));
   const myJobs = useMemo(
     () => jobs.filter((job) => job.companyId === session.companyId),
     [jobs, session.companyId],
@@ -77,18 +80,22 @@ export default function RecruiterDashboard() {
   };
 
   useEffect(() => {
-    let active = true;
+    if (!sessionId || !accessToken) return undefined;
+    const controller = new AbortController();
     const currentRequest = ++requestId.current;
     const params = new URLSearchParams();
     if (from) params.set("from", from);
     if (to) params.set("to", to);
     if (jobId) params.set("jobId", jobId);
-    apiRequest(`/api/recruiter/dashboard${params.size ? `?${params}` : ""}`, { session })
-      .then((data) => { if (active && currentRequest === requestId.current) setDashboard(data); })
-      .catch((failure) => { if (active && currentRequest === requestId.current) setError(failure.message || "Không thể tải dữ liệu bảng điều khiển."); })
-      .finally(() => { if (active && currentRequest === requestId.current) setLoading(false); });
-    return () => { active = false; };
-  }, [session, jobId, from, to]);
+    apiRequest(`/api/recruiter/dashboard${params.size ? `?${params}` : ""}`, {
+      session: { id: sessionId, accessToken },
+      signal: controller.signal,
+    })
+      .then((data) => { if (!controller.signal.aborted && currentRequest === requestId.current) setDashboard(data); })
+      .catch((failure) => { if (!controller.signal.aborted && currentRequest === requestId.current) setError(failure.message || "Không thể tải dữ liệu bảng điều khiển."); })
+      .finally(() => { if (!controller.signal.aborted && currentRequest === requestId.current) setLoading(false); });
+    return () => controller.abort();
+  }, [sessionId, accessToken, jobId, from, to]);
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -117,7 +124,7 @@ export default function RecruiterDashboard() {
         type: "COMPANY_PROFILE",
         priority: "Cần xử lý ngay",
         title: "Hồ sơ doanh nghiệp cần hoàn tất",
-        description: "Hồ sơ xác minh chưa đạt trạng thái VERIFIED.",
+        description: "Doanh nghiệp chưa hoàn tất xác minh pháp nhân.",
         href: "/recruiter/company",
         actionLabel: "Hoàn tất hồ sơ",
       });
@@ -247,12 +254,40 @@ export default function RecruiterDashboard() {
       )}
       {dashboard && <>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <PortalStatCard icon={Briefcase} label="Tổng tin tuyển dụng" value={jobSummary.total} hint={`${jobSummary.active} đang hoạt động`} href="/recruiter/jobs" refreshing={loading} />
-          <PortalStatCard icon={Clock3} label="Chờ duyệt / Hết hạn" value={`${jobSummary.pendingReview} / ${jobSummary.expired}`} hint={`${jobSummary.rejected} tin bị từ chối hoặc ẩn`} href="/recruiter/jobs" refreshing={loading} />
-          <PortalStatCard icon={FileText} label="Tổng hồ sơ ứng tuyển" value={applicationSummary.total}
-            hint={dashboard.comparison?.applications?.trend === "NEW" ? "Mới phát sinh so với kỳ trước" : `${dashboard.comparison?.applications?.growthRate ?? 0}% so với kỳ trước`}
-            tone="danger" href="/recruiter/applications" refreshing={loading} />
-          <PortalStatCard icon={Users} label="Phỏng vấn / Đã gửi Offer" value={`${applicationSummary.interviewing} / ${applicationSummary.offered ?? 0}`} hint={`${applicationSummary.screening} đang sàng lọc · Chưa có trạng thái Đã tuyển`} tone="success" href="/recruiter/applications" refreshing={loading} />
+          <PortalStatCard
+            icon={Briefcase}
+            label="Tin đang hoạt động"
+            value={jobSummary.active}
+            hint={`Tổng ${jobSummary.total} tin · ${jobSummary.draft ?? 0} bản nháp`}
+            href="/recruiter/jobs"
+            refreshing={loading}
+          />
+          <PortalStatCard
+            icon={Clock3}
+            label="Tin cần xử lý"
+            value={(jobSummary.pendingReview ?? 0) + (jobSummary.expired ?? 0)}
+            hint={`${jobSummary.pendingReview ?? 0} chờ duyệt · ${jobSummary.expired ?? 0} hết hạn`}
+            href="/recruiter/jobs"
+            refreshing={loading}
+          />
+          <PortalStatCard
+            icon={FileText}
+            label="Hồ sơ ứng tuyển"
+            value={applicationSummary.total}
+            hint={dashboard.comparison?.applications?.trend === "NEW" ? "Mới phát sinh trong kỳ" : `${dashboard.comparison?.applications?.growthRate ?? 0}% so với kỳ trước`}
+            tone="danger"
+            href="/recruiter/applications"
+            refreshing={loading}
+          />
+          <PortalStatCard
+            icon={Users}
+            label="Đang phỏng vấn"
+            value={applicationSummary.interviewing}
+            hint={`${applicationSummary.offered ?? 0} đề nghị · ${applicationSummary.hired ?? 0} đã tuyển`}
+            tone="success"
+            href="/recruiter/interviews"
+            refreshing={loading}
+          />
         </div>
 
         {actionAlerts.length > 0 && (
@@ -297,22 +332,63 @@ export default function RecruiterDashboard() {
             </div>
           </Card>
 
-          <Card className="p-5">
-            <div className="flex items-center justify-between">
+          <Card className="min-w-0 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-slate-900">Hạn mức dịch vụ</h3>
-              <Badge tone="primary">{plan?.name || "Gói doanh nghiệp"}</Badge>
+              <Badge tone="primary">{mySub?.planName || plan?.name || "Gói dịch vụ"}</Badge>
             </div>
-            <p className="mt-3 text-2xl font-bold text-slate-900">{q.used}<span className="text-base font-medium text-slate-400"> / {q.max}</span></p>
-            <ProgressBar className="mt-3" value={q.used} max={q.max || 1} tone={q.max && q.used >= q.max ? "danger" : "primary"} label="Lượt xem hồ sơ" />
-            <Link href="/recruiter/subscription" className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary-700 hover:underline">
+            {(() => {
+              const activeJobsCount = jobSummary?.active ?? myJobs.filter((j) => j.status === "PUBLISHED").length;
+              const maxJobs = mySub?.maxActiveJobs ?? plan?.maxActiveJobs ?? null;
+              const maxViews = mySub?.maxCandidateDiscoveryViews ?? (q.max > 0 ? q.max : null);
+              return (
+                <div className="mt-4 space-y-4">
+                  <div>
+                    <div className="flex items-baseline justify-between gap-2 text-xs">
+                      <span className="font-medium text-slate-600">Tin tuyển dụng đang hoạt động</span>
+                      <span className="font-bold text-slate-900">
+                        {maxJobs != null ? `${activeJobsCount} / ${maxJobs}` : `${activeJobsCount} (Chưa có hạn mức)`}
+                      </span>
+                    </div>
+                    {maxJobs != null && maxJobs > 0 && (
+                      <ProgressBar
+                        className="mt-1.5"
+                        value={activeJobsCount}
+                        max={maxJobs}
+                        tone={activeJobsCount >= maxJobs ? "danger" : "primary"}
+                        label="Tin đang hoạt động"
+                      />
+                    )}
+                  </div>
+                  <div className="border-t border-slate-100 pt-3">
+                    <div className="flex items-baseline justify-between gap-2 text-xs">
+                      <span className="font-medium text-slate-600">Lượt xem hồ sơ ứng viên</span>
+                      <span className="font-semibold text-slate-700">
+                        {maxViews == null ? "Chưa đồng bộ" : maxViews === 0 ? "Không gồm trong gói" : `${q.used} / ${maxViews}`}
+                      </span>
+                    </div>
+                    {maxViews != null && maxViews > 0 && (
+                      <ProgressBar
+                        className="mt-1.5"
+                        value={q.used}
+                        max={maxViews}
+                        tone={q.used >= maxViews ? "danger" : "primary"}
+                        label="Lượt xem hồ sơ"
+                      />
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+            <Link href="/recruiter/subscription" className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-primary-700 hover:underline">
               Quản lý gói <ArrowRight className="size-3.5" />
             </Link>
           </Card>
         </div>
 
         <div className="mt-6 grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
-          <Card>
-            <CardHeader title="Current Pipeline" description="Số hồ sơ theo trạng thái hiện tại; chưa có lịch sử chuyển giai đoạn" />
+          <Card className="min-w-0">
+            <CardHeader title="Tiến trình hồ sơ hiện tại" description="Phân bổ hồ sơ ứng tuyển theo giai đoạn xử lý" />
             <div className="space-y-3 p-5">
               {dashboard.funnel.map((point, index) => {
                 const max = dashboard.funnel[0]?.count || 1;

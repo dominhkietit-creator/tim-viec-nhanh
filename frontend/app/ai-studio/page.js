@@ -1,8 +1,5 @@
 import { Suspense } from "react";
 import BackendAiStudio from "@/components/BackendAiStudio";
-import "../stitch.css";
-import "../my-jobs/candidate-workspace.css";
-import "../candidate-design.css";
 import styles from "./studio.module.css";
 
 export const metadata = {

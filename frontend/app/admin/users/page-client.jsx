@@ -1,42 +1,51 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Ban, Eye, RotateCcw, Users } from "lucide-react";
 import {
   Avatar, Badge, Button, Card, PageHeader, PortalConfirmModal, PortalDrawer,
-  PortalEmptyState, PortalPagination, PortalSearchInput, Select, StatusBadge,
-  Table, Tabs, Td, Th,
+  PortalEmptyState, PortalErrorState, PortalPagination, PortalRefreshingBadge, PortalSearchInput,
+  PortalSkeleton, Select, StatusBadge, Table, Tabs, Td, Th,
 } from "@/components/portal-ui";
-import { useStore, setUserStatus, refreshAdminData } from "@/lib/store";
+import { setUserStatus } from "@/lib/store";
+import { useAdminPage } from "@/lib/useAdminPage";
+import { sanitizeAdminKeyword, clampAdminPageSize, ADMIN_USERS_MAX_PAGE_SIZE } from "@/lib/admin-metrics";
 import { ROLE_LABEL, USER_STATUS, formatDate } from "@/lib/format";
-import { AdminDataStatus } from "@/components/admin-data-status";
 
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 15;
 
 export default function AdminUsers() {
-  const users = useStore((s) => s.users);
-  const status = useStore((s) => s.dataStatus.users);
   const [tab, setTab] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
-  const [q, setQ] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [keyword, setKeyword] = useState("");
   const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
   const [detail, setDetail] = useState(null);
   const [confirmState, setConfirmState] = useState(null);
   const [busyUserId, setBusyUserId] = useState(null);
 
-  const filtered = useMemo(() => {
-    const keyword = q.trim().toLowerCase();
-    return users.filter((u) => {
-      if (tab !== "ALL" && u.role !== tab) return false;
-      if (statusFilter !== "ALL" && u.status !== statusFilter) return false;
-      if (!keyword) return true;
-      return `${u.fullName} ${u.email} #${u.id}`.toLowerCase().includes(keyword);
-    });
-  }, [users, tab, statusFilter, q]);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const next = sanitizeAdminKeyword(searchInput);
+      if (next !== keyword) {
+        setKeyword(next);
+        setPage(0);
+      }
+    }, 280);
+    return () => clearTimeout(t);
+  }, [searchInput, keyword]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages - 1);
-  const shown = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+  const { rows: shown, totalElements, totalPages, loading, error, reload } = useAdminPage(
+    "/api/admin/users",
+    {
+      keyword: keyword || undefined,
+      role: tab !== "ALL" ? tab : undefined,
+      status: statusFilter !== "ALL" ? statusFilter : undefined,
+      page,
+      size: clampAdminPageSize(pageSize, ADMIN_USERS_MAX_PAGE_SIZE),
+    }
+  );
 
   const executeStatusChange = async () => {
     if (!confirmState || busyUserId !== null) return;
@@ -47,6 +56,7 @@ export default function AdminUsers() {
     if (res?.ok) {
       setConfirmState(null);
       if (detail?.id === user.id) setDetail(res.user);
+      reload();
     }
   };
 
@@ -55,22 +65,18 @@ export default function AdminUsers() {
       <PageHeader
         eyebrow="Quản trị tài khoản"
         title="Người dùng hệ thống"
-        description="Quản lý trạng thái hoạt động của tài khoản. Tài khoản bị khóa (BANNED) sẽ bị thu hồi phiên và không thể đăng nhập."
+        description="Quản lý trạng thái hoạt động của tài khoản. Tài khoản bị khóa sẽ bị thu hồi phiên và không thể đăng nhập."
       />
-      <AdminDataStatus status={status} onRetry={refreshAdminData} />
-      {status && !status.loading && !status.error && (
+      {error && <PortalErrorState message={error} onRetry={reload} />}
+      {!error && (
         <>
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <Tabs
               value={tab}
               onChange={(v) => { setTab(v); setPage(0); }}
               tabs={[
-                { key: "ALL", label: "Tất cả", count: users.length },
-                ...Object.entries(ROLE_LABEL).map(([k, v]) => ({
-                  key: k,
-                  label: v,
-                  count: users.filter((u) => u.role === k).length,
-                })),
+                { key: "ALL", label: "Tất cả" },
+                ...Object.entries(ROLE_LABEL).map(([k, v]) => ({ key: k, label: v })),
               ]}
             />
             <div className="flex flex-wrap items-center gap-2">
@@ -87,14 +93,36 @@ export default function AdminUsers() {
               <PortalSearchInput
                 className="w-60 max-w-full"
                 ariaLabel="Tìm người dùng"
-                value={q}
-                onChange={(val) => { setQ(val); setPage(0); }}
+                value={searchInput}
+                onChange={setSearchInput}
                 placeholder="Tìm tên, email…"
               />
             </div>
           </div>
 
-          {shown.length === 0 ? (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500" role="status">
+            <span>
+              Hiển thị <strong>{shown.length}</strong> / <strong>{totalElements}</strong> tài khoản (Trang {page + 1}/{Math.max(1, totalPages)})
+            </span>
+            <div className="flex items-center gap-2">
+              <PortalRefreshingBadge active={loading && shown.length > 0} />
+              <label className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+                <span>Số dòng:</span>
+                <select
+                  aria-label="Số dòng mỗi trang"
+                  value={pageSize}
+                  onChange={(e) => { setPageSize(Number(e.target.value)); setPage(0); }}
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700"
+                >
+                  {[10, 15, 20, 50, 100].map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+            </div>
+          </div>
+
+          {loading && shown.length === 0 ? (
+            <Card className="p-5"><PortalSkeleton lines={6} /></Card>
+          ) : shown.length === 0 ? (
             <PortalEmptyState
               icon={Users}
               title="Không có tài khoản phù hợp"
@@ -110,7 +138,7 @@ export default function AdminUsers() {
                       <Th>Vai trò</Th>
                       <Th>Trạng thái</Th>
                       <Th>Ngày tạo</Th>
-                      <Th className="text-right">Thao tác</Th>
+                      <Th className="sticky right-0 bg-slate-50 text-right shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.1)]">Thao tác</Th>
                     </tr>
                   </thead>
                   <tbody>
@@ -128,7 +156,7 @@ export default function AdminUsers() {
                         <Td><Badge tone={u.role === "ADMIN" ? "danger" : "neutral"}>{ROLE_LABEL[u.role] || u.role}</Badge></Td>
                         <Td><StatusBadge map={USER_STATUS} value={u.status} /></Td>
                         <Td className="whitespace-nowrap text-xs text-slate-500">{formatDate(u.createdAt)}</Td>
-                        <Td className="text-right">
+                        <Td className="sticky right-0 bg-white text-right shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.08)]">
                           <div className="flex justify-end gap-1.5">
                             <Button size="sm" variant="ghost" icon={Eye} onClick={() => setDetail(u)} aria-label={`Xem chi tiết ${u.fullName}`} />
                             {u.role !== "ADMIN" && (
@@ -161,7 +189,7 @@ export default function AdminUsers() {
                   </tbody>
                 </Table>
               </Card>
-              <PortalPagination className="mt-5" page={safePage} totalPages={totalPages} onPageChange={setPage} />
+              <PortalPagination className="mt-5" page={page} totalPages={totalPages} onPageChange={setPage} />
             </>
           )}
         </>

@@ -1,12 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Mail, Phone, Search, Send } from "lucide-react";
+import { Mail, Phone, RotateCcw, Search, Send } from "lucide-react";
 import {
-  Button, Card, PageHeader, PortalEmptyState, PortalPagination,
+  Button, Card, PageHeader, PortalConfirmModal, PortalEmptyState, PortalPagination,
   StatusBadge, Table, Tabs, Td, Th,
 } from "@/components/portal-ui";
-import { useStore } from "@/lib/store";
+import { useStore, cancelInvitation } from "@/lib/store";
 import { useSession } from "@/lib/hooks";
 import { INVITE_STATUS, formatDateTime } from "@/lib/format";
 
@@ -20,6 +20,18 @@ export default function RecruiterInvitations() {
   const [tab, setTab] = useState("ALL");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [busyId, setBusyId] = useState(null);
+
+  const handleConfirmCancel = async () => {
+    if (!cancelTarget || busyId !== null) return;
+    setBusyId(cancelTarget.id);
+    const res = await cancelInvitation(cancelTarget.id);
+    setBusyId(null);
+    if (res?.ok || res?.status === 409) {
+      setCancelTarget(null);
+    }
+  };
 
   const mine = useMemo(
     () => all.filter((i) => i.recruiterId === session.id),
@@ -48,7 +60,7 @@ export default function RecruiterInvitations() {
       <PageHeader
         eyebrow="Kết nối ứng viên"
         title="Lời mời đã gửi"
-        description="Trạng thái: Đã gửi → Đã chấp nhận / Đã từ chối / Hết hạn. Thông tin liên hệ chỉ mở khóa khi ứng viên chấp nhận lời mời."
+        description="Quản lý lời mời ứng tuyển gửi từ mục Khám phá ứng viên (tách biệt với Lịch phỏng vấn và Offer nhận việc). Liên hệ chỉ mở khóa khi ứng viên chấp nhận."
         actions={<Button href="/recruiter/discovery" icon={Send}>Khám phá ứng viên</Button>}
       />
 
@@ -56,7 +68,7 @@ export default function RecruiterInvitations() {
         <PortalEmptyState
           icon={Send}
           title="Chưa gửi lời mời nào"
-          description="Sử dụng Candidate Discovery để tìm ứng viên ẩn danh phù hợp và gửi lời mời ứng tuyển."
+          description="Sử dụng tính năng Khám phá ứng viên để tìm hồ sơ ẩn danh phù hợp và gửi lời mời ứng tuyển."
           action={<Button href="/recruiter/discovery">Khám phá ứng viên</Button>}
         />
       ) : (
@@ -70,6 +82,7 @@ export default function RecruiterInvitations() {
                 { key: "SENT", label: "Đã gửi", count: mine.filter((i) => i.status === "SENT").length },
                 { key: "ACCEPTED", label: "Đã chấp nhận", count: mine.filter((i) => i.status === "ACCEPTED").length },
                 { key: "DECLINED", label: "Đã từ chối" },
+                { key: "CANCELLED", label: "Đã thu hồi", count: mine.filter((i) => i.status === "CANCELLED").length },
               ]}
             />
             <div className="relative">
@@ -97,18 +110,19 @@ export default function RecruiterInvitations() {
                       <Th>Trạng thái</Th>
                       <Th>Thông tin liên hệ</Th>
                       <Th>Gửi lúc</Th>
+                      <Th className="text-right">Thao tác</Th>
                     </tr>
                   </thead>
                   <tbody>
                     {shown.map((i) => {
                       const c = cands.find((x) => x.id === i.candidateId);
                       const j = jobs.find((x) => x.id === i.jobId);
+                      const jobTitle = j?.title || i.jobTitle || `Tin #${i.jobId}`;
+                      const candLabel = i.status === "ACCEPTED" && c ? c.fullName : `Ứng viên UV-${i.candidateId}`;
                       return (
                         <tr key={i.id} className="hover:bg-slate-50/60">
-                          <Td className="font-medium text-slate-900">
-                            {i.status === "ACCEPTED" && c ? c.fullName : `Ứng viên UV-${i.candidateId}`}
-                          </Td>
-                          <Td className="max-w-64 truncate">{j?.title || i.jobTitle || `Tin #${i.jobId}`}</Td>
+                          <Td className="font-medium text-slate-900">{candLabel}</Td>
+                          <Td className="max-w-64 truncate">{jobTitle}</Td>
                           <Td><StatusBadge map={INVITE_STATUS} value={i.status} /></Td>
                           <Td className="text-xs">
                             {i.status === "ACCEPTED" && c ? (
@@ -121,6 +135,21 @@ export default function RecruiterInvitations() {
                             )}
                           </Td>
                           <Td className="whitespace-nowrap text-xs text-slate-500">{formatDateTime(i.createdAt)}</Td>
+                          <Td className="whitespace-nowrap text-right">
+                            {i.status === "SENT" ? (
+                              <Button
+                                size="sm"
+                                variant="dangerSoft"
+                                icon={RotateCcw}
+                                disabled={busyId !== null}
+                                onClick={() => setCancelTarget({ id: i.id, candLabel, jobTitle })}
+                              >
+                                Thu hồi
+                              </Button>
+                            ) : (
+                              <span className="text-xs text-slate-400">—</span>
+                            )}
+                          </Td>
                         </tr>
                       );
                     })}
@@ -132,6 +161,21 @@ export default function RecruiterInvitations() {
           )}
         </>
       )}
+
+      <PortalConfirmModal
+        open={Boolean(cancelTarget)}
+        onClose={() => busyId === null && setCancelTarget(null)}
+        onConfirm={handleConfirmCancel}
+        busy={busyId !== null}
+        tone="danger"
+        title="Thu hồi lời mời ứng tuyển"
+        confirmLabel="Xác nhận thu hồi"
+        description={
+          cancelTarget
+            ? `Thu hồi lời mời gửi tới ${cancelTarget.candLabel} cho vị trí "${cancelTarget.jobTitle}"? Ứng viên sẽ thấy trạng thái Đã thu hồi và không thể phản hồi lời mời này nữa.`
+            : ""
+        }
+      />
     </>
   );
 }

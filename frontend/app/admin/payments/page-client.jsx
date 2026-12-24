@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { RotateCcw, Search, Wallet } from "lucide-react";
+import { Eye, RotateCcw, Search, Wallet } from "lucide-react";
 import {
-  Badge, Button, Card, Input, PageHeader, PortalEmptyState, PortalErrorState,
+  Badge, Button, Card, Input, PageHeader, PortalDrawer, PortalEmptyState, PortalErrorState,
   PortalPagination, PortalSkeleton, Select, StatusBadge, Table, Td, Th,
 } from "@/components/portal-ui";
 import { apiRequest } from "@/lib/apiClient";
@@ -27,6 +27,7 @@ export default function AdminPayments() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadTick, setReloadTick] = useState(0);
+  const [detailTx, setDetailTx] = useState(null);
 
   useEffect(() => {
     if (!accessToken) return;
@@ -184,13 +185,20 @@ export default function AdminPayments() {
                     <Th>Trạng thái</Th>
                     <Th>Ngày tạo</Th>
                     <Th>Thanh toán lúc</Th>
+                    <Th className="sticky right-0 bg-slate-50 text-right shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.1)]">Chi tiết</Th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.content.map((tx) => (
                     <tr key={tx.id} className="hover:bg-slate-50/60">
                       <Td>
-                        <p className="font-mono text-xs font-semibold text-slate-900">{tx.orderCode}</p>
+                        <button
+                          type="button"
+                          onClick={() => setDetailTx(tx)}
+                          className="text-left font-mono text-xs font-semibold text-slate-900 hover:text-primary-700"
+                        >
+                          {tx.orderCode}
+                        </button>
                         <p className="font-mono text-[11px] text-slate-500">{tx.gatewayTransactionId || "—"}</p>
                       </Td>
                       <Td className="font-mono text-xs">#{tx.userId}</Td>
@@ -200,6 +208,11 @@ export default function AdminPayments() {
                       <Td><StatusBadge map={PAY_STATUS} value={tx.status} /></Td>
                       <Td className="whitespace-nowrap text-xs text-slate-500">{formatDateTime(tx.createdAt)}</Td>
                       <Td className="whitespace-nowrap text-xs text-slate-500">{tx.paidAt ? formatDateTime(tx.paidAt) : "—"}</Td>
+                      <Td className="sticky right-0 whitespace-nowrap bg-white text-right shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.08)]">
+                        <Button size="sm" variant="secondary" icon={Eye} onClick={() => setDetailTx(tx)}>
+                          Xem
+                        </Button>
+                      </Td>
                     </tr>
                   ))}
                 </tbody>
@@ -209,6 +222,34 @@ export default function AdminPayments() {
           <PortalPagination className="mt-5" page={page} totalPages={data.totalPages || 0} onPageChange={changePage} />
         </>
       )}
+
+      <PortalDrawer
+        open={Boolean(detailTx)}
+        onClose={() => setDetailTx(null)}
+        title={detailTx ? `Giao dịch ${detailTx.orderCode}` : ""}
+        description={detailTx ? `${detailTx.planName || "Gói dịch vụ"} · Tài khoản #${detailTx.userId}` : ""}
+      >
+        {detailTx && (
+          <div className="space-y-4 text-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500">Trạng thái giao dịch</span>
+              <StatusBadge map={PAY_STATUS} value={detailTx.status} />
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs space-y-2">
+              <div className="flex justify-between gap-2"><span className="text-slate-500">Mã đơn hàng</span><span className="font-mono font-semibold text-slate-900">{detailTx.orderCode}</span></div>
+              <div className="flex justify-between gap-2"><span className="text-slate-500">Mã cổng thanh toán</span><span className="font-mono text-slate-800">{detailTx.gatewayTransactionId || "Chưa phát sinh"}</span></div>
+              <div className="flex justify-between gap-2"><span className="text-slate-500">Giá trị giao dịch</span><span className="font-semibold text-slate-900">{formatVND(detailTx.amountVnd)}</span></div>
+              <div className="flex justify-between gap-2"><span className="text-slate-500">Phương thức</span><span>{PAYMENT_METHOD[detailTx.paymentMethod] || detailTx.paymentMethod}</span></div>
+              <div className="flex justify-between gap-2"><span className="text-slate-500">Gói liên quan</span><span className="font-medium text-slate-900">{detailTx.planName || "—"}</span></div>
+              <div className="flex justify-between gap-2"><span className="text-slate-500">Thời điểm tạo</span><span>{formatDateTime(detailTx.createdAt)}</span></div>
+              <div className="flex justify-between gap-2"><span className="text-slate-500">Thời điểm thanh toán</span><span>{detailTx.paidAt ? formatDateTime(detailTx.paidAt) : "—"}</span></div>
+            </div>
+            <p className="text-xs text-slate-500">
+              Dữ liệu hiển thị trực tiếp từ Subscription Service phục vụ đối soát. Mọi thao tác hoàn tiền cần được thực hiện qua quy trình đối soát có xác nhận.
+            </p>
+          </div>
+        )}
+      </PortalDrawer>
     </>
   );
 }

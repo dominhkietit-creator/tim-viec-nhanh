@@ -1,15 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { BadgeCheck, Building2, Check, Clock, Download, Eye, ImagePlus, Save, Send, ShieldCheck, Upload, UserRound, XCircle } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, BadgeCheck, Building2, Check, Clock, Download, Eye, History, ImagePlus, Save, Send, ShieldAlert, ShieldCheck, Upload, UserRound, XCircle } from "lucide-react";
 import {
   Alert, Badge, Button, Card, CardHeader, Input, PageHeader, PortalConfirmModal,
-  PortalDrawer, ProgressBar, StatusBadge, Textarea,
+  PortalDrawer, PortalTimeline, ProgressBar, StatusBadge, Textarea,
 } from "@/components/portal-ui";
 import { useMyCompany, useSession } from "@/lib/hooks";
-import { downloadCompanyAsset, loadMyCompanyAssets, uploadMyCompanyAsset } from "@/lib/company-assets";
-import { saveCompany, submitVerification, useStore } from "@/lib/store";
-import { VERIFY_STATUS, formatDate } from "@/lib/format";
+import {
+  downloadCompanyAsset,
+  loadMyCompanyAssets,
+  loadMyCompanyCompleteness,
+  loadMyCompanyTrustSignals,
+  loadMyCompanyVerificationHistory,
+  uploadMyCompanyAsset,
+} from "@/lib/company-assets";
+import { resubmitCompanyVerification, saveCompany, submitVerification, useStore } from "@/lib/store";
+import { VERIFICATION_ACTION, VERIFY_STATUS, formatDate, formatDateTime } from "@/lib/format";
 
 const EMPTY_COMPANY = {
   id: null, name: "", taxCode: "", website: "", logoUrl: "", coverImageUrl: "", industry: "", companySize: "",
@@ -36,8 +43,20 @@ function CompanyForm({ company, isNew, session }) {
   const [assetError, setAssetError] = useState("");
   const [assetLoading, setAssetLoading] = useState(Boolean(company.id));
   const [previewUrls, setPreviewUrls] = useState({});
+  const [completeness, setCompleteness] = useState(null);
+  const [trustSignals, setTrustSignals] = useState(null);
+  const [history, setHistory] = useState([]);
   const companyState = useStore((s) => s.companies.find((item) => item.id === company.id)) || company;
   const st = companyState.verificationStatus || "UNVERIFIED";
+
+  const refreshPhase2Data = useCallback(() => {
+    if (!company.id) return;
+    loadMyCompanyCompleteness(session).then(setCompleteness).catch(() => {});
+    loadMyCompanyTrustSignals(session).then(setTrustSignals).catch(() => {});
+    loadMyCompanyVerificationHistory(session, 0, 20)
+      .then((res) => setHistory(Array.isArray(res?.content) ? res.content : []))
+      .catch(() => {});
+  }, [company.id, session]);
 
   useEffect(() => {
     if (!company.id) return undefined;
@@ -46,6 +65,11 @@ function CompanyForm({ company, isNew, session }) {
       .then((items) => { if (active) setAssets(Array.isArray(items) ? items : []); })
       .catch((error) => { if (active) setAssetError(error.message || "Không tải được tệp doanh nghiệp."); })
       .finally(() => { if (active) setAssetLoading(false); });
+    loadMyCompanyCompleteness(session).then((d) => { if (active) setCompleteness(d); }).catch(() => {});
+    loadMyCompanyTrustSignals(session).then((d) => { if (active) setTrustSignals(d); }).catch(() => {});
+    loadMyCompanyVerificationHistory(session, 0, 20)
+      .then((res) => { if (active) setHistory(Array.isArray(res?.content) ? res.content : []); })
+      .catch(() => {});
     return () => { active = false; };
   }, [company.id, session]);
 
@@ -105,8 +129,16 @@ function CompanyForm({ company, isNew, session }) {
         Object.entries(f).map(([key, value]) => [key, typeof value === "string" ? value.trim() : value]),
       ));
       if (saved && verify) {
-        const submitted = await submitVerification(company.id);
-        if (submitted) setConfirmVerify(false);
+        const res =
+          st === "NEEDS_ADDITIONAL_DOCUMENTS" || st === "REJECTED"
+            ? await resubmitCompanyVerification()
+            : await submitVerification(company.id);
+        if (res?.ok || res === true) {
+          setConfirmVerify(false);
+          refreshPhase2Data();
+        }
+      } else if (saved) {
+        refreshPhase2Data();
       }
     } finally {
       setSaving(false);
@@ -145,17 +177,59 @@ function CompanyForm({ company, isNew, session }) {
       eyebrow="Hồ sơ nhà tuyển dụng"
       title="Hồ sơ doanh nghiệp"
       description="Quản lý thông tin pháp nhân, thương hiệu tuyển dụng và tài liệu xác minh tại một nơi."
-      actions={<Button variant="secondary" icon={Eye} onClick={() => setPreviewOpen(true)}>Xem trước hồ sơ</Button>}
+      actions={
+        <div className="flex flex-wrap gap-2">
+          {companyState?.id && (
+            <Button variant="secondary" size="sm" href={`/companies/${companyState.id}`}>
+              Trang công khai
+            </Button>
+          )}
+          <Button variant="secondary" size="sm" icon={Eye} onClick={() => setPreviewOpen(true)}>
+            Xem trước hồ sơ
+          </Button>
+        </div>
+      }
     />
 
     <div className="mb-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <Card className="p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-semibold text-slate-900">Mức độ hoàn thiện</p><p className="mt-1 text-xs text-slate-500">Hoàn thiện hồ sơ giúp ứng viên hiểu rõ doanh nghiệp hơn.</p></div><strong className="text-xl text-primary-700">{completion}%</strong></div>
-        <ProgressBar className="mt-4" value={completion} max={100} label="Mức độ hoàn thiện hồ sơ doanh nghiệp" />
-        <div className="mt-3 flex flex-wrap gap-1.5">{completionItems.filter(([, value]) => !String(value || "").trim()).slice(0, 4).map(([label]) => <Badge key={label} tone="warning">Thiếu {label.toLowerCase()}</Badge>)}</div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-semibold text-slate-900">Mức độ hoàn thiện hồ sơ</p>
+            <p className="mt-1 text-xs text-slate-500">Hoàn thiện hồ sơ giúp ứng viên hiểu rõ doanh nghiệp hơn (khác với trạng thái xác minh pháp nhân).</p>
+          </div>
+          <strong className="tabular-nums text-xl text-primary-700">
+            {typeof completeness?.completionPercent === "number" ? completeness.completionPercent : completion}%
+          </strong>
+        </div>
+        <ProgressBar
+          className="mt-4"
+          value={typeof completeness?.completionPercent === "number" ? completeness.completionPercent : completion}
+          max={100}
+          label="Mức độ hoàn thiện hồ sơ doanh nghiệp"
+        />
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {Array.isArray(completeness?.requiredMissingFields) && completeness.requiredMissingFields.length > 0
+            ? completeness.requiredMissingFields.map((label) => (
+                <Badge key={`req-${label}`} tone="danger">Bắt buộc: {label}</Badge>
+              ))
+            : null}
+          {(Array.isArray(completeness?.missingFields)
+            ? completeness.missingFields.slice(0, 4)
+            : completionItems.filter(([, value]) => !String(value || "").trim()).slice(0, 4).map(([label]) => label)
+          ).map((label) => (
+            <Badge key={label} tone="warning">Thiếu {label.toLowerCase()}</Badge>
+          ))}
+        </div>
       </Card>
       <Card className="flex items-center justify-between gap-3 p-4 sm:p-5">
-        <div><p className="text-xs text-slate-500">Trạng thái pháp nhân</p><div className="mt-2"><StatusBadge map={VERIFY_STATUS} value={st} /></div></div>
+        <div>
+          <p className="text-xs text-slate-500">Trạng thái pháp nhân</p>
+          <div className="mt-2"><StatusBadge map={VERIFY_STATUS} value={st} /></div>
+          {trustSignals?.hasCriticalSignal && (
+            <p className="mt-1.5 text-[11px] font-medium text-danger-600">Có tín hiệu cần lưu ý</p>
+          )}
+        </div>
         <ShieldCheck className="size-8 text-primary-600" aria-hidden="true" />
       </Card>
     </div>
@@ -230,8 +304,16 @@ function CompanyForm({ company, isNew, session }) {
         <Card className="p-5">
           <div className="flex items-center justify-between"><h2 className="text-sm font-semibold text-slate-900">Trạng thái xác minh</h2><StatusBadge map={VERIFY_STATUS} value={st} /></div>
           <div className="mt-4 text-sm text-slate-600">
-            {st === "VERIFIED" && <p className="flex items-start gap-2"><BadgeCheck className="mt-0.5 size-5 shrink-0 text-emerald-500" aria-hidden="true" />Đã xác minh ngày {formatDate(companyState.verifiedAt)}. Bạn có thể dùng Candidate Discovery.</p>}
+            {st === "VERIFIED" && <p className="flex items-start gap-2"><BadgeCheck className="mt-0.5 size-5 shrink-0 text-emerald-500" aria-hidden="true" />Đã xác minh ngày {formatDate(companyState.verifiedAt)}. Bạn có thể sử dụng tính năng Khám phá ứng viên.</p>}
             {st === "PENDING" && <p className="flex items-start gap-2"><Clock className="mt-0.5 size-5 shrink-0 text-amber-500" aria-hidden="true" />Hồ sơ đang chờ Quản trị viên đối chiếu.</p>}
+            {st === "NEEDS_ADDITIONAL_DOCUMENTS" && (
+              <div className="space-y-2">
+                <p className="flex items-start gap-2"><AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-500" aria-hidden="true" />Quản trị viên yêu cầu bổ sung tài liệu xác minh.</p>
+                {companyState.verificationRejectionReason && (
+                  <Alert tone="warning" title="Yêu cầu bổ sung">{companyState.verificationRejectionReason}</Alert>
+                )}
+              </div>
+            )}
             {st === "REJECTED" && <div className="space-y-2"><p className="flex items-start gap-2"><XCircle className="mt-0.5 size-5 shrink-0 text-danger-500" aria-hidden="true" />Hồ sơ cần được bổ sung trước khi nộp lại.</p><Alert tone="danger" title="Lý do từ chối">{companyState.verificationRejectionReason || "Quản trị viên chưa nhập lý do. Vui lòng liên hệ bộ phận hỗ trợ."}</Alert></div>}
             {st === "UNVERIFIED" && <p className="flex items-start gap-2"><ShieldCheck className="mt-0.5 size-5 shrink-0 text-slate-400" aria-hidden="true" />Hoàn thiện thông tin pháp nhân và tải tài liệu PDF để bắt đầu xác minh.</p>}
           </div>
@@ -253,11 +335,72 @@ function CompanyForm({ company, isNew, session }) {
           >
             <div className="mb-2 flex items-center justify-between"><h3 className="text-xs font-semibold text-slate-700">Tài liệu xác minh (PDF)</h3><label className={`inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-primary-700 ${!company.id || uploadingKind ? "pointer-events-none opacity-50" : ""}`}><Upload size={14} />{uploadingKind === "VERIFICATION_DOCUMENT" ? "Đang tải…" : "Tải lên"}<input className="sr-only" type="file" accept="application/pdf,.pdf" disabled={!company.id || !!uploadingKind} onChange={(event) => { upload("VERIFICATION_DOCUMENT", event.target.files?.[0]); event.target.value = ""; }} /></label></div>
             <p className="mb-3 text-[11px] text-slate-500">Kéo thả hoặc chọn tệp PDF (tối đa 10 MB). Chỉ chủ doanh nghiệp và Admin truy cập được; không hiển thị công khai.</p>
-            {documents.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-3.5 text-center text-xs text-slate-500">Chưa có tài liệu xác minh — kéo thả tệp PDF vào đây hoặc bấm Tải lên.</p> : <ul className="space-y-2">{documents.map((asset) => <li key={asset.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 p-2.5 transition-colors hover:bg-slate-50"><span className="min-w-0 truncate text-xs font-medium text-slate-700">{asset.fileName}<small className="block text-slate-400">{(asset.fileSize / 1024 / 1024).toFixed(1)} MB</small></span><button type="button" className="rounded-md p-1.5 text-slate-500 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-primary-600" aria-label={`Tải ${asset.fileName}`} onClick={() => downloadCompanyAsset(session, asset.contentUrl, asset.fileName)}><Download size={15} /></button></li>)}</ul>}
+            {documents.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-3.5 text-center text-xs text-slate-500">Chưa có tài liệu xác minh — kéo thả tệp PDF vào đây hoặc bấm Tải lên.</p> : <ul className="space-y-2">{documents.map((asset) => <li key={asset.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 p-2.5 transition-colors hover:bg-slate-50"><span className="min-w-0 truncate text-xs font-medium text-slate-700">{asset.fileName}<small className="block text-slate-400">{asset.fileSize < 1024 * 1024 ? `${Math.max(1, Math.round(asset.fileSize / 1024))} KB` : `${(asset.fileSize / 1024 / 1024).toFixed(1)} MB`}</small></span><button type="button" className="rounded-md p-1.5 text-slate-500 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-primary-600" aria-label={`Tải ${asset.fileName}`} onClick={() => downloadCompanyAsset(session, asset.contentUrl, asset.fileName)}><Download size={15} /></button></li>)}</ul>}
           </div>
-          {(["UNVERIFIED", "REJECTED"].includes(st)) && <Button className="mt-4 w-full" icon={Send} disabled={!readyForVerification || saving || uploadingKind !== ""} onClick={() => { if (validate()) setConfirmVerify(true); }}>Nộp hồ sơ xác minh</Button>}
-          {!readyForVerification && ["UNVERIFIED", "REJECTED"].includes(st) && <p className="mt-2 text-xs text-slate-500">Cần tên pháp nhân, mã số thuế, địa chỉ và ít nhất một tệp PDF.</p>}
+          {(["UNVERIFIED", "REJECTED", "NEEDS_ADDITIONAL_DOCUMENTS"].includes(st)) && (
+            <Button className="mt-4 w-full" icon={Send} loading={saving} disabled={!readyForVerification || uploadingKind !== ""} onClick={() => { if (validate()) setConfirmVerify(true); }}>
+              {st === "UNVERIFIED" ? "Nộp hồ sơ xác minh" : "Gửi lại hồ sơ xác minh"}
+            </Button>
+          )}
+          {!readyForVerification && ["UNVERIFIED", "REJECTED", "NEEDS_ADDITIONAL_DOCUMENTS"].includes(st) && <p className="mt-2 text-xs text-slate-500">Cần tên pháp nhân, mã số thuế, địa chỉ và ít nhất một tệp PDF.</p>}
         </Card>
+
+        {trustSignals && (
+          <Card className="p-5">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                <ShieldAlert className="size-4 text-primary-600" aria-hidden="true" />
+                Tín hiệu tin cậy doanh nghiệp
+              </h2>
+              <Badge tone={trustSignals.hasCriticalSignal ? "danger" : "success"}>
+                {trustSignals.hasCriticalSignal ? "Cần chú ý" : "Ổn định"}
+              </Badge>
+            </div>
+            <dl className="grid grid-cols-2 gap-2 text-xs">
+              <div className="rounded-lg bg-slate-50 p-2.5">
+                <dt className="text-slate-500">Từ chối / Thu hồi</dt>
+                <dd className="mt-0.5 font-semibold tabular-nums text-slate-900">
+                  {trustSignals.rejectedVerificationCount} / {trustSignals.revokedVerificationCount}
+                </dd>
+              </div>
+              <div className="rounded-lg bg-slate-50 p-2.5">
+                <dt className="text-slate-500">Tin ẩn / Báo cáo mở</dt>
+                <dd className="mt-0.5 font-semibold tabular-nums text-slate-900">
+                  {trustSignals.hiddenOrRejectedJobs} / {trustSignals.openJobReports}
+                </dd>
+              </div>
+            </dl>
+            {trustSignals.reasons?.length > 0 && (
+              <ul className="mt-3 space-y-1 text-xs text-slate-600">
+                {trustSignals.reasons.map((r, i) => (
+                  <li key={i} className="flex items-start gap-1.5">
+                    <span className="mt-1 size-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
+                    <span>{r}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        )}
+
+        {company.id && (
+          <Card className="p-5">
+            <h2 className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+              <History className="size-4 text-primary-600" aria-hidden="true" />
+              Lịch sử xác minh
+            </h2>
+            <PortalTimeline
+              emptyText="Chưa có lịch sử xác minh."
+              items={history.map((entry) => ({
+                id: entry.id,
+                title: VERIFICATION_ACTION[entry.action]?.label || entry.action,
+                subtitle: `${VERIFY_STATUS[entry.fromStatus]?.label || entry.fromStatus || "—"} → ${VERIFY_STATUS[entry.toStatus]?.label || entry.toStatus}`,
+                note: entry.reason || undefined,
+                meta: `${entry.actorRole || "SYSTEM"} · ${formatDateTime(entry.createdAt)}`,
+              }))}
+            />
+          </Card>
+        )}
         <Alert tone="info" title="Xác minh doanh nghiệp">Hồ sơ đầy đủ giúp tăng độ tin cậy và mở khóa các tính năng tuyển dụng dành cho doanh nghiệp đã xác minh.</Alert>
       </aside>
     </div>

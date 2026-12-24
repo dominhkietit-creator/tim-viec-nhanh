@@ -22,6 +22,20 @@ const nextConfig = {
     },
   },
 
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), geolocation=(), payment=(), usb=(), microphone=(self)" },
+        ],
+      },
+    ];
+  },
+
   async redirects() {
     return [
       { source: "/admin", destination: "/admin/dashboard", permanent: false },
@@ -48,6 +62,8 @@ const nextConfig = {
       { source: "/api/admin/users/:path*", destination: `${authUrl}/api/admin/users/:path*` },
       { source: "/api/candidates/me", destination: `${authUrl}/api/candidates/me` },
       { source: "/api/candidates/me/consents", destination: `${authUrl}/api/candidates/me/consents` },
+      { source: "/api/candidates/me/profile-v2", destination: `${authUrl}/api/candidates/me/profile-v2` },
+      { source: "/api/candidates/me/profile-v2/:path*", destination: `${authUrl}/api/candidates/me/profile-v2/:path*` },
       { source: "/api/cvs/:path*", destination: `${cvUrl}/api/cvs/:path*` },
       { source: "/api/cv-templates/:path*", destination: `${cvUrl}/api/cv-templates/:path*` },
       { source: "/api/admin/cv-templates/:path*", destination: `${cvUrl}/api/admin/cv-templates/:path*` },
@@ -75,11 +91,19 @@ const nextConfig = {
       { source: "/api/invitations", destination: `${jobUrl}/api/invitations` },
       { source: "/api/recruiter/:path*", destination: `${jobUrl}/api/recruiter/:path*` },
       { source: "/api/candidates/me/applications", destination: `${jobUrl}/api/candidates/me/applications` },
+      { source: "/api/candidates/me/applications/:path*", destination: `${jobUrl}/api/candidates/me/applications/:path*` },
       { source: "/api/candidates/me/invitations", destination: `${jobUrl}/api/candidates/me/invitations` },
+      { source: "/api/candidates/me/interviews", destination: `${jobUrl}/api/candidates/me/interviews` },
+      { source: "/api/candidates/me/interviews/:path*", destination: `${jobUrl}/api/candidates/me/interviews/:path*` },
+      { source: "/api/candidates/me/offers", destination: `${jobUrl}/api/candidates/me/offers` },
+      { source: "/api/candidates/me/offers/:path*", destination: `${jobUrl}/api/candidates/me/offers/:path*` },
+      { source: "/api/candidates/me/recruitment-summary", destination: `${jobUrl}/api/candidates/me/recruitment-summary` },
+      { source: "/api/notifications/:path*", destination: `${jobUrl}/api/notifications/:path*` },
       { source: "/api/admin/skills/:path*", destination: `${jobUrl}/api/admin/skills/:path*` },
       { source: "/api/admin/skills", destination: `${jobUrl}/api/admin/skills` },
       { source: "/api/admin/companies/:path*", destination: `${jobUrl}/api/admin/companies/:path*` },
       { source: "/api/admin/companies", destination: `${jobUrl}/api/admin/companies` },
+      { source: "/api/admin/dashboard/:path*", destination: `${jobUrl}/api/admin/dashboard/:path*` },
       { source: "/api/admin/jobs/:path*", destination: `${jobUrl}/api/admin/jobs/:path*` },
       { source: "/api/admin/jobs", destination: `${jobUrl}/api/admin/jobs` },
       { source: "/api/admin/reports/:path*", destination: `${jobUrl}/api/admin/reports/:path*` },

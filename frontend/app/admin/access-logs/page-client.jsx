@@ -3,26 +3,29 @@
 import { useMemo, useState } from "react";
 import { AlertTriangle, History } from "lucide-react";
 import {
-  Alert, Badge, Card, PageHeader, PortalEmptyState, PortalPagination,
-  PortalSearchInput, Table, Tabs, Td, Th,
+  Alert, Badge, Card, PageHeader, PortalEmptyState, PortalErrorState, PortalPagination,
+  PortalRefreshingBadge, PortalSearchInput, PortalSkeleton, Table, Tabs, Td, Th,
 } from "@/components/portal-ui";
-import { useStore, refreshAdminData } from "@/lib/store";
+import { useStore } from "@/lib/store";
+import { useAdminPage } from "@/lib/useAdminPage";
 import { ACTION_TYPE, formatDateTime } from "@/lib/format";
-import { AdminDataStatus } from "@/components/admin-data-status";
 
-const PAGE_SIZE = 15;
+const PAGE_SIZE = 20;
 
 export default function AdminAccessLogs() {
-  const logs = useStore((s) => s.accessLogs);
-  const status = useStore((s) => s.dataStatus.accessLogs);
   const users = useStore((s) => s.users);
   const [tab, setTab] = useState("ALL");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
 
+  const { rows: logs, totalElements, totalPages, loading, error, reload } = useAdminPage(
+    "/api/admin/access-logs",
+    { page, size: PAGE_SIZE }
+  );
+
   const flagged = useMemo(() => logs.filter((l) => l.flagged), [logs]);
 
-  const filtered = useMemo(() => {
+  const shown = useMemo(() => {
     const keyword = q.trim().toLowerCase();
     return logs.filter((l) => {
       if (tab === "FLAGGED" && !l.flagged) return false;
@@ -34,10 +37,6 @@ export default function AdminAccessLogs() {
     });
   }, [logs, users, tab, q]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages - 1);
-  const shown = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
-
   return (
     <>
       <PageHeader
@@ -45,8 +44,8 @@ export default function AdminAccessLogs() {
         title="Nhật ký truy cập hồ sơ ứng viên"
         description="Ghi nhận IP, hành động và thời điểm mọi lượt xem để phát hiện sớm hành vi thu thập dữ liệu hàng loạt."
       />
-      <AdminDataStatus status={status} onRetry={refreshAdminData} />
-      {status && !status.loading && !status.error && (
+      {error && <PortalErrorState message={error} onRetry={reload} />}
+      {!error && (
         <>
           {flagged.length > 0 && (
             <Alert tone="danger" className="mb-5" title="Phát hiện truy cập bất thường">
@@ -57,12 +56,12 @@ export default function AdminAccessLogs() {
             </Alert>
           )}
 
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <Tabs
               value={tab}
               onChange={(v) => { setTab(v); setPage(0); }}
               tabs={[
-                { key: "ALL", label: "Tất cả", count: logs.length },
+                { key: "ALL", label: "Tất cả", count: totalElements },
                 { key: "FLAGGED", label: "Bị gắn cờ", count: flagged.length },
               ]}
             />
@@ -70,12 +69,21 @@ export default function AdminAccessLogs() {
               className="w-64 max-w-full"
               ariaLabel="Tìm nhật ký truy cập"
               value={q}
-              onChange={(val) => { setQ(val); setPage(0); }}
-              placeholder="Tìm nhà tuyển dụng, IP, UV-…"
+              onChange={setQ}
+              placeholder="Lọc trên trang hiện tại…"
             />
           </div>
 
-          {shown.length === 0 ? (
+          <div className="mb-3 flex items-center justify-between gap-2 text-xs text-slate-500" role="status">
+            <span>
+              Hiển thị <strong>{shown.length}</strong> / <strong>{totalElements}</strong> bản ghi
+            </span>
+            <PortalRefreshingBadge active={loading && logs.length > 0} />
+          </div>
+
+          {loading && logs.length === 0 ? (
+            <Card className="p-5"><PortalSkeleton lines={5} /></Card>
+          ) : shown.length === 0 ? (
             <PortalEmptyState
               icon={History}
               title="Không có nhật ký phù hợp"
@@ -113,7 +121,7 @@ export default function AdminAccessLogs() {
                   </tbody>
                 </Table>
               </Card>
-              <PortalPagination className="mt-5" page={safePage} totalPages={totalPages} onPageChange={setPage} />
+              <PortalPagination className="mt-5" page={page} totalPages={totalPages} onPageChange={setPage} />
             </>
           )}
         </>

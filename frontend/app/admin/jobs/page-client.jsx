@@ -1,49 +1,114 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Eye, EyeOff, FileText } from "lucide-react";
 import {
-  Button, Card, Modal, PageHeader, PortalDrawer, PortalEmptyState,
-  PortalPagination, PortalSearchInput, Select, StatusBadge, Table, Tabs, Td, Textarea, Th,
+  Button, Card, Modal, PageHeader, PortalDrawer, PortalEmptyState, PortalErrorState,
+  PortalPagination, PortalRefreshingBadge, PortalSearchInput, PortalSkeleton,
+  StatusBadge, Table, Tabs, Td, Textarea, Th,
 } from "@/components/portal-ui";
 import { RiskBadge } from "@/components/job-parts";
-import { useStore, setJobStatus, refreshAdminData } from "@/lib/store";
+import { useStore, setJobStatus } from "@/lib/store";
+import { apiRequest, mapJobFromBackend } from "@/lib/apiClient";
+import { useAdminPage } from "@/lib/useAdminPage";
+import {
+  ADMIN_RISK_FILTER_RUNTIME_READY,
+  ADMIN_RISK_LEVEL_OPTIONS,
+  buildAdminJobsQuery,
+  buildAdminJobsUrl,
+  parseAdminJobsUrlState,
+  sanitizeAdminKeyword,
+} from "@/lib/admin-metrics";
+import { RISK_ADVISORY_DISCLAIMER, buildAdminRiskBreakdown } from "@/lib/risk";
 import { JOB_STATUS, LEVELS, WORK_TYPES, formatDate, formatSalary } from "@/lib/format";
-import { AdminDataStatus } from "@/components/admin-data-status";
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 15;
 
 export default function AdminJobs() {
-  const jobs = useStore((s) => s.jobs);
   const companies = useStore((s) => s.companies);
-  const status = useStore((s) => s.dataStatus.jobs);
-  const [tab, setTab] = useState("PENDING_REVIEW");
-  const [riskFilter, setRiskFilter] = useState("ALL");
-  const [q, setQ] = useState("");
-  const [page, setPage] = useState(0);
+  const accessToken = useStore((s) => s.session?.accessToken);
+  const initialUrl =
+    typeof window !== "undefined"
+      ? parseAdminJobsUrlState(new URLSearchParams(window.location.search))
+      : { status: "ALL", riskLevel: "ALL", keyword: "", page: 0 };
+  const [tab, setTab] = useState(initialUrl.status);
+  const [riskLevel, setRiskLevel] = useState(initialUrl.riskLevel);
+  const [q, setQ] = useState(initialUrl.keyword);
+  const [keyword, setKeyword] = useState(initialUrl.keyword);
+  const [page, setPage] = useState(initialUrl.page);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
+  const [summary, setSummary] = useState(null);
   const [detail, setDetail] = useState(null);
   const [confirmState, setConfirmState] = useState(null);
   const [rejectionReason, setRejectionReason] = useState("");
   const [busyJobId, setBusyJobId] = useState(null);
 
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const next = sanitizeAdminKeyword(q);
+      if (next !== keyword) {
+        setKeyword(next);
+        setPage(0);
+      }
+    }, 280);
+    return () => clearTimeout(t);
+  }, [q, keyword]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const nextUrl = buildAdminJobsUrl({
+      status: tab,
+      riskLevel,
+      keyword,
+      page,
+      riskFilterEnabled: ADMIN_RISK_FILTER_RUNTIME_READY,
+    });
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (nextUrl !== currentUrl) {
+      window.history.replaceState(null, "", nextUrl);
+    }
+  }, [tab, riskLevel, keyword, page]);
+
+  const hasActiveFilters =
+    tab !== "ALL" ||
+    (ADMIN_RISK_FILTER_RUNTIME_READY && riskLevel !== "ALL") ||
+    Boolean(keyword);
+
+  const clearAllFilters = () => {
+    setTab("ALL");
+    setRiskLevel("ALL");
+    setQ("");
+    setKeyword("");
+    setPage(0);
+  };
+
+  useEffect(() => {
+    if (!accessToken) return undefined;
+    const controller = new AbortController();
+    apiRequest("/api/admin/jobs/summary", { session: { accessToken }, signal: controller.signal })
+      .then((d) => { if (!controller.signal.aborted) setSummary(d || null); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [accessToken]);
+
+  const { rows: jobs, totalElements, totalPages, loading, error, reload } = useAdminPage(
+    "/api/admin/jobs",
+    buildAdminJobsQuery({
+      status: tab,
+      keyword,
+      riskLevel,
+      page,
+      size: pageSize,
+      riskFilterEnabled: ADMIN_RISK_FILTER_RUNTIME_READY,
+    }),
+    { mapItem: mapJobFromBackend }
+  );
+
   const companyNameOf = (job) =>
     job.companyName || companies.find((c) => c.id === job.companyId)?.name || "—";
 
-  const filtered = useMemo(() => {
-    const keyword = q.trim().toLowerCase();
-    return jobs.filter((j) => {
-      if (tab !== "ALL" && j.status !== tab) return false;
-      if (riskFilter !== "ALL" && j.riskLevel !== riskFilter) return false;
-      if (!keyword) return true;
-      const comp = j.companyName || companies.find((c) => c.id === j.companyId)?.name || "";
-      return `${j.title} ${comp} ${j.location}`.toLowerCase().includes(keyword);
-    });
-  }, [jobs, companies, tab, riskFilter, q]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages - 1);
-  const shown = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+  const shown = jobs;
 
   const runModeration = async (job, nextStatus, reason = null) => {
     if (busyJobId !== null) return;
@@ -54,6 +119,7 @@ export default function AdminJobs() {
       setConfirmState(null);
       setRejectionReason("");
       if (detail?.id === job.id) setDetail(res.job);
+      reload();
     }
   };
 
@@ -64,47 +130,88 @@ export default function AdminJobs() {
         title="Kiểm duyệt tin tuyển dụng"
         description="Duyệt tin chờ đăng hoặc ẩn tin có dấu hiệu vi phạm. Quyết định hiển thị công khai thuộc về Quản trị viên."
       />
-      <AdminDataStatus status={status} onRetry={refreshAdminData} />
-      {status && !status.loading && !status.error && (
+      {error && <PortalErrorState message={error} onRetry={reload} />}
+      {!error && (
         <>
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <Tabs
               value={tab}
               onChange={(v) => { setTab(v); setPage(0); }}
               tabs={[
-                { key: "PENDING_REVIEW", label: "Chờ duyệt", count: jobs.filter((j) => j.status === "PENDING_REVIEW").length },
-                { key: "PUBLISHED", label: "Đang đăng", count: jobs.filter((j) => j.status === "PUBLISHED").length },
-                { key: "HIDDEN", label: "Đã ẩn" },
-                { key: "CLOSED", label: "Đã đóng" },
-                { key: "ALL", label: "Tất cả", count: jobs.length },
+                { key: "ALL", label: "Tất cả", count: summary?.totalJobs ?? undefined },
+                { key: "PENDING_REVIEW", label: "Chờ duyệt", count: summary?.pendingReviewJobs ?? undefined },
+                { key: "PUBLISHED", label: "Đang đăng", count: summary?.publishedJobs ?? undefined },
+                { key: "DRAFT", label: "Bản nháp", count: summary?.draftJobs ?? undefined },
+                { key: "HIDDEN", label: "Đã ẩn", count: summary?.hiddenJobs ?? undefined },
+                { key: "CLOSED", label: "Đã đóng", count: summary?.closedJobs ?? undefined },
               ]}
             />
-            <div className="flex flex-wrap items-center gap-2">
-              <Select
-                wrapperClassName="w-40"
-                aria-label="Lọc theo mức rủi ro"
-                value={riskFilter}
-                onChange={(e) => { setRiskFilter(e.target.value); setPage(0); }}
-              >
-                <option value="ALL">Mọi mức rủi ro</option>
-                <option value="HIGH">Rủi ro cao</option>
-                <option value="MEDIUM">Rủi ro trung bình</option>
-                <option value="LOW">Rủi ro thấp</option>
-              </Select>
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              {ADMIN_RISK_FILTER_RUNTIME_READY && (
+                <select
+                  aria-label="Lọc theo mức đánh giá"
+                  value={riskLevel}
+                  onChange={(e) => {
+                    setRiskLevel(e.target.value);
+                    setPage(0);
+                  }}
+                  className="h-10 max-w-full rounded-xl border border-slate-200 bg-white px-3 py-0 text-xs font-semibold leading-none text-slate-700 outline-none focus:border-[#329DD2]"
+                >
+                  {ADMIN_RISK_LEVEL_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              )}
               <PortalSearchInput
-                className="w-56 max-w-full"
+                className="w-full sm:w-64 max-w-full"
                 ariaLabel="Tìm tin tuyển dụng"
                 value={q}
-                onChange={(val) => { setQ(val); setPage(0); }}
-                placeholder="Tìm tiêu đề, doanh nghiệp…"
+                onChange={setQ}
+                placeholder="Tìm tiêu đề hoặc công ty…"
               />
+              {hasActiveFilters && (
+                <Button size="sm" variant="secondary" onClick={clearAllFilters}>
+                  Xóa bộ lọc
+                </Button>
+              )}
             </div>
           </div>
 
-          {shown.length === 0 ? (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500" role="status">
+            <span>
+              Hiển thị <strong>{shown.length}</strong> / <strong>{totalElements}</strong> tin tuyển dụng (Trang {page + 1}/{Math.max(1, totalPages)})
+            </span>
+            <div className="flex items-center gap-2">
+              <PortalRefreshingBadge active={loading && jobs.length > 0} />
+              <label className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+                <span>Số dòng:</span>
+                <select
+                  aria-label="Số dòng mỗi trang"
+                  value={pageSize}
+                  onChange={(e) => { setPageSize(Number(e.target.value)); setPage(0); }}
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700"
+                >
+                  {[10, 15, 20, 50].map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+            </div>
+          </div>
+
+          {loading && jobs.length === 0 ? (
+            <Card className="p-5"><PortalSkeleton lines={6} /></Card>
+          ) : shown.length === 0 ? (
             <PortalEmptyState
               title="Không có tin tuyển dụng phù hợp"
-              description="Thử đổi tab trạng thái, mức rủi ro hoặc từ khóa tìm kiếm."
+              description="Thử đổi trạng thái tin, mức đánh giá hoặc từ khóa tìm kiếm."
+              action={
+                hasActiveFilters ? (
+                  <Button size="sm" variant="secondary" onClick={clearAllFilters}>
+                    Xóa bộ lọc
+                  </Button>
+                ) : undefined
+              }
             />
           ) : (
             <>
@@ -186,7 +293,7 @@ export default function AdminJobs() {
                   </tbody>
                 </Table>
               </Card>
-              <PortalPagination className="mt-5" page={safePage} totalPages={totalPages} onPageChange={setPage} />
+              <PortalPagination className="mt-5" page={page} totalPages={totalPages} onPageChange={setPage} />
             </>
           )}
         </>
@@ -199,10 +306,10 @@ export default function AdminJobs() {
         description={detail ? `${companyNameOf(detail)} · #${detail.id}` : ""}
         width="max-w-lg"
         headerActions={
-          detail && filtered.length > 1 && (() => {
-            const idx = filtered.findIndex((x) => x.id === detail.id);
-            const prev = idx > 0 ? filtered[idx - 1] : null;
-            const next = idx >= 0 && idx < filtered.length - 1 ? filtered[idx + 1] : null;
+          detail && shown.length > 1 && (() => {
+            const idx = shown.findIndex((x) => x.id === detail.id);
+            const prev = idx > 0 ? shown[idx - 1] : null;
+            const next = idx >= 0 && idx < shown.length - 1 ? shown[idx + 1] : null;
             return (
               <div className="flex items-center gap-1" aria-label="Chuyển tin kiểm duyệt">
                 <button
@@ -252,20 +359,86 @@ export default function AdminJobs() {
           )
         }
       >
-        {detail && (
+        {detail && (() => {
+          const riskBreakdown = buildAdminRiskBreakdown(detail);
+          const companyRecord = companies.find((c) => String(c.id) === String(detail.companyId));
+          const verificationStatus = detail.companyVerificationStatus || companyRecord?.verificationStatus || null;
+          const verificationLabel =
+            verificationStatus === "VERIFIED"
+              ? "Đã xác minh pháp nhân"
+              : verificationStatus === "PENDING"
+                ? "Đang chờ duyệt xác minh"
+                : verificationStatus === "REJECTED"
+                  ? "Chưa đạt xác minh"
+                  : verificationStatus === "UNVERIFIED"
+                    ? "Chưa gửi hồ sơ xác minh"
+                    : "Chưa có thông tin xác minh";
+          return (
           <div className="space-y-4 text-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3">
-              <StatusBadge map={JOB_STATUS} value={detail.status} />
-              <RiskBadge level={detail.riskLevel} />
-            </div>
-            {detail.riskSignals?.length > 0 && (
-              <div className="rounded-xl border border-danger-200 bg-danger-50/70 p-3">
-                <p className="font-semibold text-danger-800">Tín hiệu rủi ro tự động</p>
-                <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-danger-700">
-                  {detail.riskSignals.map((sig) => <li key={sig}>{sig}</li>)}
-                </ul>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <StatusBadge map={JOB_STATUS} value={detail.status} />
+                <RiskBadge level={detail.riskLevel} />
               </div>
-            )}
+              {riskBreakdown.meta?.tooltip && (
+                <p className="text-xs leading-relaxed text-slate-600">
+                  {riskBreakdown.meta.tooltip}
+                </p>
+              )}
+              <p className="text-[11px] leading-relaxed text-slate-500">
+                {RISK_ADVISORY_DISCLAIMER} Quyết định duyệt hoặc ẩn tin thuộc về Quản trị viên.
+              </p>
+              {riskBreakdown.evaluatorVersion && (
+                <p className="text-[11px] font-medium text-slate-500">
+                  Bộ quy tắc đánh giá: <span className="font-mono text-slate-700">{riskBreakdown.evaluatorVersion}</span>
+                </p>
+              )}
+            </div>
+
+            <div className="grid gap-3">
+              <div className="rounded-xl border border-slate-200 bg-white p-3">
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                  1. Trạng thái xác minh doanh nghiệp
+                </p>
+                <p className="mt-1 text-xs font-semibold text-slate-800">{verificationLabel}</p>
+                {riskBreakdown.companyVerificationSignals.length > 0 && (
+                  <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-amber-800">
+                    {riskBreakdown.companyVerificationSignals.map((sig) => <li key={sig}>{sig}</li>)}
+                  </ul>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-3">
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                  2. Dấu hiệu từ nội dung tin đăng
+                </p>
+                {riskBreakdown.contentRiskSignals.length > 0 ? (
+                  <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-rose-700">
+                    {riskBreakdown.contentRiskSignals.map((sig) => <li key={sig}>{sig}</li>)}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Chưa ghi nhận dấu hiệu nhạy cảm từ nội dung tin tuyển dụng.
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-3">
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                  3. Chất lượng và độ minh bạch JD
+                </p>
+                {riskBreakdown.jobQualitySignals.length > 0 ? (
+                  <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-amber-800">
+                    {riskBreakdown.jobQualitySignals.map((sig) => <li key={sig}>{sig}</li>)}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-xs text-slate-500">
+                    {detail.description ? "Có mô tả công việc" : "Chưa có mô tả công việc"} ·{" "}
+                    {detail.sourceUrl ? "Có liên kết nguồn đối chiếu" : "Chưa bổ sung liên kết nguồn"}
+                  </p>
+                )}
+              </div>
+            </div>
             <dl className="grid grid-cols-2 gap-3">
               <div className="rounded-xl bg-slate-50 p-3"><dt className="text-xs text-slate-400">Cấp bậc</dt><dd className="font-medium">{LEVELS[detail.level] || detail.level}</dd></div>
               <div className="rounded-xl bg-slate-50 p-3"><dt className="text-xs text-slate-400">Hình thức</dt><dd className="font-medium">{WORK_TYPES[detail.workType] || detail.workType}</dd></div>
@@ -293,7 +466,8 @@ export default function AdminJobs() {
               </p>
             )}
           </div>
-        )}
+          );
+        })()}
       </PortalDrawer>
 
       <Modal
