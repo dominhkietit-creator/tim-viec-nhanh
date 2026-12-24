@@ -52,3 +52,23 @@
 | Live `GET /api/internal/probe` | **PASS** | `proxy.js` chặn trả `403 Forbidden` |
 | Live `POST /api/ai-chat` (header giả mạo `x-user-id`/`x-user-role`) | **PASS** | Trả `401 Unauthorized` (không tin identity header từ browser) |
 | Browser E2E 22 trang nội bộ sau đăng nhập | **BLOCKED** | Chờ Docker / Backend microservices (ports `8081–8085`) khởi chạy để đăng nhập thực tế |
+
+
+---
+
+## 5. Cập nhật Kiểm thử Trình duyệt Thực tế sau Đăng nhập — Phase 1.7 + Phase 2 (Docker Stack LIVE)
+
+> **Môi trường:** Toàn bộ 8 container Docker healthy (`mysql`, `auth-user-service`, `cv-service`, `ai-service`, `job-recruitment-service`, `subscription-service`, `frontend` production build mới nhất, `mailpit`).
+
+### Kết quả Walkthrough 22 route nội bộ (`http://localhost:3000`)
+- **Login Recruiter (`recruiter01@tvn.example.test`) & Admin (`admin@tvn.vn`):** **PASS** — JWT Bearer auth, session restore, RBAC `/admin/*` -> `/forbidden?required=ADMIN` cho Recruiter, 404 tiếng Việt `/admin/non-existent-check` cho Admin.
+- **Tất cả 11 route Recruiter** (`/recruiter/dashboard`, `/recruiter/company`, `/recruiter/jobs`, `/recruiter/jobs/new`, `/recruiter/jobs/detail?id=1`, `/recruiter/applications` Table + Kanban + Drawer, `/recruiter/discovery`, `/recruiter/invitations`, `/recruiter/subscription`): **PASS** với dữ liệu thật, 0 lỗi console.
+- **Tất cả 11 route Admin** (`/admin/dashboard`, `/admin/users`, `/admin/companies` + Phase 2 Verification Stats/Drawer/Timeline, `/admin/jobs` + Review Drawer, `/admin/reports`, `/admin/skills`, `/admin/plans`, `/admin/payments`, `/admin/ai-usage`, `/admin/access-logs`, `/admin/cv-templates`): **PASS** với dữ liệu thật, 0 lỗi console.
+
+### Lỗi thực tế phát hiện trong Walkthrough & Đã sửa triệt để
+1. **P0 Runtime Crash (`Tabs` trong `portal-ui.jsx`):** Bỏ rơi prop `tabs` khiến 6 trang dùng `<Tabs tabs={...}>` crash `TypeError: Cannot read properties of undefined (reading 'map')` → đã sửa và re-verify **PASS** 6/6 trang.
+2. **Tràn ngang biểu đồ 30 ngày trên `/recruiter/dashboard`:** `PortalBarChart` thiếu vùng cuộn và dày nhãn khi có 30 cột → đã thêm `overflow-x-auto`, bước tick gọn và ẩn nhãn `0` khi dày; re-verify **PASS** ở 1440px.
+3. **Đè chữ trên Mobile Topbar (`375px`):** Ẩn role badge dư thừa trên `< 768px` → re-verify **PASS**.
+4. **Tràn ngang bảng trên Mobile (`375px`):** `Table` truyền `min-w-*` vào thẻ bọc `overflow-x-auto` thay vì thẻ `<table>` → đã chuyển `className` vào `<table>` và giữ wrapper `w-full overflow-x-auto`.
+5. **Containing block `transform` cho `PortalDrawer` / `Modal`:** Keyframe `content-in` giữ `transform: translateY(0)` làm `position: fixed` bám theo `.main` thay vì viewport → đổi sang `transform: none`.
+6. **Copy gói `RECRUITER_BASIC` (`apiClient.js`), kích thước PDF `0.0 MB` (`/recruiter/company`), Kanban 6 cột chật (`/recruiter/applications`), và nhãn `INTERVIEW_FEEDBACK` (`lib/format.js`):** Đều đã sửa và rebuild container `frontend`.

@@ -84,3 +84,13 @@
   vẫn được áp dụng trong service/repository, không dựa vào việc ẩn UI.
 - Không thay model, weights, tokenizer, dataset, embedding, inference, prompt nghiệp vụ
   hoặc response AI trong thay đổi authentication này.
+
+
+---
+
+## Cập nhật Phase 5.8A (2026-12-24 — Security Hardening, Pre-Deploy Gate)
+- **Next.js Proxy (`frontend/proxy.js`):** Chặn cả đường dẫn nội bộ mã hóa phần trăm / traversal (`/api/%69nternal`, `/../internal`) và gắn `Cache-Control: no-store` cho mọi phản hồi `/api/*` có `Authorization`.
+- **Browser Security Headers (`frontend/next.config.mjs`):** Bổ sung `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), geolocation=(), payment=(), usb=(), microphone=(self)`.
+- **CV Extract Hardening (`frontend/app/api/cv-extract/route.js`):** Kiểm tra magic bytes (`%PDF-`, `PK\x03\x04`), giới hạn `maxOutputLength = 10 MB` cho `inflateRawSync` chống ZIP bomb, giới hạn `MAX_CONCURRENT_EXTRACTS = 2` và trả `Cache-Control: no-store`.
+- **Internal Token Fail-Closed (`SEC-05`):** Gỡ bỏ giá trị mặc định `dev-internal-secret-change-me` khỏi `job-recruitment-service` và `subscription-service` `application.yml` (chuyển sang `${INTERNAL_API_TOKEN:}`).
+- **External Link Sanitization (`SEC-04`):** Chuẩn hóa `toSafeExternalUrl` (`http:`/`https:`) cho liên kết `meetingUrl` tại `ats-candidate-drawer.jsx`.
