@@ -37,6 +37,12 @@ public class AiService {
     private final UsageAudit audit;
     private final ObjectMapper json;
     @Value("${app.ai.daily-request-limit:100}") private int dailyLimit=100;
+    @Value("${app.ai.matching-v2-enabled:${AI_MATCHING_V2_ENABLED:false}}") private boolean matchingV2Enabled=false;
+    private final MatchingEngineV2 matchingV2=new MatchingEngineV2();
+    private final MatchingV2ResponseAdapter matchingV2Adapter=new MatchingV2ResponseAdapter();
+
+    public boolean isMatchingV2Enabled() { return matchingV2Enabled; }
+    void setMatchingV2EnabledForTest(boolean enabled) { this.matchingV2Enabled=enabled; }
 
     private void lock(Long userId) { accounts.ensure(userId); accounts.lock(userId).orElseThrow(); }
     private void limit(Long userId) {
@@ -328,6 +334,36 @@ public class AiService {
             audit.record(userId,"MATCH_EXPLAIN",MatchingEngine.VERSION,null,true);
         }
         return matchView(row);
+    }
+    @Transactional
+    public MatchingV2ResponseAdapter.MatchV2Response matchV2(Long userId,Long cvId,Long jobId) {
+        if(!matchingV2Enabled) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Chế độ đối chiếu nâng cao (Matching V2) hiện chưa được bật.");
+        }
+        matchingLimit(userId);
+        lock(userId);
+        CvData cv=external.cvForAi(userId,cvId);
+        JobData job=job(external.jobs(),jobId);
+        JobMatch cached=matches.findByUserIdAndCvIdAndCvVersionAndJobIdAndJobVersionAndAlgorithm(
+                userId,cv.id(),cv.version(),job.jobId(),job.version(),MatchingEngineV2.VERSION).orElse(null);
+        if(cached!=null) {
+            return read(cached.getResultJson(),MatchingV2ResponseAdapter.MatchV2Response.class);
+        }
+        limit(userId);
+        List<Skill> taxonomy=external.skills();
+        Extraction extraction=extract(cv,taxonomy);
+        MatchingEngineV2.DetailedResult detailed=matchingV2.evaluateDetailed(cv,extraction,job,taxonomy);
+        MatchingV2ResponseAdapter.MatchV2Response response=matchingV2Adapter.adapt(
+                cv.id(),cv.version(),job.jobId(),job.version(),job.title(),detailed);
+        JobMatch row=new JobMatch();
+        row.setUserId(userId); row.setCvId(cv.id()); row.setCvVersion(cv.version());
+        row.setJobId(job.jobId()); row.setJobVersion(job.version());
+        row.setAlgorithm(MatchingEngineV2.VERSION);
+        row.setResultJson(write(response));
+        matches.save(row);
+        audit.record(userId,"MATCH_EXPLAIN_V2",MatchingEngineV2.VERSION,null,true);
+        return response;
     }
     @Transactional
     public List<MatchView> recommend(Long userId,Long cvId) {

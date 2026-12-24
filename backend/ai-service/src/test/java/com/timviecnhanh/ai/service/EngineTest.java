@@ -40,6 +40,40 @@ class EngineTest {
         var evidence=new Extraction("A",null,null,List.of(new Skill(1L,"Java",List.of())),List.of(),false);
         assertThat(new MatchingEngine().compare(cv,evidence,job).overallScore()).isEqualTo(100);
     }
+
+    @Test void v1BaselineCharacterizesSkillOnlyExperienceOnlyMissingAndIncompleteInputs() throws Exception {
+        MatchingEngine engine = new MatchingEngine();
+        var skill = new Skill(1L, "Java", List.of());
+        var evidence = new Extraction(null, null, null, List.of(skill), List.of("skills"), false);
+        var cvWithSkill = new CvData(1L, 42L, 1, "BUILDER", json.readTree("{}"),
+                List.of(new CvSkill(1L, "Java")), 0, 0);
+        var skillOnly = engine.compare(cvWithSkill, evidence,
+                new JobData(9L, 1, "Role", "", "", "", 0, List.of(1L), List.of()));
+        assertThat(skillOnly.skillScore()).isEqualTo(100.0);
+        assertThat(skillOnly.experienceScore()).isNull();
+        assertThat(skillOnly.overallScore()).isEqualTo(100.0);
+
+        var cvExperience = new CvData(1L, 42L, 1, "UPLOAD", json.readTree("{}"), List.of(), 6, 0);
+        var experienceOnly = engine.compare(cvExperience,
+                new Extraction(null, null, null, List.of(), List.of(), true),
+                new JobData(9L, 1, "Role", "", "", "", 12, List.of(), List.of()));
+        assertThat(experienceOnly.skillScore()).isNull();
+        assertThat(experienceOnly.experienceScore()).isEqualTo(50.0);
+        assertThat(experienceOnly.overallScore()).isEqualTo(50.0);
+
+        var uploadedWithoutMonths = new CvData(1L, 42L, 1, "UPLOAD", json.readTree("{}"), List.of(), 0, 0);
+        var unavailable = engine.compare(uploadedWithoutMonths,
+                new Extraction(null, null, null, List.of(), List.of(), true),
+                new JobData(9L, 1, "Role", "", "", "", 0, List.of(), List.of()));
+        assertThat(unavailable.overallScore()).isNull();
+
+        var incomplete = engine.compare(uploadedWithoutMonths,
+                new Extraction(null, null, null, List.of(), List.of(), true),
+                new JobData(9L, 1, "Role", "", "", "", 12, List.of(1L), List.of()));
+        assertThat(incomplete.skillScore()).isEqualTo(0.0);
+        assertThat(incomplete.experienceScore()).isNull();
+        assertThat(incomplete.overallScore()).isEqualTo(0.0);
+    }
     @Test void imageOnlyPdfRequiresOcrInsteadOfPretendingItWasParsed() throws Exception {
         try(var document=new PDDocument();var output=new ByteArrayOutputStream()) {
             document.addPage(new PDPage()); document.save(output);

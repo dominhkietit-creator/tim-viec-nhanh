@@ -44,7 +44,21 @@ public class AiController {
             @RequestHeader("Idempotency-Key") @Pattern(regexp="[A-Za-z0-9._:-]{8,80}") String key) { return ApiResponse.ok(service.analyze(user(a),cvId,key)); }
     @GetMapping("/analyses/{id}") public ApiResponse<AnalysisView> analysis(Authentication a,@PathVariable Long id) { return ApiResponse.ok(service.analysis(user(a),id)); }
     @GetMapping("/analyses") public ApiResponse<PageView<AnalysisView>> analyses(Authentication a,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) { return ApiResponse.ok(service.analysisHistory(user(a),page,size)); }
+    @GetMapping("/capabilities")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> capabilities(Authentication a) {
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(ApiResponse.ok(Map.of(
+                "matchingV2Enabled", service.isMatchingV2Enabled(),
+                "matchingV2Version", com.timviecnhanh.ai.service.MatchingEngineV2.VERSION,
+                "taxonomyVersion", com.timviecnhanh.ai.service.SkillNormalizer.TAXONOMY_VERSION
+        )));
+    }
     @PostMapping("/cvs/{cvId}/matches/{jobId}") public ApiResponse<MatchView> match(Authentication a,@PathVariable Long cvId,@PathVariable Long jobId) { return ApiResponse.ok(service.match(user(a),cvId,jobId)); }
+    @PostMapping("/v2/cvs/{cvId}/matches/{jobId}")
+    public ResponseEntity<ApiResponse<com.timviecnhanh.ai.service.MatchingV2ResponseAdapter.MatchV2Response>> matchV2(
+            Authentication a, @PathVariable Long cvId, @PathVariable Long jobId) {
+        return ResponseEntity.ok().header("Cache-Control", "no-store")
+                .body(ApiResponse.ok(service.matchV2(user(a), cvId, jobId)));
+    }
     @PostMapping("/cvs/{cvId}/recommendations") public ApiResponse<List<MatchView>> recommend(Authentication a,@PathVariable Long cvId) { return ApiResponse.ok(service.recommend(user(a),cvId)); }
     @GetMapping("/matches/{id}") public ApiResponse<MatchView> matchDetail(Authentication a,@PathVariable Long id) { return ApiResponse.ok(service.matchDetail(user(a),id)); }
     @GetMapping("/matches/{id}/smart-score")
