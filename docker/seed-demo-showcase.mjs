@@ -1,8 +1,53 @@
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 
-if (!process.argv.includes("--apply") || !process.argv.includes("--project=tvn-demo")) {
-  throw new Error("Require --apply --project=tvn-demo.");
+const isDryRun = process.argv.includes("--dry-run");
+if (String(process.env.NODE_ENV || "").toLowerCase() === "production") {
+  throw new Error("Refusing to run demo seed in production environment.");
+}
+if (!isDryRun && (!process.argv.includes("--apply") || !process.argv.includes("--project=tvn-demo"))) {
+  throw new Error("Require --dry-run OR (--apply --project=tvn-demo). Never run against Shared or production.");
+}
+
+// Curated trustworthy demo blueprint (Phase 6.0B EVAL-01 — zero "Hồ sơ mẫu" template copy, realistic Vietnamese JDs)
+export const DEMO_SHOWCASE_BLUEPRINT = {
+  environmentLabel: "DEMO_ISOLATED_ONLY",
+  companies: [
+    { name: "NovaGrid Technology", industry: "Phần mềm & Hạ tầng số", status: "VERIFIED", city: "TP. Hồ Chí Minh", size: "100-300" },
+    { name: "EduVerse Vietnam", industry: "Công nghệ Giáo dục (EdTech)", status: "VERIFIED", city: "Hà Nội", size: "50-150" },
+    { name: "Aurora Analytics", industry: "Phân tích dữ liệu & BI", status: "VERIFIED", city: "TP. Hồ Chí Minh", size: "50-150" },
+    { name: "Vertex Commerce", industry: "Thương mại điện tử", status: "VERIFIED", city: "Đà Nẵng", size: "150-500" },
+    { name: "BlueOcean HR Solutions", industry: "Nhân sự & Tuyển dụng", status: "PENDING", city: "TP. Hồ Chí Minh", size: "20-50" },
+    { name: "GreenLeaf Fintech", industry: "Công nghệ Tài chính", status: "PENDING", city: "Hà Nội", size: "50-150" },
+    { name: "PixelCraft Digital Studio", industry: "Thiết kế sản phẩm UI/UX", status: "UNVERIFIED", city: "Đà Nẵng", size: "10-50" },
+    { name: "QuickCash Trading Demo", industry: "Thương mại", status: "REJECTED", city: "Cần Thơ", size: "10-50" },
+  ],
+  sampleJobTiers: ["INTERN", "FRESHER", "JUNIOR", "MIDDLE"],
+  riskScenarios: ["LOW (verified JD rõ lương & yêu cầu)", "NEEDS_VERIFICATION (DN chưa xác minh)", "HIGH_CAUTION (dấu hiệu thu phí / thu nhập phi thực tế)"],
+  sampleViolationReports: [
+    { reason: "FEE_REQUEST", note: "Tin yêu cầu ứng viên chuyển khoản phí đồng phục trước khi nhận việc (dữ liệu mô phỏng kiểm duyệt Admin)." },
+    { reason: "MISLEADING_INFO", note: "Mức lương thực tế khác xa mô tả trên tin tuyển dụng (dữ liệu mô phỏng kiểm duyệt Admin)." },
+  ],
+};
+
+if (isDryRun) {
+  console.log(JSON.stringify({
+    mode: "DRY_RUN",
+    writesPerformed: 0,
+    sharedDbTouched: false,
+    companiesPlanned: DEMO_SHOWCASE_BLUEPRINT.companies.length,
+    statusBreakdown: {
+      VERIFIED: DEMO_SHOWCASE_BLUEPRINT.companies.filter((c) => c.status === "VERIFIED").length,
+      PENDING: DEMO_SHOWCASE_BLUEPRINT.companies.filter((c) => c.status === "PENDING").length,
+      UNVERIFIED: DEMO_SHOWCASE_BLUEPRINT.companies.filter((c) => c.status === "UNVERIFIED").length,
+      REJECTED: DEMO_SHOWCASE_BLUEPRINT.companies.filter((c) => c.status === "REJECTED").length,
+    },
+    sampleJobTiers: DEMO_SHOWCASE_BLUEPRINT.sampleJobTiers,
+    riskScenarios: DEMO_SHOWCASE_BLUEPRINT.riskScenarios,
+    sampleViolationReportsPlanned: DEMO_SHOWCASE_BLUEPRINT.sampleViolationReports.length,
+    resetHint: "Chỉ reset môi trường demo riêng: docker compose -p tvn-demo down -v (KHÔNG chạy trên Shared).",
+  }, null, 2));
+  process.exit(0);
 }
 
 const envText = await readFile(new URL("../.env.demo", import.meta.url), "utf8");
