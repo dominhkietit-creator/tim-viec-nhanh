@@ -8,22 +8,41 @@ import com.timviecnhanh.job.notification.entity.InAppNotification;
 import com.timviecnhanh.job.notification.enums.NotificationType;
 import com.timviecnhanh.job.notification.repository.InAppNotificationRepository;
 import com.timviecnhanh.job.notification.service.NotificationService;
-import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 
+@Slf4j
 @Service
-@RequiredArgsConstructor
 public class NotificationServiceImpl implements NotificationService {
     private final InAppNotificationRepository repository;
+    private final TransactionTemplate requiresNewTx;
+
+    @Autowired
+    public NotificationServiceImpl(InAppNotificationRepository repository,
+                                   ObjectProvider<PlatformTransactionManager> txManagerProvider) {
+        this.repository = repository;
+        PlatformTransactionManager txManager = txManagerProvider != null ? txManagerProvider.getIfAvailable() : null;
+        if (txManager != null) {
+            TransactionTemplate tpl = new TransactionTemplate(txManager);
+            tpl.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            this.requiresNewTx = tpl;
+        } else {
+            this.requiresNewTx = null;
+        }
+    }
 
     @Override
     @Transactional(readOnly=true)
@@ -70,12 +89,27 @@ public class NotificationServiceImpl implements NotificationService {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    persist(recipientUserId,type,title,message,resourceType,resourceId,eventKey);
+                    persistAfterCommit(recipientUserId,type,title,message,resourceType,resourceId,eventKey);
                 }
             });
             return;
         }
         persist(recipientUserId,type,title,message,resourceType,resourceId,eventKey);
+    }
+
+    private void persistAfterCommit(Long recipientUserId,NotificationType type,String title,String message,
+                                    String resourceType,Long resourceId,String eventKey) {
+        try {
+            if(requiresNewTx != null) {
+                requiresNewTx.executeWithoutResult(status ->
+                        persist(recipientUserId,type,title,message,resourceType,resourceId,eventKey));
+            } else {
+                persist(recipientUserId,type,title,message,resourceType,resourceId,eventKey);
+            }
+        } catch(RuntimeException ex) {
+            log.warn("Không thể lưu thông báo in-app sau commit (recipientUserId={}, eventKey={}): {}",
+                    recipientUserId,eventKey,ex.getMessage());
+        }
     }
 
     private void persist(Long recipientUserId,NotificationType type,String title,String message,
