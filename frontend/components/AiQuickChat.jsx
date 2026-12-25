@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SparklesIcon } from "./Icons";
 
@@ -19,9 +20,11 @@ const AiQuickChatPanel = dynamic(() => import("./AiQuickChatPanel"), {
 });
 
 export default function AiQuickChat() {
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [hasOpened, setHasOpened] = useState(false);
   const [mode, setMode] = useState("copilot");
+  const isInsideAiStudio = Boolean(pathname && pathname.startsWith("/ai-studio"));
 
   // Listen to global open events from Home hero / 24-7 support buttons
   useEffect(() => {
@@ -43,7 +46,7 @@ export default function AiQuickChat() {
 
   return (
     <>
-      {!open && (
+      {!open && !isInsideAiStudio && (
         <button
           type="button"
           onClick={handleOpen}

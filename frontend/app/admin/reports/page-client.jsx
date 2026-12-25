@@ -112,8 +112,16 @@ export default function AdminReports() {
 
           {shown.length === 0 ? (
             <PortalEmptyState
-              title="Không có báo cáo phù hợp"
-              description="Thử chuyển trạng thái hoặc xóa bộ lọc tìm kiếm."
+              title={
+                tab === "ALL" && reasonFilter === "ALL" && !q.trim() && totalElements === 0
+                  ? "Chưa có báo cáo vi phạm nào"
+                  : "Không có báo cáo phù hợp"
+              }
+              description={
+                tab === "ALL" && reasonFilter === "ALL" && !q.trim() && totalElements === 0
+                  ? "Hệ thống hiện chưa ghi nhận phản ánh tin đáng ngờ nào từ ứng viên."
+                  : "Thử chuyển trạng thái hoặc xóa bộ lọc tìm kiếm."
+              }
             />
           ) : (
             <>

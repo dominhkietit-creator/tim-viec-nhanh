@@ -248,7 +248,7 @@ export default function AdminDashboard() {
                 title="Phân bố tin tuyển dụng"
                 description="Số lượng tin theo từng trạng thái vòng đời"
                 action={
-                  <Link href="/admin/jobs" className="inline-flex items-center gap-1 text-xs font-semibold text-primary-700 hover:underline">
+                  <Link href="/admin/jobs" className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold text-primary-700 hover:underline">
                     Quản lý tin <ArrowRight className="size-3.5" />
                   </Link>
                 }
@@ -267,7 +267,7 @@ export default function AdminDashboard() {
                 title="Doanh nghiệp theo trạng thái"
                 description={`Tổng ${stats.companyStats.total} doanh nghiệp (chỉ tính trạng thái hiện tại)`}
                 action={
-                  <Link href="/admin/companies" className="inline-flex items-center gap-1 text-xs font-semibold text-primary-700 hover:underline">
+                  <Link href="/admin/companies" className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold text-primary-700 hover:underline">
                     Xác minh <ArrowRight className="size-3.5" />
                   </Link>
                 }
@@ -286,7 +286,7 @@ export default function AdminDashboard() {
                 title="Cơ cấu người dùng theo vai trò"
                 description={`Tách riêng trạng thái khóa (${dashSummary?.users?.banned ?? stats.bannedUsersCount} tài khoản đang bị khóa)`}
                 action={
-                  <Link href="/admin/users" className="inline-flex items-center gap-1 text-xs font-semibold text-primary-700 hover:underline">
+                  <Link href="/admin/users" className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold text-primary-700 hover:underline">
                     Quản lý tài khoản <ArrowRight className="size-3.5" />
                   </Link>
                 }

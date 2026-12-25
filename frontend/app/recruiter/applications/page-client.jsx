@@ -489,7 +489,10 @@ export default function RecruiterApplications() {
                             >
                               {a.candidateName}
                             </button>
-                            <p className="text-xs text-slate-500">CV #{a.cvId}{a.internalNotes ? " · Có ghi chú nội bộ" : ""}</p>
+                            <p className="text-xs text-slate-500">
+                              {a.cvId ? `CV #${a.cvId}` : "Không có mã CV"}
+                              {a.internalNotes ? " · Có ghi chú nội bộ" : ""}
+                            </p>
                           </div>
                         </div>
                       </Td>

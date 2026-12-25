@@ -370,7 +370,7 @@ export function PortalBarChart({ data = [], height = 160, tone = "primary", unit
   return (
     <div className="min-w-0 w-full overflow-x-auto">
       <div
-        className={cx("flex w-full items-end pt-7", dense ? "min-w-[300px] gap-0.5 sm:gap-1" : "gap-2")}
+        className={cx("flex w-full items-end px-2.5 pt-7", dense ? "min-w-[300px] gap-0.5 sm:gap-1" : "gap-2")}
         style={{ height: height + 28 }}
         role="img"
         aria-label="Biểu đồ xu hướng theo cột"
@@ -384,7 +384,10 @@ export function PortalBarChart({ data = [], height = 160, tone = "primary", unit
             <div
               key={`${d.d}-${idx}`}
               tabIndex={0}
-              className="group/bar relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-primary-600"
+              className={cx(
+                "group/bar relative flex h-full flex-1 flex-col items-center justify-end gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-primary-600",
+                dense ? "min-w-0" : "min-w-[46px]"
+              )}
             >
               <div
                 role="tooltip"

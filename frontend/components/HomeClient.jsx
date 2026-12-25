@@ -432,7 +432,7 @@ export default function HomeClient() {
                         {WORK_TYPES[job.workType] || job.workType}
                       </span>
                     )}
-                    {job.level && (
+                    {job.level && !(job.workType === "INTERNSHIP" && job.level === "INTERN") && (
                       <span className="rounded-md bg-slate-100 px-2 py-0.5">
                         {LEVELS[job.level] || job.level}
                       </span>

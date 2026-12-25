@@ -125,6 +125,7 @@ function ApplicationForm({ job, session, applied }) {
   const [previewSourceLabel, setPreviewSourceLabel] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
   const previewUrlRef = useRef("");
+  const previewTriggerRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -167,6 +168,13 @@ function ApplicationForm({ job, session, applied }) {
     setPreviewUrl("");
     setPreviewTitle("");
     setPreviewSourceLabel("");
+    const triggerEl = previewTriggerRef.current;
+    previewTriggerRef.current = null;
+    if (triggerEl && typeof triggerEl.focus === "function") {
+      requestAnimationFrame(() => {
+        if (document.contains(triggerEl)) triggerEl.focus();
+      });
+    }
   };
 
   useEffect(() => {
@@ -183,6 +191,7 @@ function ApplicationForm({ job, session, applied }) {
 
   const openLocalFilePreview = (localFile) => {
     if (!localFile) return;
+    previewTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
     const url = URL.createObjectURL(localFile);
     previewUrlRef.current = url;
@@ -192,6 +201,7 @@ function ApplicationForm({ job, session, applied }) {
   };
 
   const openCvPreview = async (cv) => {
+    previewTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setPreviewLoading(true);
     setError("");
     try {
@@ -875,6 +885,9 @@ function ApplicationForm({ job, session, applied }) {
                 title={previewTitle}
                 className="block h-full w-full border-0 bg-white"
               />
+            </div>
+            <div className="border-t border-slate-200 bg-slate-50 px-5 py-2 text-[11px] text-slate-500">
+              Nếu trình duyệt không hiển thị trực tiếp hoặc khung PDF giữ phím Esc, bạn có thể bấm nút Đóng (×), Mở tab mới hoặc Tải PDF ở thanh trên.
             </div>
           </div>
         </div>

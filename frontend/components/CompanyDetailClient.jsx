@@ -113,23 +113,33 @@ export default function CompanyDetailClient({ companyId }) {
             coverUrl={company.coverUrl}
             className="h-24 sm:h-32"
           />
-          <div className="px-5 pb-6 sm:px-8">
-            <div className="-mt-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-              <div className="flex items-end gap-4">
-                <div className="flex size-20 shrink-0 items-center justify-center rounded-2xl border-4 border-white bg-brand-blue text-xl font-extrabold text-white shadow-sm">
+          <div className="relative z-10 px-5 pb-6 sm:px-8">
+            <div className="flex flex-col gap-4 pt-4 sm:flex-row sm:items-end sm:justify-between">
+              <div className="flex items-start gap-4 sm:items-end">
+                <div className="-mt-12 flex size-20 shrink-0 items-center justify-center rounded-2xl border-4 border-white bg-brand-blue text-xl font-extrabold text-white shadow-sm sm:-mt-14">
                   {companyInitials(company.name)}
                 </div>
-                <div className="pb-1">
+                <div className="min-w-0 pb-0.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-xl font-extrabold tracking-tight text-[#12263F] sm:text-2xl">
                       {company.name}
                     </h1>
-                    {company.verified && (
+                    {company.verified ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
                         <BadgeCheck className="size-3.5" aria-hidden="true" />
-                        Đã xác thực
+                        Đã xác minh
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">
+                        Chưa xác minh
                       </span>
                     )}
+                    <Link
+                      href="/help#trust-center"
+                      className="text-xs font-semibold text-[#0369A1] hover:underline"
+                    >
+                      Tìm hiểu quy trình xác minh
+                    </Link>
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs font-medium text-slate-600">
                     {company.industry && (

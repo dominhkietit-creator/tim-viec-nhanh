@@ -135,8 +135,8 @@
 }
 
 .posTopRight {
-  top: 14px;
-  right: 0;
+  top: 2px;
+  right: -8px;
   transform: translate(calc(var(--px) * 0.8), calc(var(--py) * -0.6));
 }
 
@@ -148,13 +148,14 @@
 
 @media (min-width: 1280px) {
   .posTopLeft {
-    left: -26px;
+    left: -34px;
   }
   .posTopRight {
-    right: -6px;
+    top: -12px;
+    right: -38px;
   }
   .posBottomLeft {
-    left: -18px;
+    left: -24px;
   }
 }
 

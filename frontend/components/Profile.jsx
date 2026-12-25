@@ -125,6 +125,7 @@ export default function Profile() {
 }
 
 function CandidateProfileWorkspace({ session, initialTab, onPasswordChanged }) {
+  const router = useRouter();
   const { accessToken } = session;
   const [account, setAccount] = useState(null);
   const [candidate, setCandidate] = useState(null);
@@ -412,7 +413,7 @@ function CandidateProfileWorkspace({ session, initialTab, onPasswordChanged }) {
           {[
             { id: "career", label: "Hồ sơ nghề nghiệp", mobileLabel: "Hồ sơ", icon: BriefcaseBusiness },
             { id: "privacy", label: "Quyền riêng tư", mobileLabel: "Riêng tư", icon: ShieldCheck },
-            { id: "account", label: "Tài khoản & Bảo mật", mobileLabel: "Tài khoản", icon: KeyRound },
+            { id: "account", label: "Tài khoản & bảo mật", mobileLabel: "Tài khoản", icon: KeyRound },
           ].map((tab) => {
             const TabIcon = tab.icon;
             const active = workspaceTab === tab.id;
@@ -422,7 +423,11 @@ function CandidateProfileWorkspace({ session, initialTab, onPasswordChanged }) {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setWorkspaceTab(tab.id)}
+                onClick={() => {
+                  setWorkspaceTab(tab.id);
+                  const nextUrl = tab.id === "career" ? "/profile" : `/profile?tab=${tab.id}`;
+                  router.replace(nextUrl, { scroll: false });
+                }}
                 className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-2 text-xs font-bold transition-colors cursor-pointer sm:justify-start sm:px-3.5 sm:text-sm ${
                   active
                     ? "border-[#329DD2] text-[#12263F]"

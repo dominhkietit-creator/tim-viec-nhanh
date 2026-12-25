@@ -177,7 +177,7 @@ export default function CompaniesDirectoryClient() {
         </div>
       ) : (
         <>
-          <div className="tvn-stagger mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {companies.map((company) => (
               <Link
                 key={company.id}
@@ -191,12 +191,12 @@ export default function CompaniesDirectoryClient() {
                     coverUrl={company.coverUrl}
                     className="h-16"
                   />
-                  <div className="px-5 pb-4">
-                  <div className="-mt-6 flex items-end gap-3">
-                    <div className="flex size-12 shrink-0 items-center justify-center rounded-xl border-2 border-white bg-brand-blue text-sm font-extrabold text-white shadow-xs">
+                  <div className="relative z-10 px-5 pb-4">
+                  <div className="flex items-start gap-3 pt-3">
+                    <div className="-mt-9 flex size-12 shrink-0 items-center justify-center rounded-xl border-2 border-white bg-brand-blue text-sm font-extrabold text-white shadow-xs">
                       {companyInitials(company.name)}
                     </div>
-                    <div className="min-w-0 flex-1 pt-6">
+                    <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <h2 className="truncate text-base font-bold text-[#12263F] transition-colors group-hover:text-brand-blue-dark">
                           {company.name}
@@ -222,7 +222,23 @@ export default function CompaniesDirectoryClient() {
                     </p>
                   )}
 
-                  <div className="mt-3.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
+                  <div className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500">
+                    {company.verified || company.verificationStatus === "VERIFIED" ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
+                        <BadgeCheck className="size-3" aria-hidden="true" />
+                        Đã xác minh
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                        Chưa xác minh
+                      </span>
+                    )}
+                    {typeof (company.openJobsCount ?? company.publishedJobCount) === "number" &&
+                      (company.openJobsCount ?? company.publishedJobCount) > 0 && (
+                        <span className="font-semibold text-[#0369A1]">
+                          {company.openJobsCount ?? company.publishedJobCount} vị trí đang mở
+                        </span>
+                      )}
                     {company.location && (
                       <span className="inline-flex items-center gap-1">
                         <MapPin className="size-3.5 text-slate-400" aria-hidden="true" />

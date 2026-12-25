@@ -12,9 +12,7 @@ import {
   CheckCircle2,
   FileText,
   LayoutDashboard,
-  Mail,
   RefreshCw,
-  UserRound,
 } from "lucide-react";
 import { apiRequest } from "@/lib/apiClient";
 import {
@@ -29,6 +27,7 @@ import {
   OFFER_STATUS_META,
 } from "@/lib/candidate-recruitment";
 import { resolveCandidatePublicStatus } from "@/lib/candidate-workspace";
+import { buildCareerJourney } from "@/lib/career-journey";
 import { useStore } from "@/lib/store";
 import CandidatePage, { CandidateState } from "./CandidatePage";
 
@@ -194,45 +193,6 @@ function OverviewBody({ session }) {
       ? state.completion.missingSections
       : [];
 
-  // Priority order: Offer awaiting response -> Pending interview -> Pending invitation -> Profile completion
-  const actionItems = [];
-  if (Number(s?.offersAwaitingResponse || 0) > 0) {
-    actionItems.push({
-      id: "offers",
-      label: `Xem và phản hồi ${s.offersAwaitingResponse} thư mời nhận việc`,
-      href: "/my-jobs/offers",
-      icon: Award,
-      tone: "emerald",
-    });
-  }
-  if (Number(s?.interviewsAwaitingResponse || 0) > 0) {
-    actionItems.push({
-      id: "interviews",
-      label: `Xác nhận ${s.interviewsAwaitingResponse} lịch phỏng vấn đang chờ phản hồi`,
-      href: "/my-jobs/interviews",
-      icon: CalendarClock,
-      tone: "amber",
-    });
-  }
-  if (Number(s?.invitationsAwaitingResponse || 0) > 0) {
-    actionItems.push({
-      id: "invitations",
-      label: `Phản hồi ${s.invitationsAwaitingResponse} lời mời ứng tuyển từ doanh nghiệp`,
-      href: "/notifications?tab=invitations",
-      icon: Mail,
-      tone: "sky",
-    });
-  }
-  if (state.completion && pct < 80) {
-    actionItems.push({
-      id: "profile",
-      label: `Hoàn thiện thêm hồ sơ cá nhân (hiện đạt ${pct}%) để nhà tuyển dụng hiểu rõ hơn về bạn`,
-      href: "/profile",
-      icon: UserRound,
-      tone: "slate",
-    });
-  }
-
   const metrics = [
     {
       label: "Đơn đang xử lý",
@@ -268,61 +228,93 @@ function OverviewBody({ session }) {
     },
   ];
 
+  const careerJourney = buildCareerJourney({
+    completionPct: state.completion ? pct : null,
+    cvs: state.cvs,
+    apps: state.apps,
+    summary: s,
+  });
+
   return (
     <div className="space-y-5">
-      {/* Action checklist — adaptive layout: 0 positive strip, 1 full-width banner, 2+ balanced 2-col grid */}
-      {actionItems.length === 0 ? (
-        <section
-          aria-label="Trạng thái công việc cần xử lý"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200/80 bg-emerald-50/50 px-4 py-3 text-xs text-emerald-900"
-        >
-          <span className="flex items-center gap-2 font-semibold">
-            <CheckCircle2 size={15} className="shrink-0 text-emerald-600" aria-hidden="true" />
-            Mọi mục cần xử lý đều đã hoàn tất. Bạn có thể tiếp tục khám phá cơ hội việc làm phù hợp.
-          </span>
-          <Link href="/jobs" className="font-bold text-emerald-700 hover:underline">
-            Khám phá việc làm →
-          </Link>
-        </section>
-      ) : (
-        <section
-          aria-label="Việc cần bạn thực hiện"
-          className="rounded-2xl border border-sky-200/80 bg-gradient-to-r from-[#F3FAFE] via-white to-white p-4 shadow-xs sm:p-5"
-        >
-          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#0369A1]">
-            <CheckCircle2 size={15} aria-hidden="true" />
-            <span>Cần bạn thực hiện</span>
+      {/* Phase 6.0C — Personalized Career Journey Lite (zero fake %, freely navigable, context-preserving) */}
+      <section
+        aria-label="Hành trình ứng tuyển của bạn"
+        data-testid="career-journey-lite"
+        className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs sm:p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-extrabold text-[#12263F]">Hành trình ứng tuyển của bạn</h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Di chuyển tự do giữa các bước — hệ thống tự giữ ngữ cảnh CV và công việc khi chuyển sang Trợ lý AI.
+            </p>
           </div>
-          <div
-            className={
-              actionItems.length === 1
-                ? "mt-3 grid grid-cols-1 gap-2"
-                : "mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2"
-            }
+          <Link
+            href="/help#trust-center"
+            className="text-xs font-semibold text-[#0369A1] hover:underline"
           >
-            {actionItems.map((act) => {
-              const ActIcon = act.icon;
-              return (
-                <Link
-                  key={act.id}
-                  href={act.href}
-                  className="group flex items-center justify-between gap-2.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2.5 text-xs font-bold text-[#12263F] transition-colors hover:border-[#0284C7] hover:bg-sky-50/40"
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <ActIcon size={16} className="shrink-0 text-[#0284C7]" aria-hidden="true" />
-                    <span className="line-clamp-2">{act.label}</span>
-                  </span>
-                  <ArrowRight
-                    size={14}
-                    className="shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-[#0284C7]"
-                    aria-hidden="true"
-                  />
-                </Link>
-              );
-            })}
+            Cẩm nang ứng tuyển an toàn
+          </Link>
+        </div>
+
+        <nav
+          aria-label="Các bước hành trình nghề nghiệp"
+          className="mt-3.5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
+        >
+          {careerJourney.steps.map((step, idx) => (
+            <Link
+              key={step.id}
+              href={step.href}
+              className={`group flex flex-col justify-between rounded-xl border px-3 py-2.5 transition-colors ${
+                step.done
+                  ? "border-emerald-200/90 bg-emerald-50/40 hover:border-emerald-300"
+                  : "border-slate-200/90 bg-slate-50/50 hover:border-sky-300 hover:bg-sky-50/40"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] font-bold text-slate-400">{idx + 1}</span>
+                {step.done && (
+                  <CheckCircle2 size={13} className="shrink-0 text-emerald-600" aria-hidden="true" />
+                )}
+              </div>
+              <p className="mt-1 text-xs font-extrabold text-[#12263F] group-hover:text-[#0369A1]">
+                {step.label}
+              </p>
+              <p className="mt-0.5 truncate text-[11px] font-medium text-slate-500">
+                {step.statusText}
+              </p>
+            </Link>
+          ))}
+        </nav>
+
+        {careerJourney.recommendations.length > 0 && (
+          <div
+            className={`mt-3.5 grid gap-2.5 ${
+              careerJourney.recommendations.length === 1 ? "grid-cols-1" : "grid-cols-1 md:grid-cols-2"
+            }`}
+          >
+            {careerJourney.recommendations.map((rec) => (
+              <Link
+                key={rec.id}
+                href={rec.href}
+                className="group flex items-center justify-between gap-3 rounded-xl border border-sky-200/80 bg-sky-50/40 px-3.5 py-2.5 transition-colors hover:border-sky-300 hover:bg-sky-50"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-[#12263F] group-hover:text-[#0369A1]">
+                    Đề xuất tiếp theo: {rec.title}
+                  </p>
+                  <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-600">{rec.detail}</p>
+                </div>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-bold text-[#0369A1] ring-1 ring-sky-200 group-hover:bg-[#0284C7] group-hover:text-white group-hover:ring-[#0284C7]">
+                  {rec.cta}
+                  <ArrowRight size={12} aria-hidden="true" />
+                </span>
+              </Link>
+            ))}
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
       {/* 4 compact real-API summary metrics */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

@@ -309,7 +309,7 @@ export default function CvTemplateGallery({ backendTemplates = [] }) {
                 value={layoutFilter}
                 onChange={(e) => setLayoutFilter(e.target.value)}
                 aria-label="Lọc theo bố cục cột"
-                className="min-h-[38px] rounded-full border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 outline-none focus:border-[#329DD2]"
+                className="h-[38px] rounded-full border border-slate-200 bg-white px-3.5 py-0 text-xs font-bold leading-none text-slate-700 outline-none focus:border-[#329DD2]"
               >
                 {CV_LAYOUT_FILTERS.map((l) => (
                   <option key={l.key} value={l.key}>
@@ -322,7 +322,7 @@ export default function CvTemplateGallery({ backendTemplates = [] }) {
                 value={tierFilter}
                 onChange={(e) => setTierFilter(e.target.value)}
                 aria-label="Lọc theo quyền lợi"
-                className="min-h-[38px] rounded-full border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 outline-none focus:border-[#329DD2]"
+                className="h-[38px] rounded-full border border-slate-200 bg-white px-3.5 py-0 text-xs font-bold leading-none text-slate-700 outline-none focus:border-[#329DD2]"
               >
                 {CV_TIER_FILTERS.map((t) => (
                   <option key={t.key} value={t.key}>
@@ -366,7 +366,12 @@ export default function CvTemplateGallery({ backendTemplates = [] }) {
                   className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-1 hover:border-sky-300 hover:shadow-lg motion-reduce:hover:translate-y-0"
                 >
                   {/* Live A4 Thumbnail Container */}
-                  <div className="relative overflow-hidden border-b border-slate-100 bg-slate-100/80 p-4">
+                  <div className="relative overflow-hidden border-b border-slate-100 bg-slate-100/80 px-4 pb-4 pt-3">
+                    <div className="mb-2.5 flex items-center justify-between">
+                      <span className="inline-flex rounded-full border border-slate-200/80 bg-white px-2.5 py-0.5 text-[10px] font-bold text-[#12263F] shadow-2xs">
+                        {tpl.badge}
+                      </span>
+                    </div>
                     <div className="relative mx-auto aspect-[210/297] w-full max-w-[285px] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
                       <div
                         className="pointer-events-none origin-top-left select-none"
@@ -379,10 +384,6 @@ export default function CvTemplateGallery({ backendTemplates = [] }) {
                         <CvTemplateRenderer doc={renderedDocs[tpl.key]} />
                       </div>
                     </div>
-
-                    <span className="absolute left-3 top-3 rounded-full border border-white/80 bg-white/95 px-2.5 py-0.5 text-[10px] font-bold text-[#12263F] shadow-2xs">
-                      {tpl.badge}
-                    </span>
 
                     <button
                       type="button"

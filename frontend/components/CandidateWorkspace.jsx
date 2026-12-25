@@ -641,7 +641,7 @@ function Workspace({ session, templateId, section, deepAppId }) {
                                   )}
                                   {cvSnapshot.snapshotAt && cvSnapshot.snapshotAt !== item.appliedAt && (
                                     <span className="text-[11px] text-slate-500">
-                                      · Lưu lúc {formatDateTime(cvSnapshot.snapshotAt)}
+                                      Lưu lúc {formatDateTime(cvSnapshot.snapshotAt)}
                                     </span>
                                   )}
                                 </span>

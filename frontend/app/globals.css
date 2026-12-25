@@ -99,6 +99,10 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+select {
+  line-height: 1.4;
+}
+
 .bg-hero-grid {
   background-color: #F8FAFC;
   background-image:

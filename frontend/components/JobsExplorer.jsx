@@ -571,6 +571,28 @@ export default function JobsExplorer() {
                           </span>
                         )}
                       </div>
+
+                      {Array.isArray(job.skills) && job.skills.length > 0 && (
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5" data-testid="job-card-skills">
+                          {job.skills.slice(0, 4).map((skill, idx) => {
+                            const label = typeof skill === "string" ? skill : skill?.name || skill?.skillName;
+                            if (!label) return null;
+                            return (
+                              <span
+                                key={`${job.id}-sk-${idx}`}
+                                className="rounded-md border border-sky-200/70 bg-sky-50/70 px-2 py-0.5 text-[11px] font-semibold text-[#0369A1]"
+                              >
+                                {label}
+                              </span>
+                            );
+                          })}
+                          {job.skills.length > 4 && (
+                            <span className="text-[11px] font-medium text-slate-400">
+                              +{job.skills.length - 4}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </article>

@@ -121,9 +121,9 @@ export default function AdminAiUsage() {
             />
             <PortalStatCard
               icon={Coins}
-              label="Chi phí ước tính"
+              label="Chi phí API ước tính"
               value={formatAiCostLabel(usage.stats.estimatedCostUsd, usage.stats.costUnavailable)}
-              hint="Backend chưa tính chi phí thực theo từng model"
+              hint="Chưa đo chi phí thực theo từng model (không phản ánh chi phí vận hành máy chủ)"
               tone="primary"
             />
           </div>

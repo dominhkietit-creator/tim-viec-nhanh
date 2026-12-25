@@ -500,18 +500,27 @@ export default function RecruiterDashboard() {
           <CardHeader title="Hoạt động tuyển dụng gần đây" />
           {dashboard.recentActivities?.length ? (
             <ul className="divide-y divide-slate-100">
-              {dashboard.recentActivities.map((activity, index) => (
+              {dashboard.recentActivities.map((activity, index) => {
+                const localize = (text) => String(text || "")
+                  .replace(/\bWITHDRAWN\b/gi, "Đã rút đơn")
+                  .replace(/\bDRAFT\b/g, "Bản nháp")
+                  .replace(/\bPUBLISHED\b/g, "Đang hiển thị")
+                  .replace(/\bPENDING_REVIEW\b/g, "Chờ duyệt")
+                  .replace(/\bCLOSED\b/g, "Đã đóng")
+                  .replace(/\bHIDDEN\b/g, "Đã ẩn");
+                return (
                 <li key={`${activity.type}-${activity.occurredAt}-${index}`} className="flex items-start gap-3 px-5 py-3.5">
                   {activity.type === "APPLICATION"
                     ? <CheckCircle2 className="mt-0.5 size-5 text-primary-500" />
                     : <Briefcase className="mt-0.5 size-5 text-slate-400" />}
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-slate-900">{activity.title}</p>
-                    <p className="truncate text-xs text-slate-500">{activity.description}</p>
+                    <p className="text-sm font-medium text-slate-900">{localize(activity.title)}</p>
+                    <p className="truncate text-xs text-slate-500">{localize(activity.description)}</p>
                   </div>
                   <time className="whitespace-nowrap text-xs text-slate-400">{formatDateTime(activity.occurredAt)}</time>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           ) : <PortalEmptyState title="Chưa có hoạt động" description="Hoạt động mới sẽ được ghi nhận tại đây." />}
         </Card>

@@ -33,6 +33,7 @@ export const RISK_ADVISORY_DISCLAIMER =
   "Kết quả được tổng hợp từ các dấu hiệu trong tin đăng và thông tin hiện có. Người tìm việc nên chủ động xác minh trước khi ứng tuyển.";
 
 export const SAFETY_GUIDE_HREF = "/career#tuyen-dung-an-toan";
+export const TRUST_CENTER_HREF = "/help#trust-center";
 
 const KNOWN_SIGNAL_FALLBACKS = {
   UNVERIFIED_COMPANY: "Doanh nghiệp chưa hoàn tất xác minh pháp nhân trên hệ thống.",

@@ -158,6 +158,20 @@ export default function AdminPayments() {
 
       {!loading && !error && data && (
         <>
+          <div
+            role="note"
+            data-testid="admin-payments-sandbox-summary"
+            className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-slate-50/80 px-4 py-2.5 text-xs text-slate-600"
+          >
+            <span>
+              Tổng giao dịch khớp lọc: <strong className="text-slate-900">{data.totalElements ?? (data.content?.length || 0)}</strong>
+              {" · "}Đã thanh toán trên trang: <strong className="text-emerald-700">{(data.content || []).filter((t) => t.status === "PAID" || t.status === "SUCCESS").length}</strong>
+              {" · "}Chờ / Khác: <strong className="text-amber-700">{(data.content || []).filter((t) => t.status !== "PAID" && t.status !== "SUCCESS").length}</strong>
+            </span>
+            <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#0369A1]">
+              Dữ liệu đối soát Sandbox (không tính doanh thu thật)
+            </span>
+          </div>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
             <span role="status">
               Tìm thấy <strong className="text-slate-900">{data.totalElements}</strong> giao dịch
@@ -177,15 +191,15 @@ export default function AdminPayments() {
               <Table stickyHeader className="min-w-[880px]">
                 <thead>
                   <tr>
-                    <Th>Mã đơn & mã cổng</Th>
-                    <Th>Tài khoản</Th>
-                    <Th>Gói dịch vụ</Th>
-                    <Th>Số tiền</Th>
-                    <Th>Phương thức</Th>
-                    <Th>Trạng thái</Th>
-                    <Th>Ngày tạo</Th>
-                    <Th>Thanh toán lúc</Th>
-                    <Th className="sticky right-0 bg-slate-50 text-right shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.1)]">Chi tiết</Th>
+                    <Th className="whitespace-nowrap">Mã đơn & mã cổng</Th>
+                    <Th className="whitespace-nowrap">Tài khoản</Th>
+                    <Th className="whitespace-nowrap">Gói dịch vụ</Th>
+                    <Th className="whitespace-nowrap">Số tiền</Th>
+                    <Th className="whitespace-nowrap">Phương thức</Th>
+                    <Th className="whitespace-nowrap">Trạng thái</Th>
+                    <Th className="whitespace-nowrap">Ngày tạo</Th>
+                    <Th className="whitespace-nowrap">Thanh toán lúc</Th>
+                    <Th className="sticky right-0 whitespace-nowrap bg-slate-50 text-right shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.1)]">Chi tiết</Th>
                   </tr>
                 </thead>
                 <tbody>

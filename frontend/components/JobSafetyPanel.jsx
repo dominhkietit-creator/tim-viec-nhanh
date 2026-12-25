@@ -18,6 +18,7 @@ import {
   resolveJobRisk,
   RISK_ADVISORY_DISCLAIMER,
   SAFETY_GUIDE_HREF,
+  TRUST_CENTER_HREF,
 } from "@/lib/risk";
 
 const BADGE_STYLES = {
@@ -276,18 +277,18 @@ export default function JobSafetyPanel({ job, mode = "detail" }) {
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-100 pt-3 text-xs font-bold">
           <Link
-            href={SAFETY_GUIDE_HREF}
+            href={TRUST_CENTER_HREF}
             className="inline-flex items-center gap-1.5 text-[#0369A1] hover:underline"
           >
             <BookOpen className="size-3.5" aria-hidden="true" />
-            Cách nhận biết tin an toàn
+            Trung tâm An toàn Tuyển dụng
           </Link>
           <Link
-            href="/help"
+            href="/help#trust-center-report"
             className="inline-flex items-center gap-1.5 text-slate-600 hover:text-red-700 hover:underline"
           >
             <Flag className="size-3.5" aria-hidden="true" />
-            Báo cáo tin đăng
+            Cách báo cáo tin đáng ngờ
           </Link>
         </div>
       </div>

@@ -2,7 +2,19 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ChevronDown, Headphones, Search, X } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Building2,
+  ChevronDown,
+  Flag,
+  Headphones,
+  Lock,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 
 const CATEGORIES = [
   { key: "all", label: "Tất cả" },
@@ -270,6 +282,127 @@ export default function HelpCenterClient() {
             ))}
           </div>
         )}
+      </section>
+
+      {/* Phase 6.0C — Recruitment Trust Center */}
+      <section
+        id="trust-center"
+        aria-labelledby="trust-center-heading"
+        className="mt-10 scroll-mt-24 rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-5">
+          <div className="flex items-start gap-3">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-sky-50 text-[#0284C7]">
+              <ShieldCheck size={22} aria-hidden="true" />
+            </div>
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#0369A1]">
+                An toàn &amp; Minh bạch tuyển dụng
+              </span>
+              <h2 id="trust-center-heading" className="mt-0.5 text-xl font-extrabold tracking-tight text-[#12263F] sm:text-2xl">
+                Trung tâm An toàn Tuyển dụng
+              </h2>
+              <p className="mt-1 max-w-2xl text-sm text-slate-600">
+                Giải thích minh bạch cách hệ thống hiển thị trạng thái xác minh doanh nghiệp, mức độ lưu ý của tin tuyển dụng và các nguyên tắc giúp ứng viên tự bảo vệ mình.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/jobs"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-4 py-1.5 text-xs font-bold text-[#12263F] hover:border-sky-200 hover:bg-sky-50 hover:text-[#0369A1]"
+          >
+            Xem việc làm đang mở
+            <ArrowRight size={13} aria-hidden="true" />
+          </Link>
+        </div>
+
+        <div className="mt-6 grid gap-5 md:grid-cols-2">
+          {/* 1. Verification Statuses */}
+          <div className="rounded-2xl border border-slate-200/90 bg-slate-50/50 p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <Building2 size={17} className="text-[#0284C7]" aria-hidden="true" />
+              <h3 className="text-sm font-extrabold text-[#12263F]">Trạng thái xác minh doanh nghiệp</h3>
+            </div>
+            <ul className="space-y-2 text-xs leading-relaxed text-slate-700">
+              <li>
+                <strong className="text-emerald-800">Đã xác minh:</strong> Doanh nghiệp đã cung cấp thông tin pháp nhân (mã số thuế, tài liệu đối chiếu) và được Quản trị viên phê duyệt. <em>Lưu ý: Đã xác minh không đồng nghĩa an toàn tuyệt đối cho mọi thỏa thuận lao động.</em>
+              </li>
+              <li>
+                <strong className="text-amber-800">Đang chờ duyệt / Cần bổ sung:</strong> Doanh nghiệp đã gửi hồ sơ xác minh và đang chờ Quản trị viên kiểm tra.
+              </li>
+              <li>
+                <strong className="text-slate-800">Chưa xác minh:</strong> Doanh nghiệp chưa hoàn tất bước xác minh pháp nhân trên hệ thống. <em>Chưa xác minh không đồng nghĩa lừa đảo</em> — ứng viên nên kiểm tra thêm website, địa chỉ và thông tin liên hệ chính thức.
+              </li>
+              <li>
+                <strong className="text-red-800">Bị từ chối / Thu hồi:</strong> Hồ sơ xác minh không đạt yêu cầu hoặc bị thu hồi sau kiểm duyệt.
+              </li>
+            </ul>
+          </div>
+
+          {/* 2. Job Risk Levels */}
+          <div className="rounded-2xl border border-slate-200/90 bg-slate-50/50 p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <AlertTriangle size={17} className="text-amber-600" aria-hidden="true" />
+              <h3 className="text-sm font-extrabold text-[#12263F]">3 mức độ lưu ý từ Job Risk Engine</h3>
+            </div>
+            <ul className="space-y-2 text-xs leading-relaxed text-slate-700">
+              <li>
+                <strong className="text-emerald-800">Ít dấu hiệu cần lưu ý:</strong> Chưa phát hiện tín hiệu rủi ro nổi bật trong dữ liệu hiện có của tin đăng và doanh nghiệp.
+              </li>
+              <li>
+                <strong className="text-amber-800">Cần xác minh thêm:</strong> Tin đăng thiếu thông tin đối chiếu hoặc doanh nghiệp chưa xác minh pháp nhân; bạn nên kiểm tra thêm trước khi ứng tuyển.
+              </li>
+              <li>
+                <strong className="text-red-800">Cần đặc biệt thận trọng:</strong> Nội dung tin xuất hiện các dấu hiệu nhạy cảm (ví dụ đề cập thu phí, đặt cọc, mức thu nhập bất thường hoặc có báo cáo từ ứng viên). Hệ thống <strong>không tự kết luận lừa đảo</strong> mà hiển thị rõ dấu hiệu để bạn chủ động cân nhắc.
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        {/* 3. Red Flags + Privacy + Reporting */}
+        <div className="mt-5 grid gap-5 md:grid-cols-2">
+          <div className="rounded-2xl border border-amber-200/80 bg-amber-50/40 p-5 space-y-2.5">
+            <div className="flex items-center gap-2">
+              <ShieldAlert size={17} className="text-amber-700" aria-hidden="true" />
+              <h3 className="text-sm font-extrabold text-[#12263F]">5 dấu hiệu đáng ngờ cần cảnh giác</h3>
+            </div>
+            <ul className="list-disc space-y-1.5 pl-4 text-xs leading-relaxed text-slate-700">
+              <li>Yêu cầu chuyển khoản phí giữ chỗ, phí đồng phục, phí hồ sơ hoặc mua sản phẩm trước khi nhận việc.</li>
+              <li>Hứa hẹn thu nhập cao bất thường cho vị trí thực tập sinh / chưa yêu cầu kinh nghiệm.</li>
+              <li>Liên hệ phỏng vấn qua tài khoản cá nhân thiếu minh bạch, thúc giục chuyển sang ứng dụng nhắn tin lạ.</li>
+              <li>Yêu cầu cung cấp mã OTP, mật khẩu ngân hàng, tài khoản ví điện tử hoặc ảnh CCCD 2 mặt quá sớm.</li>
+              <li>Mô tả công việc mơ hồ, không rõ địa điểm làm việc hoặc thông tin công ty không thể đối chiếu.</li>
+            </ul>
+          </div>
+
+          <div
+            id="trust-center-report"
+            className="rounded-2xl border border-slate-200/90 bg-white p-5 space-y-3 scroll-mt-24"
+          >
+            <div className="flex items-center gap-2">
+              <Lock size={17} className="text-[#0284C7]" aria-hidden="true" />
+              <h3 className="text-sm font-extrabold text-[#12263F]">Bảo vệ thông tin &amp; Báo cáo vi phạm</h3>
+            </div>
+            <p className="text-xs leading-relaxed text-slate-600">
+              Bạn có thể ẩn các mục nhạy cảm trong CV Builder trước khi nộp và kiểm soát quyền cho phép nhà tuyển dụng tìm kiếm hồ sơ tại mục{" "}
+              <Link href="/profile?tab=privacy" className="font-bold text-[#0369A1] hover:underline">
+                Quyền riêng tư
+              </Link>.
+            </p>
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs leading-relaxed text-slate-700 space-y-1.5">
+              <p className="flex items-center gap-1.5 font-bold text-[#12263F]">
+                <Flag size={13} className="text-red-600" aria-hidden="true" />
+                Cách báo cáo tin tuyển dụng đáng ngờ
+              </p>
+              <p>
+                Mở trang chi tiết tin tuyển dụng, bấm nút <strong>Báo cáo tin</strong> (khi đã đăng nhập) và chọn lý do cụ thể. Phản ánh được chuyển trực tiếp vào hàng đợi kiểm duyệt để Quản trị viên xem xét và quyết định ẩn tin thủ công.
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Lưu ý minh bạch: Hệ thống hiện tiếp nhận báo cáo kiểm duyệt tin trong nền tảng và chưa có cổng giải quyết tranh chấp pháp lý tự động.
+              </p>
+            </div>
+          </div>
+        </div>
       </section>
     </main>
   );

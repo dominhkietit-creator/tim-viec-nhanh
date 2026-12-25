@@ -54,6 +54,7 @@ import {
   resolveSmartNextAction,
   validateCvPdfFile,
 } from "@/lib/ai-studio-helpers";
+import { buildSkillGapActionPlan } from "@/lib/career-journey";
 import { formatDate } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import CandidatePage, { CandidateState } from "./CandidatePage";
@@ -1802,7 +1803,7 @@ function CandidateAiWorkspace({ session, selectedJob, selectedCv, initialTab }) 
                       ) : (
                         <Sparkles className="size-4" aria-hidden="true" />
                       )}
-                      <span>Bước 3 · So khớp nâng cao (V2)</span>
+                      <span>So khớp nâng cao (V2)</span>
                     </button>
                   )}
 
@@ -2216,6 +2217,85 @@ function CandidateAiWorkspace({ session, selectedJob, selectedCv, initialTab }) 
                               </section>
                             )}
 
+                            {/* Phase 6.0C — Skill Gap & Career Action Plan (zero Gemini calls, zero fabricated claims) */}
+                            {(() => {
+                              const actionPlan = buildSkillGapActionPlan(adapted, {
+                                cvId,
+                                jobId,
+                                jobSlug: selectedJob?.slug || null,
+                              });
+                              if (!actionPlan) return null;
+                              return (
+                                <section
+                                  aria-label="Kế hoạch hành động từ khoảng trống kỹ năng"
+                                  data-testid="match-v2-action-plan"
+                                  className="rounded-xl border border-sky-200/90 bg-sky-50/35 p-4 space-y-3"
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                      <h4 className="text-xs font-extrabold text-[#12263F]">
+                                        Kế hoạch hành động từ khoảng trống kỹ năng
+                                      </h4>
+                                      <p className="mt-0.5 text-[11px] text-slate-600">
+                                        Phân loại theo mức độ ưu tiên từ kết quả Matching V2 để bạn cải thiện đúng trọng tâm.
+                                      </p>
+                                    </div>
+                                    <span className="rounded-full border border-sky-200 bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#0369A1]">
+                                      {actionPlan.actions.length} hạng mục đề xuất
+                                    </span>
+                                  </div>
+
+                                  <div className="space-y-2.5">
+                                    {actionPlan.actions.map((item) => (
+                                      <div
+                                        key={item.id}
+                                        className="rounded-xl border border-slate-200/90 bg-white p-3 space-y-1.5"
+                                      >
+                                        <span
+                                          className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                            item.priority === "high"
+                                              ? "border-amber-200 bg-amber-50 text-amber-900"
+                                              : item.priority === "ready"
+                                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                                : item.priority === "info"
+                                                  ? "border-slate-200 bg-slate-50 text-slate-700"
+                                                  : "border-sky-200 bg-sky-50 text-[#0369A1]"
+                                          }`}
+                                        >
+                                          {item.badge}
+                                        </span>
+                                        <p className="text-xs font-bold text-[#12263F]">{item.title}</p>
+                                        {item.skills?.length > 0 && (
+                                          <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                            {item.skills.map((sk) => (
+                                              <span
+                                                key={`${item.id}-${sk}`}
+                                                className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700"
+                                              >
+                                                {sk}
+                                              </span>
+                                            ))}
+                                          </div>
+                                        )}
+                                        {item.relatedNotes?.length > 0 && (
+                                          <ul className="list-disc pl-4 text-[11px] text-indigo-800 space-y-0.5">
+                                            {item.relatedNotes.map((note) => (
+                                              <li key={note}>{note}</li>
+                                            ))}
+                                          </ul>
+                                        )}
+                                        <p className="text-xs leading-relaxed text-slate-600">{item.guidance}</p>
+                                      </div>
+                                    ))}
+                                  </div>
+
+                                  <p className="text-[11px] leading-relaxed text-slate-500">
+                                    {actionPlan.disclaimer}
+                                  </p>
+                                </section>
+                              );
+                            })()}
+
                             {/* Improvement Action Links */}
                             <div data-testid="match-v2-actions" className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
                               <Link
@@ -2225,6 +2305,14 @@ function CandidateAiWorkspace({ session, selectedJob, selectedCv, initialTab }) 
                                 <FilePenLine className="size-3.5" aria-hidden="true" />
                                 <span>Cập nhật CV trong CV Builder</span>
                               </Link>
+                              <button
+                                type="button"
+                                onClick={() => selectTab("interview")}
+                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50/70 px-3.5 py-1.5 text-xs font-bold text-[#0369A1] hover:bg-sky-100 cursor-pointer"
+                              >
+                                <MessagesSquare className="size-3.5" aria-hidden="true" />
+                                <span>Luyện phỏng vấn kỹ năng còn thiếu</span>
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => selectTab("cv")}
