@@ -74,6 +74,22 @@ docker compose ps
 - **Mailpit (hộp thư local dev):** `http://localhost:8025`
 - **Dừng hệ thống:** `.\stop-docker.cmd`
 
+### Chạy Native không cần Docker (Windows PowerShell)
+```powershell
+# 1. Kiểm tra JDK 21+, Maven, Node 20+, MySQL cục bộ & cổng
+.\check-environment.cmd
+
+# 2. Khởi động Full Native Stack (DB riêng tvn_local_*_db, tách biệt Docker Shared)
+.\start-local.cmd -DryRun
+.\start-local.cmd
+
+# 3. Dừng an toàn đúng tiến trình do script tạo
+.\stop-local.cmd
+
+# 4. Hoặc chỉ chạy Frontend kết nối Backend test dùng chung được cấp quyền
+.\start-frontend.cmd -Port 3001 -BackendUrl http://localhost:3000
+```
+
 ---
 
 ## 7. Kiểm thử nhanh

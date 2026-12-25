@@ -86,18 +86,33 @@ docker compose logs -f job-recruitment-service
 
 ---
 
-## 4. Chạy Backend / Frontend riêng để lập trình (Local Dev)
+## 4. Chạy Native không cần Docker & Frontend-Only (Local Dev)
+
+Dự án hỗ trợ chạy phát triển không cần Docker Desktop thông qua bộ script tại thư mục gốc (`scripts/local/`):
 
 ```powershell
-# Chạy Frontend dev server (nối tới Docker backend qua proxy)
-cd frontend
-npm install
-npm run dev
+# 1. Kiểm tra JDK 21+, Maven, Node.js 20+, MySQL cục bộ (127.0.0.1:3306), Python & cổng
+.\check-environment.cmd
 
-# Chạy toàn bộ Backend unit & integration tests (không ảnh hưởng Shared DB)
-cd ..\backend
+# 2. Kiểm tra dry-run trước khi khởi động (tự sinh .env.local-native với DB riêng tvn_local_*_db)
+.\start-local.cmd -DryRun
+
+# 3. Khởi động Full Native Stack theo thứ tự phụ thuộc (8081 -> 8085 -> 8082 -> 8083 -> 8084 -> 3000)
+# (Yêu cầu MySQL cục bộ đã bật, không dùng chung DB với Docker Shared, không cần GEMINI_API_KEY)
+.\start-local.cmd
+
+# 4. Dừng an toàn đúng các tiến trình do script tạo (không kill tiến trình lạ hay Docker)
+.\stop-local.cmd
+
+# 5. Chế độ Frontend-Only nối tới Backend test dùng chung được cấp quyền
+.\start-frontend.cmd -Port 3001 -BackendUrl http://localhost:3000
+
+# 6. Chạy toàn bộ Backend unit & integration tests (không ảnh hưởng Shared DB)
+cd backend
 mvn test
 ```
+
+> *Lưu ý tài nguyên:* Không chạy đồng thời Docker Shared (8 container) và Full Native Stack trên máy `16 GB RAM` khi RAM trống `< 4 GB`. Toàn bộ logs & PIDs native nằm trong `.local/native-runtime/` và `.env.local-native` (đều đã được `.gitignore` loại trừ).
 
 ---
 
