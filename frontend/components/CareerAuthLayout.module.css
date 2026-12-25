@@ -1,0 +1,123 @@
+/* Clean centered SaaS authentication layout (/login, /register, /forgot-password, /reset-password) */
+.layout {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background-color: #f7f9fc;
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(50, 157, 210, 0.12), transparent 52%),
+    radial-gradient(circle at 85% 10%, rgba(235, 47, 51, 0.05), transparent 36%);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding: 20px 24px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+
+.backLink:hover {
+  border-color: #c4e5f6;
+  background: #ebf6fc;
+  color: #1a658c;
+}
+
+.center {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 16px 48px;
+}
+
+.card {
+  width: 100%;
+  max-width: 440px;
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  box-shadow: 0 12px 32px -12px rgba(15, 37, 64, 0.12), 0 2px 6px rgba(15, 37, 64, 0.04);
+  animation: tvn-scale-in 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.accentBar {
+  height: 4px;
+  width: 100%;
+  background: linear-gradient(90deg, #329dd2 0%, #2587b8 65%, #eb2f33 100%);
+}
+
+.cardBody {
+  padding: 32px 28px 28px;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: #0f2540;
+}
+
+.description {
+  margin: 8px 0 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: #64748b;
+}
+
+.trustNote {
+  margin-top: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: #64748b;
+  text-align: center;
+}
+
+@media (max-width: 480px) {
+  .header {
+    padding: 14px 16px;
+    gap: 10px;
+  }
+
+  .backLink {
+    padding: 7px 12px;
+    font-size: 0.8rem;
+  }
+
+  .cardBody {
+    padding: 24px 20px 22px;
+  }
+}

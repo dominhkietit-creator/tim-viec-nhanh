@@ -1,18 +1,18 @@
 :root {
-  --career-paper: #f6f7f1;
-  --career-white: #fff;
-  --career-ink: #14281f;
-  --career-muted: #506258;
-  --career-forest: #183b2d;
-  --career-deep: #102d23;
-  --career-lime: #def492;
-  --career-mint: #edf3df;
-  --career-line: #dbe3d8;
-  --career-edge: #aebdaf;
-  --career-sans: "Segoe UI", system-ui, sans-serif;
-  --career-display: Georgia, "Times New Roman", serif;
-  --career-shadow: 0 5px 16px #183b2d08;
-  --career-radius: 18px;
+  --career-paper: #f8fafc;
+  --career-white: #ffffff;
+  --career-ink: #0f172a;
+  --career-muted: #475569;
+  --career-forest: #147d9b;
+  --career-deep: #0f5f78;
+  --career-lime: #e0f2fe;
+  --career-mint: #eef8fd;
+  --career-line: #e2e8f0;
+  --career-edge: #cbd5e1;
+  --career-sans: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  --career-display: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  --career-shadow: 0 2px 8px rgb(15 23 42 / 0.05);
+  --career-radius: 14px;
 }
 
 .career-wrap, .st-root .st-wrap {
@@ -242,10 +242,10 @@
 .career-page-heading .career-icon, .candidate-heading .career-icon { width: 57px; height: 57px; background: var(--career-forest); color: var(--career-lime); }
 .career-page-heading h1, .candidate-heading h1, .career-auth h1 { font-size: clamp(1.8rem, 4vw, 3.1rem); font-weight: 720; letter-spacing: -.045em; line-height: 1.12; overflow-wrap: anywhere; }
 .career-page-heading p, .candidate-workspace .candidate-heading p { margin-top: 7px; color: var(--career-muted); font-size: .97rem; line-height: 1.5; }
-.career-page .portal-shortcuts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 16px; }
+.career-page .portal-shortcuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; list-style: none; padding: 0; margin: 0; }
 .career-page :is(.portal-shortcut, .tvn-panel),
 .career-auth .tvn-panel { border: 1px solid var(--career-line); border-radius: var(--career-radius); background: white; box-shadow: var(--career-shadow); }
-.career-page .portal-shortcut { position: relative; padding: 22px; }
+.career-page .portal-shortcut { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 22px; }
 .career-page :is(a.portal-shortcut, .portal-shortcut:has(> a)):hover { border-color: var(--career-edge); }
 .career-page .portal-shortcut :is(h2, h3) { color: var(--career-ink); font-size: 1.12rem; }
 .career-page .portal-shortcut p { color: var(--career-muted); }
@@ -414,4 +414,13 @@
 @media (prefers-reduced-motion: reduce) {
   .st-root .st-job { transition: none; }
   html:has(.career-header) { scroll-behavior: auto; }
+}
+
+/* Clean horizontal scroll strips without ugly OS scrollbars (still keyboard & touch scrollable) */
+.tvn-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.tvn-no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

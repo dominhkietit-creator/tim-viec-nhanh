@@ -29,26 +29,20 @@ public class ExternalServices {
         var factory=new SimpleClientHttpRequestFactory(); factory.setConnectTimeout(Duration.ofSeconds(3)); factory.setReadTimeout(Duration.ofSeconds(10));
         return RestClient.builder().requestFactory(factory).build();
     }
-    private JsonNode get(String url,boolean internal,Long userId) {
-        JsonNode body=request(url,internal,userId);
+    private JsonNode get(String url,boolean internal) {
+        JsonNode body=request(url,internal);
         if(!body.path("success").asBoolean() || !body.hasNonNull("data")) throw unavailable();
         return body.get("data");
     }
-    // CandidateController returns a direct DTO, unlike the internal APIs.
     public Preferences preferences(Long userId) {
-        JsonNode profile=request(authUrl+"/api/candidates/me",false,userId);
-        if(!profile.path("userId").isIntegralNumber() || !profile.path("userId").canConvertToLong()
-                || profile.path("userId").longValue()!=userId.longValue()) throw unavailable();
-        if(!profile.path("consentCvAnalysis").isBoolean() || !profile.path("consentCvAnalysis").booleanValue())
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Cần đồng ý phân tích CV");
-        return new Preferences(profile.path("educationLevel").asText(null),profile.path("desiredPosition").asText(null),
-                profile.path("desiredLocation").asText(null),profile.path("desiredWorkType").asText(null));
+        JsonNode context=get(authUrl+"/internal/candidates/"+userId+"/ai-context",true);
+        return new Preferences(context.path("educationLevel").asText(null),context.path("desiredPosition").asText(null),
+                context.path("desiredLocation").asText(null),context.path("desiredWorkType").asText(null));
     }
-    private JsonNode request(String url,boolean internal,Long userId) {
+    private JsonNode request(String url,boolean internal) {
         try {
             var req=client.get().uri(url);
             if(internal) req.header("X-Internal-Token",token);
-            if(userId!=null) req.header("X-User-Id",userId.toString()).header("X-User-Role","CANDIDATE");
             JsonNode body=req.retrieve().body(JsonNode.class);
             if(body==null || !body.isObject()) throw unavailable();
             return body;
@@ -59,15 +53,15 @@ public class ExternalServices {
         } catch(RestClientException e) { throw unavailable(); }
     }
     public CvData cvForAi(Long userId,Long cvId) {
-        // Prove ownership through the owner API before fetching any internal AI payload.
-        CvData owned=convert(get(cvUrl+"/api/cvs/"+cvId,false,userId),CvData.class);
-        if(!Objects.equals(owned.candidateId(),userId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Không tìm thấy CV");
-        CvData data=convert(get(cvUrl+"/internal/cvs/"+cvId+"/ai-data",true,null),CvData.class);
+        JsonNode ownership=get(cvUrl+"/internal/cvs/"+cvId+"/owned-by/"+userId,true);
+        if(!ownership.isBoolean()) throw unavailable();
+        if(!ownership.booleanValue()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Không tìm thấy CV");
+        CvData data=convert(get(cvUrl+"/internal/cvs/"+cvId+"/ai-data",true),CvData.class);
         if(!Objects.equals(data.id(),cvId) || !Objects.equals(data.candidateId(),userId) || data.version()<1 || data.totalExperienceMonths()<0) throw unavailable();
         return data;
     }
     public void requireConsent(Long userId) {
-        if(!get(authUrl+"/internal/candidates/"+userId+"/consents",true,null).path("consentCvAnalysis").asBoolean())
+        if(!get(authUrl+"/internal/candidates/"+userId+"/consents",true).path("consentCvAnalysis").asBoolean())
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Chưa có quyền đồng ý phân tích CV bằng AI");
     }
     public byte[] pdfForAi(Long cvId) {
@@ -81,20 +75,20 @@ public class ExternalServices {
         } catch(RestClientException e) { throw unavailable(); }
     }
     public List<JobData> jobs() {
-        JsonNode data=get(jobUrl+"/internal/jobs/published-summary",true,null);
+        JsonNode data=get(jobUrl+"/internal/jobs/published-summary",true);
         if(!data.isArray() || data.size()>5000) throw unavailable();
         List<JobData> jobs=convertList(data,JobData.class);
         if(jobs.stream().anyMatch(j -> j.jobId()==null || j.jobId()<1 || j.version()==null || j.version()<1 || j.title()==null || j.title().length()>255)) throw unavailable();
         return jobs;
     }
     public List<Skill> skills() {
-        JsonNode data=get(jobUrl+"/api/skills",false,null);
+        JsonNode data=get(jobUrl+"/api/skills",false);
         if(!data.isArray() || data.size()>10000) throw unavailable();
         List<Skill> skills=convertList(data,Skill.class);
         if(skills.stream().anyMatch(s -> s.id()==null || s.id()<1 || s.name()==null || s.name().isBlank() || s.name().length()>150)) throw unavailable();
         return skills;
     }
-    public Quota quota(Long userId) { return convert(get(subUrl+"/internal/subs/"+userId+"/quota?role=CANDIDATE",true,null),Quota.class); }
+    public Quota quota(Long userId) { return convert(get(subUrl+"/internal/subs/"+userId+"/quota?role=CANDIDATE",true),Quota.class); }
     private <T> T convert(JsonNode node,Class<T> type) {
         try { return json.treeToValue(node,type); } catch(java.io.IOException | IllegalArgumentException e) { throw unavailable(); }
     }

@@ -6,12 +6,14 @@ import com.example.authuser.dto.DeleteAccountRequest;
 import com.example.authuser.dto.UpdateUserRequest;
 import com.example.authuser.dto.UserResponse;
 import com.example.authuser.service.UserService;
+import com.example.authuser.service.AvatarService;
 import com.example.authuser.service.PasswordOtpService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Tài khoản của chính người dùng đang đăng nhập (mọi vai trò). */
@@ -22,6 +24,7 @@ public class UserController {
 
     private final UserService userService;
     private final PasswordOtpService passwordOtp;
+    private final AvatarService avatars;
 
     @GetMapping
     public UserResponse me(@AuthenticationPrincipal Long userId) {
@@ -31,6 +34,16 @@ public class UserController {
     @PatchMapping
     public UserResponse update(@AuthenticationPrincipal Long userId, @Valid @RequestBody UpdateUserRequest req) {
         return userService.updateMe(userId, req);
+    }
+
+    @PostMapping(value = "/avatar", consumes = "multipart/form-data")
+    public UserResponse uploadAvatar(@AuthenticationPrincipal Long userId, @RequestPart("file") MultipartFile file) {
+        return avatars.upload(userId, file);
+    }
+
+    @DeleteMapping("/avatar")
+    public UserResponse deleteAvatar(@AuthenticationPrincipal Long userId) {
+        return avatars.delete(userId);
     }
 
     @PostMapping("/password/otp")

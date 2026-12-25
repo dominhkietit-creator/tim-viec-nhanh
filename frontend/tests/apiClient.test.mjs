@@ -5,16 +5,19 @@ import { apiRequest } from "../lib/apiClient.js";
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
 
-test("unwraps the service envelope and sends session headers", async () => {
+test("unwraps the service envelope and sends Bearer JWT without legacy identity headers", async () => {
   globalThis.fetch = async (path, options) => {
     assert.equal(path, "/api/jobs/7/apply");
-    assert.equal(options.headers["X-User-Id"], "42");
-    assert.equal(options.headers["X-User-Role"], "CANDIDATE");
+    assert.equal(options.headers.Authorization, "Bearer jwt-access-token");
+    assert.equal(options.headers["X-User-Id"], undefined);
+    assert.equal(options.headers["X-User-Role"], undefined);
     assert.deepEqual(JSON.parse(options.body), { cvId: 5 });
     return Response.json({ success: true, data: { id: 9 } });
   };
   assert.deepEqual(await apiRequest("/api/jobs/7/apply", {
-    method: "POST", body: { cvId: 5 }, session: { id: 42, role: "CANDIDATE" },
+    method: "POST",
+    body: { cvId: 5 },
+    session: { id: 42, role: "CANDIDATE", accessToken: "jwt-access-token" },
   }), { id: 9 });
 });
 

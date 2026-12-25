@@ -15,12 +15,14 @@ public record QuotaDTO(
         String planCode,
         String planName,
         boolean activePaidPlan,
+        boolean subscriptionExpired,
         Integer maxMatchResults,
         Boolean autoRematchEnabled,
         Boolean allowPremiumCvTemplates,
         Integer monthlyAiInterviews,
         Integer aiCreditsRemaining,
         Integer maxCandidateDiscoveryViews,
+        Integer maxActiveJobs,
         Instant endDate
 ) {
 }

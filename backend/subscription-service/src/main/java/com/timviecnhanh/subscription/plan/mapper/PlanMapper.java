@@ -24,6 +24,7 @@ public class PlanMapper {
                 .monthlyAiInterviews(plan.getMonthlyAiInterviews())
                 .bonusAiCredits(plan.getBonusAiCredits())
                 .maxCandidateDiscoveryViews(plan.getMaxCandidateDiscoveryViews())
+                .maxActiveJobs(plan.getMaxActiveJobs())
                 .isActive(plan.getIsActive())
                 .createdAt(plan.getCreatedAt())
                 .build();

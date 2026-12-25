@@ -52,6 +52,9 @@ public class CandidateProfile {
     @Column(columnDefinition = "TEXT")
     private String bio;
 
+    @Column(columnDefinition = "TEXT")
+    private String skills;
+
     // 2 co quyen rieng tu TACH BIET, mac dinh FALSE
     @Column(nullable = false)
     private boolean consentCvAnalysis = false;
@@ -60,6 +63,18 @@ public class CandidateProfile {
     private boolean consentRecruiterDiscovery = false;
 
     private LocalDateTime consentUpdatedAt;
+
+    @Column(length=500) private String githubUrl;
+    @Column(length=500) private String linkedinUrl;
+    @Column(length=500) private String portfolioUrl;
+    @Column(length=500) private String personalWebsite;
+    @Column(length=150) private String careerIndustry;
+    @Column(length=30) private String careerAvailability;
+    @Column(nullable=false) private boolean openToWork = false;
+
+    @Version
+    @Column(nullable=false)
+    private Long version = 0L;
 
     @CreationTimestamp
     private LocalDateTime createdAt;

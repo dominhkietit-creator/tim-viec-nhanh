@@ -7,6 +7,7 @@ import com.timviecnhanh.job.common.exception.GlobalExceptionHandler;
 import com.timviecnhanh.job.common.security.CurrentUser;
 import com.timviecnhanh.job.common.security.SecurityConstants;
 import com.timviecnhanh.job.common.security.SecurityUtils;
+import com.timviecnhanh.job.common.security.GatewayHeaderAuthFilter;
 import com.timviecnhanh.job.config.SecurityConfig;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -29,6 +30,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.security.core.context.SecurityContextHolder;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Kiểm thử tầng bảo mật (GatewayHeaderAuthFilter, InternalTokenAuthFilter, SecurityConfig)
@@ -41,6 +47,23 @@ class SecurityAndExceptionWebMvcTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Test
+    @DisplayName("Production mode không tin X-User-Id/X-User-Role nếu thiếu Bearer hợp lệ")
+    void untrustedIdentityHeadersMustBeIgnoredInProductionMode() throws Exception {
+        GatewayHeaderAuthFilter filter = new GatewayHeaderAuthFilter(
+                "0123456789abcdef0123456789abcdef", false);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRequestURI("/api/recruiter/jobs");
+        request.addHeader(SecurityConstants.HEADER_USER_ID, "2005");
+        request.addHeader(SecurityConstants.HEADER_USER_ROLE, "RECRUITER");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        SecurityContextHolder.clearContext();
+
+        filter.doFilter(request, response, new MockFilterChain());
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
 
     @Test
     @DisplayName("GET /api/jobs và GET /api/skills cho phép truy cập công khai không cần header")

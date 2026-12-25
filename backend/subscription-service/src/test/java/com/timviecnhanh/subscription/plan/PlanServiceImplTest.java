@@ -102,6 +102,23 @@ class PlanServiceImplTest {
     }
 
     @Test
+    @DisplayName("Admin tạo gói không gửi maxActiveJobs sẽ nhận mặc định theo targetRole")
+    void createPlanDefaultsActiveJobQuotaByTargetRole() {
+        when(planRepository.existsByCode(any())).thenReturn(false);
+        when(planRepository.save(any(SubscriptionPlan.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CreatePlanRequest recruiterRequest = new CreatePlanRequest(
+                "RECRUITER_NEW", "Gói tuyển dụng", PlanTargetRole.RECRUITER,
+                100000, 30, 20, true, true, 5, 0, 0, null, true);
+        CreatePlanRequest candidateRequest = new CreatePlanRequest(
+                "CANDIDATE_NEW", "Gói ứng viên", PlanTargetRole.CANDIDATE,
+                0, 30, 20, true, true, 5, 0, 0, null, true);
+
+        assertThat(planService.createPlan(recruiterRequest).maxActiveJobs()).isEqualTo(20);
+        assertThat(planService.createPlan(candidateRequest).maxActiveJobs()).isEqualTo(3);
+    }
+
+    @Test
     @DisplayName("Admin tạo gói trùng mã code phải ném lỗi CONFLICT (409)")
     void createPlanShouldThrowConflictWhenDuplicateCode() {
         CreatePlanRequest req = new CreatePlanRequest(

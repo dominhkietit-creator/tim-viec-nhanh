@@ -51,6 +51,9 @@ public class Company {
     @Column(name = "logo_url", length = 500)
     private String logoUrl;
 
+    @Column(name = "cover_image_url", length = 500)
+    private String coverImageUrl;
+
     @Column(name = "industry", length = 100)
     private String industry;
 
@@ -62,6 +65,30 @@ public class Company {
 
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
+
+    @Column(name = "culture_description", columnDefinition = "TEXT")
+    private String cultureDescription;
+
+    @Column(name = "benefits_description", columnDefinition = "TEXT")
+    private String benefitsDescription;
+
+    @Column(name = "representative_name", length = 200)
+    private String representativeName;
+
+    @Column(name = "representative_title", length = 150)
+    private String representativeTitle;
+
+    @Column(name = "recruitment_contact_name", length = 200)
+    private String recruitmentContactName;
+
+    @Column(name = "recruitment_contact_email", length = 254)
+    private String recruitmentContactEmail;
+
+    @Column(name = "recruitment_contact_phone", length = 30)
+    private String recruitmentContactPhone;
+
+    @Column(name = "verification_rejection_reason", length = 1000)
+    private String verificationRejectionReason;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "verification_status", nullable = false,

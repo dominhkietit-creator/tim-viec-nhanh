@@ -1,0 +1,4 @@
+ALTER TABLE jobs
+    ADD COLUMN industry VARCHAR(120) NULL AFTER location,
+    ADD COLUMN headcount SMALLINT UNSIGNED NOT NULL DEFAULT 1 AFTER industry,
+    ADD COLUMN rejection_reason VARCHAR(1000) NULL AFTER status;

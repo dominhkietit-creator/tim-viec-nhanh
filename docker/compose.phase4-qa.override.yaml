@@ -1,0 +1,5 @@
+services:
+  job-recruitment-service:
+    image: tvn-phase4-qa/job-recruitment-service:local
+    ports:
+      - 127.0.0.1:18083:8083

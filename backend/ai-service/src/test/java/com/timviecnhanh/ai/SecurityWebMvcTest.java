@@ -16,13 +16,29 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.mockito.Mockito.*;
 
-@WebMvcTest(controllers={AiController.class,AdminAiController.class}) @Import(SecurityConfig.class)
+@WebMvcTest(controllers={AiController.class,AdminAiController.class},properties={
+  "app.security.trust-gateway-headers=true"
+}) @Import(SecurityConfig.class)
 class SecurityWebMvcTest {
     @Autowired MockMvc mvc;
     @MockitoBean AiService service;
     @Test void anonymousCannotUseAi() throws Exception { mvc.perform(get("/api/ai/usage/me")).andExpect(status().isUnauthorized()); }
     @Test void recruiterCannotAnalyzeCandidateCvs() throws Exception {
         mvc.perform(post("/api/ai/cvs/7/analyze").header("X-User-Id","42").header("X-User-Role","RECRUITER").header("Idempotency-Key","analysis-0001")).andExpect(status().isForbidden()); verifyNoInteractions(service);
+    }
+    @Test void recruiterCanAnalyzeJobDescriptionAndCandidateCannot() throws Exception {
+        String body="{\"title\":\"Java Developer\",\"level\":\"JUNIOR\",\"location\":\"HCM\",\"description\":\"Xây dựng REST API bằng Java\",\"requirements\":\"Java, Spring Boot\",\"benefits\":\"Lương cạnh tranh\",\"workType\":\"FULL_TIME\",\"skillIds\":[1]}";
+        mvc.perform(post("/api/ai/recruiter/jd/analyze")
+                .header("X-User-Id","42").header("X-User-Role","RECRUITER")
+                .contentType("application/json").content(body))
+            .andExpect(status().isOk());
+        verify(service).recruiterJobAnalyze(eq(42L), any());
+        clearInvocations(service);
+        mvc.perform(post("/api/ai/recruiter/jd/analyze")
+                .header("X-User-Id","43").header("X-User-Role","CANDIDATE")
+                .contentType("application/json").content(body))
+            .andExpect(status().isForbidden());
+        verifyNoInteractions(service);
     }
     @Test void validCandidateIdentityComesFromGateway() throws Exception {
         mvc.perform(post("/api/ai/cvs/7/analyze").header("X-User-Id","42").header("X-User-Role","CANDIDATE").header("Idempotency-Key","analysis-0001")).andExpect(status().isOk()); verify(service).analyze(42L,7L,"analysis-0001");

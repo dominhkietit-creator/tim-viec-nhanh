@@ -8,7 +8,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.*;
 
-@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:aiaudit;MODE=MySQL;DB_CLOSE_DELAY=-1","spring.datasource.driver-class-name=org.h2.Driver","spring.jpa.hibernate.ddl-auto=create-drop","spring.flyway.enabled=false","app.ai.mode=RULES"})
+@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:aiaudit;MODE=MySQL;DB_CLOSE_DELAY=-1","spring.datasource.driver-class-name=org.h2.Driver","spring.jpa.hibernate.ddl-auto=create-drop","spring.flyway.enabled=false","app.ai.mode=RULES","app.security.trust-gateway-headers=true","JWT_SECRET=test-secret-at-least-32-characters-long"})
 class UsageAuditTest {
     @Autowired UsageAudit audit;
     @Autowired UsageRepository usage;

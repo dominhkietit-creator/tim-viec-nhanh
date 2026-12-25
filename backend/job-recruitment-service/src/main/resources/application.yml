@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: job-recruitment-service
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
 
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3306/tvn_job_db?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&createDatabaseIfNotExist=true}
@@ -31,6 +35,16 @@ spring:
     time-zone: UTC
     serialization:
       write-dates-as-timestamps: false
+
+  mail:
+    host: ${OFFERS_MAIL_HOST:mailpit}
+    port: ${OFFERS_MAIL_PORT:1025}
+    properties:
+      mail:
+        smtp:
+          auth: false
+          starttls:
+            enable: false
 
   # Cấu hình OpenFeign timeout riêng cho service CRUD: 3-5 giây theo NFR Mục 2.3
   cloud:
@@ -62,7 +76,7 @@ management:
 # Cấu hình bảo mật, nghiệp vụ & địa chỉ các service nội bộ
 app:
   security:
-    internal-token: ${INTERNAL_API_TOKEN:dev-internal-secret-change-me}
+    internal-token: ${INTERNAL_API_TOKEN:}
   services:
     auth-user-url: ${AUTH_USER_SERVICE_URL:http://localhost:8081}
     cv-url: ${CV_SERVICE_URL:http://localhost:8082}
@@ -75,6 +89,9 @@ app:
     # Tự động chuyển lời mời chưa phản hồi sang EXPIRED sau 14 ngày (UC-04 A4)
     expire-after-days: ${INVITATION_EXPIRE_AFTER_DAYS:14}
     expiration-cron: ${INVITATION_EXPIRATION_CRON:0 0 * * * *}
+  offers:
+    mail-from: ${OFFERS_MAIL_FROM:no-reply@tvn.example.test}
+    expiration-cron: ${OFFER_EXPIRATION_CRON:0 0 * * * *}
 
 springdoc:
   api-docs:

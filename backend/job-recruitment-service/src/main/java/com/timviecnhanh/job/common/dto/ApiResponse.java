@@ -26,6 +26,10 @@ public class ApiResponse<T> {
     private T data;
     private Instant timestamp;
 
+    public T data() {
+        return data;
+    }
+
     public static <T> ApiResponse<T> ok(T data) {
         return ok("Thành công", data);
     }

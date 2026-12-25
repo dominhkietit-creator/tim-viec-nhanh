@@ -80,6 +80,9 @@ public class PlanServiceImpl implements PlanService {
                 .monthlyAiInterviews(request.monthlyAiInterviews())
                 .bonusAiCredits(request.bonusAiCredits())
                 .maxCandidateDiscoveryViews(request.maxCandidateDiscoveryViews())
+                .maxActiveJobs(request.maxActiveJobs() != null
+                        ? request.maxActiveJobs()
+                        : (request.targetRole() == PlanTargetRole.RECRUITER ? 20 : 3))
                 .isActive(request.isActive() != null ? request.isActive() : Boolean.TRUE)
                 .build();
 
@@ -100,6 +103,9 @@ public class PlanServiceImpl implements PlanService {
         plan.setMonthlyAiInterviews(request.monthlyAiInterviews());
         plan.setBonusAiCredits(request.bonusAiCredits());
         plan.setMaxCandidateDiscoveryViews(request.maxCandidateDiscoveryViews());
+        plan.setMaxActiveJobs(request.maxActiveJobs() != null
+                ? request.maxActiveJobs()
+                : (plan.getTargetRole() == PlanTargetRole.RECRUITER ? 20 : 3));
         plan.setIsActive(request.isActive());
 
         return planMapper.toResponse(planRepository.save(plan));

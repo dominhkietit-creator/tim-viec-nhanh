@@ -10,8 +10,7 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * Cấu hình OpenAPI / Swagger UI cho subscription-service.
- * Khai báo sẵn các header {@code X-User-Id}, {@code X-User-Role} và {@code X-Internal-Token}
- * để nhóm Frontend và QA có thể gọi thử trực tiếp trên giao diện Swagger.
+ * User APIs dùng Bearer access JWT; endpoint nội bộ dùng X-Internal-Token.
  */
 @Configuration
 public class OpenApiConfig {
@@ -25,16 +24,11 @@ public class OpenApiConfig {
                         .description("Dịch vụ quản lý gói dịch vụ Free/Pro/B2B, kiểm tra hạn mức tính năng, "
                                 + "AI Credits và đối soát thanh toán qua Webhook."))
                 .components(new Components()
-                        .addSecuritySchemes("GatewayUserId", new SecurityScheme()
-                                .type(SecurityScheme.Type.APIKEY)
-                                .in(SecurityScheme.In.HEADER)
-                                .name(SecurityConstants.HEADER_USER_ID)
-                                .description("Mã người dùng (users.id) do API Gateway truyền xuống"))
-                        .addSecuritySchemes("GatewayUserRole", new SecurityScheme()
-                                .type(SecurityScheme.Type.APIKEY)
-                                .in(SecurityScheme.In.HEADER)
-                                .name(SecurityConstants.HEADER_USER_ROLE)
-                                .description("Vai trò người dùng: CANDIDATE, RECRUITER hoặc ADMIN"))
+                        .addSecuritySchemes("BearerAuth", new SecurityScheme()
+                                .type(SecurityScheme.Type.HTTP)
+                                .scheme("bearer")
+                                .bearerFormat("JWT")
+                                .description("Chỉ access JWT; refresh token không dùng trong Authorization"))
                         .addSecuritySchemes("InternalToken", new SecurityScheme()
                                 .type(SecurityScheme.Type.APIKEY)
                                 .in(SecurityScheme.In.HEADER)

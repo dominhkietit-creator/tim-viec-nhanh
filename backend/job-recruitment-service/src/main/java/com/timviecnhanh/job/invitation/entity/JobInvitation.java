@@ -58,7 +58,7 @@ public class JobInvitation {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false,
-            columnDefinition = "ENUM('SENT', 'ACCEPTED', 'DECLINED', 'EXPIRED')")
+            columnDefinition = "ENUM('SENT', 'ACCEPTED', 'DECLINED', 'EXPIRED', 'CANCELLED')")
     private InvitationStatus status;
 
     @Column(name = "contact_shared_at")

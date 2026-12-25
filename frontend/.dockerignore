@@ -9,3 +9,6 @@ build
 **/.env.*
 *.log
 frontend
+tests
+*.md
+*-review.zip

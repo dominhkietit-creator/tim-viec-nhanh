@@ -20,7 +20,8 @@ public class MultipleOpenReportsRiskRule implements JobRiskRule {
         if (context.openReportCount() >= OPEN_REPORT_THRESHOLD) {
             return Optional.of(new RiskFinding(
                     2,
-                    "Tin tuyển dụng đang có nhiều phản ánh từ người dùng chờ quản trị viên kiểm tra."));
+                    "Tin tuyển dụng đang có nhiều phản ánh từ người dùng chờ quản trị viên kiểm tra.",
+                    "MULTIPLE_OPEN_REPORTS","COMMUNITY_REPORT"));
         }
         return Optional.empty();
     }

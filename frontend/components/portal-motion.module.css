@@ -1,0 +1,303 @@
+/* Portal Motion & Interaction Design System (Admin & Recruiter scoped)
+ * Uses transform & opacity exclusively; respects prefers-reduced-motion.
+ */
+
+.motionScope {
+  --motion-instant: 80ms;
+  --motion-fast: 120ms;
+  --motion-normal: 180ms;
+  --motion-medium: 240ms;
+  --motion-slow: 320ms;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+}
+
+/* ---------- Buttons ---------- */
+.btnBase {
+  position: relative;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    border-color var(--motion-fast, 120ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    color var(--motion-fast, 120ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    box-shadow var(--motion-fast, 120ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    transform var(--motion-instant, 80ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    opacity var(--motion-fast, 120ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+  font-variant-numeric: tabular-nums;
+}
+
+.btnBase:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btnPrimaryHover:hover:not(:disabled) {
+  box-shadow: 0 4px 12px rgb(20 125 155 / 0.22);
+}
+
+.btnSpinner {
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 9999px;
+  animation: portalSpin 650ms linear infinite;
+}
+
+/* ---------- Numeric & KPI ---------- */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.kpiCardInteractive {
+  transition:
+    border-color var(--motion-fast, 120ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    box-shadow var(--motion-normal, 180ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    transform var(--motion-fast, 120ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.kpiCardInteractive:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 8px 20px -6px rgb(15 23 42 / 0.08);
+}
+
+.kpiCardInteractive:active {
+  transform: scale(0.992);
+}
+
+/* ---------- Modal & Backdrop ---------- */
+.backdropEnter {
+  animation: portalFadeIn var(--motion-normal, 180ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+.backdropExit {
+  animation: portalFadeOut var(--motion-fast, 120ms) var(--ease-exit, cubic-bezier(0.4, 0, 1, 1)) both;
+}
+
+.modalEnter {
+  animation: portalModalIn var(--motion-normal, 180ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+.modalExit {
+  animation: portalModalOut var(--motion-fast, 120ms) var(--ease-exit, cubic-bezier(0.4, 0, 1, 1)) both;
+}
+
+/* ---------- Drawer ---------- */
+.drawerRightEnter {
+  animation: portalSlideRightIn var(--motion-medium, 240ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+.drawerRightExit {
+  animation: portalSlideRightOut var(--motion-fast, 120ms) var(--ease-exit, cubic-bezier(0.4, 0, 1, 1)) both;
+}
+
+.drawerLeftEnter {
+  animation: portalSlideLeftIn var(--motion-medium, 240ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+.drawerLeftExit {
+  animation: portalSlideLeftOut var(--motion-fast, 120ms) var(--ease-exit, cubic-bezier(0.4, 0, 1, 1)) both;
+}
+
+@media (max-width: 639px) {
+  .drawerResponsiveSheet {
+    inset: auto 0 0 0 !important;
+    max-width: 100% !important;
+    max-height: 92vh;
+    border-radius: 1.25rem 1.25rem 0 0;
+  }
+
+  .drawerRightEnter.drawerResponsiveSheet,
+  .drawerLeftEnter.drawerResponsiveSheet {
+    animation: portalSheetUpIn var(--motion-medium, 240ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+  }
+
+  .drawerRightExit.drawerResponsiveSheet,
+  .drawerLeftExit.drawerResponsiveSheet {
+    animation: portalSheetDownOut var(--motion-fast, 120ms) var(--ease-exit, cubic-bezier(0.4, 0, 1, 1)) both;
+  }
+}
+
+/* ---------- Dropdown / Popover ---------- */
+.popoverEnter {
+  animation: portalPopoverIn var(--motion-fast, 120ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+.popoverExit {
+  animation: portalPopoverOut var(--motion-instant, 80ms) var(--ease-exit, cubic-bezier(0.4, 0, 1, 1)) both;
+}
+
+/* ---------- Tooltip ---------- */
+.tooltipBubble {
+  transition:
+    opacity var(--motion-fast, 120ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) 120ms,
+    transform var(--motion-fast, 120ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) 120ms;
+  transform: translate(-50%, 4px);
+}
+
+.tooltipTrigger:hover .tooltipBubble,
+.tooltipTrigger:focus-visible .tooltipBubble,
+.tooltipTrigger:focus-within .tooltipBubble {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* ---------- Inline Form Feedback & Tabs ---------- */
+.fieldErrorEnter {
+  animation: portalSlideDownIn var(--motion-fast, 120ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+.panelEnter {
+  animation: portalContentIn var(--motion-normal, 180ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+/* ---------- Tables ---------- */
+.tableRow {
+  transition: background-color var(--motion-fast, 120ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.tableRow:hover {
+  background-color: #f8fafc;
+}
+
+/* ---------- Kanban Drag & Drop ---------- */
+.kanbanCard {
+  transition:
+    transform var(--motion-normal, 180ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    box-shadow var(--motion-fast, 120ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    border-color var(--motion-fast, 120ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    opacity var(--motion-fast, 120ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.kanbanCard:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 6px 16px -4px rgb(15 23 42 / 0.08);
+}
+
+.kanbanCardDragging {
+  opacity: 0.55;
+  transform: scale(0.985);
+  box-shadow: 0 12px 28px -6px rgb(15 23 42 / 0.16);
+}
+
+.kanbanDropZone {
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    border-color var(--motion-fast, 120ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    box-shadow var(--motion-fast, 120ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.kanbanDropZoneActive {
+  background-color: #eff6ff;
+  border-color: #60a5fa;
+  box-shadow: inset 0 0 0 2px rgb(37 99 235 / 0.14);
+}
+
+/* ---------- Keyframes ---------- */
+@keyframes portalSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes portalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes portalFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes portalModalIn {
+  from { opacity: 0; transform: scale(0.975) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes portalModalOut {
+  from { opacity: 1; transform: scale(1) translateY(0); }
+  to { opacity: 0; transform: scale(0.98) translateY(4px); }
+}
+
+@keyframes portalSlideRightIn {
+  from { opacity: 0.6; transform: translateX(100%); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes portalSlideRightOut {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0.5; transform: translateX(100%); }
+}
+
+@keyframes portalSlideLeftIn {
+  from { opacity: 0.6; transform: translateX(-100%); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes portalSlideLeftOut {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0.5; transform: translateX(-100%); }
+}
+
+@keyframes portalSheetUpIn {
+  from { opacity: 0.7; transform: translateY(100%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes portalSheetDownOut {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0.5; transform: translateY(100%); }
+}
+
+@keyframes portalPopoverIn {
+  from { opacity: 0; transform: scale(0.97) translateY(-4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes portalPopoverOut {
+  from { opacity: 1; transform: scale(1) translateY(0); }
+  to { opacity: 0; transform: scale(0.98) translateY(-2px); }
+}
+
+@keyframes portalSlideDownIn {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes portalContentIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- Reduced Motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .btnBase,
+  .kpiCardInteractive,
+  .tooltipBubble,
+  .tableRow,
+  .kanbanCard,
+  .kanbanDropZone {
+    transition: none !important;
+  }
+
+  .btnBase:active:not(:disabled),
+  .kpiCardInteractive:active,
+  .kanbanCardDragging {
+    transform: none !important;
+  }
+
+  .backdropEnter,
+  .backdropExit,
+  .modalEnter,
+  .modalExit,
+  .drawerRightEnter,
+  .drawerRightExit,
+  .drawerLeftEnter,
+  .drawerLeftExit,
+  .popoverEnter,
+  .popoverExit,
+  .fieldErrorEnter,
+  .panelEnter,
+  .btnSpinner {
+    animation: none !important;
+  }
+}

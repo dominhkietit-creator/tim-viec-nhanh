@@ -26,6 +26,15 @@ public class CompanyMapper {
                 .verifiedAt(company.getVerifiedAt())
                 .createdAt(company.getCreatedAt())
                 .updatedAt(company.getUpdatedAt())
+                .coverImageUrl(company.getCoverImageUrl())
+                .cultureDescription(company.getCultureDescription())
+                .benefitsDescription(company.getBenefitsDescription())
+                .representativeName(company.getRepresentativeName())
+                .representativeTitle(company.getRepresentativeTitle())
+                .recruitmentContactName(company.getRecruitmentContactName())
+                .recruitmentContactEmail(company.getRecruitmentContactEmail())
+                .recruitmentContactPhone(company.getRecruitmentContactPhone())
+                .verificationRejectionReason(company.getVerificationRejectionReason())
                 .build();
     }
 }

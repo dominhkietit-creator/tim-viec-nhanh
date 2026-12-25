@@ -4,11 +4,13 @@ import com.timviecnhanh.job.common.exception.BusinessException;
 import com.timviecnhanh.job.common.exception.ErrorCode;
 import com.timviecnhanh.job.company.dto.request.UpsertCompanyRequest;
 import com.timviecnhanh.job.company.dto.request.VerifyCompanyRequest;
+import com.timviecnhanh.job.company.dto.request.VerificationActionRequest;
 import com.timviecnhanh.job.company.dto.response.CompanyResponse;
 import com.timviecnhanh.job.company.entity.Company;
 import com.timviecnhanh.job.company.enums.VerificationStatus;
 import com.timviecnhanh.job.company.mapper.CompanyMapper;
 import com.timviecnhanh.job.company.repository.CompanyRepository;
+import com.timviecnhanh.job.company.repository.CompanyAssetRepository;
 import com.timviecnhanh.job.company.service.impl.CompanyServiceImpl;
 import com.timviecnhanh.job.job.risk.JobRiskEvaluator;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +26,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -38,11 +41,24 @@ class CompanyServiceImplTest {
     @Mock
     private JobRiskEvaluator jobRiskEvaluator;
 
+    @Mock
+    private CompanyAssetRepository companyAssetRepository;
+
+    @Mock
+    private com.timviecnhanh.job.company.repository.CompanyVerificationHistoryRepository verificationHistoryRepository;
+
+    @Mock
+    private com.timviecnhanh.job.job.repository.JobRepository jobRepository;
+
+    @Mock
+    private com.timviecnhanh.job.report.repository.JobReportRepository jobReportRepository;
+
     private CompanyServiceImpl companyService;
 
     @BeforeEach
     void setUp() {
-        companyService = new CompanyServiceImpl(companyRepository, new CompanyMapper(), jobRiskEvaluator);
+        companyService = new CompanyServiceImpl(companyRepository, new CompanyMapper(), jobRiskEvaluator,
+                companyAssetRepository, verificationHistoryRepository, jobRepository, jobReportRepository);
     }
 
     @Test
@@ -97,6 +113,33 @@ class CompanyServiceImplTest {
     }
 
     @Test
+    @DisplayName("Trust signals đếm toàn bộ history, không giới hạn ở 50 sự kiện gần nhất")
+    void trustSignalsCountAllVerificationHistory() {
+        Company company = Company.builder()
+                .id(101L).ownerUserId(2005L).name("ABC").taxCode("0312345678")
+                .address("TP.HCM").industry("CNTT").website("https://abc.vn")
+                .companySize("10-50").description("Mô tả").verificationStatus(VerificationStatus.VERIFIED)
+                .verifiedAt(Instant.now()).build();
+        when(companyRepository.findByOwnerUserId(2005L)).thenReturn(Optional.of(company));
+        when(verificationHistoryRepository.countByCompanyIdAndAction(
+                101L, com.timviecnhanh.job.company.enums.VerificationAction.REJECTED)).thenReturn(51L);
+        when(verificationHistoryRepository.countByCompanyIdAndAction(
+                101L, com.timviecnhanh.job.company.enums.VerificationAction.REVOKED)).thenReturn(52L);
+        when(jobRepository.findAllByCompanyId(101L)).thenReturn(java.util.List.of());
+        when(companyAssetRepository.existsByCompanyIdAndKind(
+                101L, com.timviecnhanh.job.company.enums.CompanyAssetKind.VERIFICATION_DOCUMENT)).thenReturn(true);
+
+        var signals = companyService.getTrustSignals(2005L);
+
+        assertThat(signals.rejectedVerificationCount()).isEqualTo(51L);
+        assertThat(signals.revokedVerificationCount()).isEqualTo(52L);
+        verify(verificationHistoryRepository).countByCompanyIdAndAction(
+                101L, com.timviecnhanh.job.company.enums.VerificationAction.REJECTED);
+        verify(verificationHistoryRepository).countByCompanyIdAndAction(
+                101L, com.timviecnhanh.job.company.enums.VerificationAction.REVOKED);
+    }
+
+    @Test
     @DisplayName("Nộp xác minh thất bại nếu thiếu mã số thuế/địa chỉ và thành công khi đầy đủ")
     void submitVerificationShouldRequireTaxCodeAndAddress() {
         Company incomplete = Company.builder()
@@ -110,6 +153,8 @@ class CompanyServiceImplTest {
                 .isEqualTo(ErrorCode.VALIDATION_ERROR);
 
         incomplete.setTaxCode("0312345678");
+        when(companyAssetRepository.existsByCompanyIdAndKind(101L,
+                com.timviecnhanh.job.company.enums.CompanyAssetKind.VERIFICATION_DOCUMENT)).thenReturn(true);
         when(companyRepository.save(any(Company.class))).thenAnswer(inv -> inv.getArgument(0));
 
         CompanyResponse submitted = companyService.submitVerification(2005L);
@@ -132,5 +177,39 @@ class CompanyServiceImplTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
                 .isEqualTo(ErrorCode.INVALID_REQUEST);
+
+        pending.setVerificationStatus(VerificationStatus.PENDING);
+        CompanyResponse rejected = companyService.verifyCompany(101L,
+                new VerifyCompanyRequest(VerificationStatus.REJECTED, "Thiếu giấy phép kinh doanh"));
+        assertThat(rejected.verificationStatus()).isEqualTo(VerificationStatus.REJECTED);
+        assertThat(rejected.verificationRejectionReason()).isEqualTo("Thiếu giấy phép kinh doanh");
+    }
+
+    @Test
+    @DisplayName("Admin yêu cầu bổ sung tài liệu; thu hồi; recruiter gửi lại theo state hợp lệ")
+    void verificationAdditionalDocumentRevokeAndResubmitStates() {
+        Company company = Company.builder()
+                .id(101L).ownerUserId(2005L).name("ABC")
+                .taxCode("0312345678").address("HCM")
+                .verificationStatus(VerificationStatus.PENDING).build();
+        when(companyRepository.findById(101L)).thenReturn(Optional.of(company));
+        when(companyRepository.findByOwnerUserId(2005L)).thenReturn(Optional.of(company));
+        when(companyRepository.save(any(Company.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(companyAssetRepository.existsByCompanyIdAndKind(101L,
+                com.timviecnhanh.job.company.enums.CompanyAssetKind.VERIFICATION_DOCUMENT)).thenReturn(true);
+
+        CompanyResponse needsDocs = companyService.requestAdditionalDocuments(101L, 1L,
+                new VerificationActionRequest("Bổ sung giấy phép", "Gửi bản scan rõ"));
+        assertThat(needsDocs.verificationStatus()).isEqualTo(VerificationStatus.NEEDS_ADDITIONAL_DOCUMENTS);
+
+        CompanyResponse resubmitted = companyService.resubmitVerification(2005L);
+        assertThat(resubmitted.verificationStatus()).isEqualTo(VerificationStatus.PENDING);
+
+        company.setVerificationStatus(VerificationStatus.VERIFIED);
+        company.setVerifiedAt(Instant.now());
+        CompanyResponse revoked = companyService.revokeVerification(101L, 1L,
+                new VerificationActionRequest("Phát hiện thông tin không phù hợp", ""));
+        assertThat(revoked.verificationStatus()).isEqualTo(VerificationStatus.REJECTED);
+        assertThat(revoked.verifiedAt()).isNull();
     }
 }

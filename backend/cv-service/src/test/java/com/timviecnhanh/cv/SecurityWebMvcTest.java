@@ -14,7 +14,10 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(controllers={CvController.class,TemplateController.class,InternalCvController.class},properties="app.security.internal-token=test-token")
+@WebMvcTest(controllers={CvController.class,TemplateController.class,InternalCvController.class},properties={
+  "app.security.internal-token=test-token",
+  "app.security.trust-gateway-headers=true"
+})
 @Import(SecurityConfig.class)
 class SecurityWebMvcTest {
     @Autowired MockMvc mvc;

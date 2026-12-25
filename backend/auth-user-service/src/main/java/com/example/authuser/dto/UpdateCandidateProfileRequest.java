@@ -18,5 +18,14 @@ public record UpdateCandidateProfileRequest(
         WorkType desiredWorkType,
         @PositiveOrZero Integer expectedSalaryMin,
         @PositiveOrZero Integer expectedSalaryMax,
-        @Size(max = 5000, message = "Giới thiệu bản thân tối đa 5000 ký tự") String bio) {
+        @Size(max = 5000, message = "Giới thiệu bản thân tối đa 5000 ký tự") String bio,
+        @Size(max = 1000) String skills,
+        @Size(max=500) String githubUrl,
+        @Size(max=500) String linkedinUrl,
+        @Size(max=500) String portfolioUrl,
+        @Size(max=500) String personalWebsite,
+        @Size(max=150) String careerIndustry,
+        @Size(max=30) String careerAvailability,
+        Boolean openToWork,
+        @Min(0) Long expectedVersion) {
 }

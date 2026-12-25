@@ -40,6 +40,32 @@ public final class Contracts {
     public record LiveToken(String token,String model) {}
     public record ChatInput(boolean negotiation,@NotBlank @Size(max=12000) String context) {}
     public record ChatReply(String text,String engine) {}
+    public record RecruiterJobAnalysisInput(
+            @NotBlank @Size(max=300) String title,
+            @Size(max=200) String level,
+            @Size(max=200) String location,
+            @Size(max=12000) String description,
+            @Size(max=12000) String requirements,
+            @Size(max=6000) String benefits,
+            @Size(max=100) String workType,
+            List<Long> skillIds) {}
+    public record RecruiterSkillLabel(Long id, String name, boolean required) {}
+    public record RecruiterJobAnalysis(
+            List<String> suggestions,
+            List<String> riskWarnings,
+            List<RecruiterSkillLabel> extractedSkills,
+            String summary,
+            String engine,
+            boolean aiGenerated) {}
+    public record RecruiterInterviewInput(
+            @NotBlank @Size(max=300) String title,
+            @Size(max=200) String level,
+            @Size(max=12000) String description,
+            @Size(max=12000) String requirements,
+            List<Long> skillIds,
+            @Min(3) @Max(10) Integer questionCount) {}
+    public record RecruiterInterviewQuestion(String text, String category, List<String> evidenceFrom) {}
+    public record RecruiterInterviewQuestions(List<RecruiterInterviewQuestion> questions, String engine) {}
     public record Coaching(String feedback,List<String> suggestions,String suggestedAnswer) {}
     public record Generation(Coaching coaching,String engine,int promptTokens,int completionTokens,String followUpQuestion,String closingSummary) {
         public Generation(Coaching coaching,String engine,int promptTokens,int completionTokens) {

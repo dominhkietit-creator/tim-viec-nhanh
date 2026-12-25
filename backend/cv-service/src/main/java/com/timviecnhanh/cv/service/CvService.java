@@ -5,6 +5,10 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.timviecnhanh.cv.api.Contracts.*;
 import com.timviecnhanh.cv.domain.*;
 import com.timviecnhanh.cv.repository.*;
+import com.timviecnhanh.storage.ImageProcessingException;
+import com.timviecnhanh.storage.ImageProcessor;
+import com.timviecnhanh.storage.ImageStore;
+import com.timviecnhanh.storage.StoredImage;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -12,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import java.io.IOException;
 import java.util.*;
 
 @Service @RequiredArgsConstructor
@@ -24,9 +29,13 @@ public class CvService {
     private final TemplateService templates;
     private final ExternalServices external;
     private final PdfOperations pdf;
+    private final ImageProcessor imageProcessor;
+    private final ImageStore imageStore;
     private final ObjectMapper json;
 
     private CvOwner lock(Long userId) {
+        Optional<CvOwner> owner=owners.lockOwner(userId);
+        if(owner.isPresent()) return owner.get();
         owners.ensureOwner(userId);
         return owners.lockOwner(userId).orElseThrow();
     }
@@ -77,11 +86,38 @@ public class CvService {
     }
 
     public CvView detail(Long userId,Long id) { return view(owned(userId,id),primary(userId)); }
+    public ApplicationSnapshotView applicationSnapshot(Long candidateId,Long id) {
+        return applicationSnapshot(candidateId,id,null);
+    }
+    @Transactional
+    public ApplicationSnapshotView applicationSnapshot(Long candidateId,Long id,Integer expectedVersion) {
+        lock(candidateId);
+        Cv cv=owned(candidateId,id);
+        if(expectedVersion!=null && cv.getVersion()!=expectedVersion)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"CV đã thay đổi; hãy xem lại phiên bản mới nhất");
+        CvView view=view(cv,primary(candidateId));
+        String templateVersion="1";
+        if(view.templateId()!=null) {
+            try {
+                CvTemplate template=templates.requireAllowed(view.templateId(),candidateId);
+                if(template!=null) templateVersion=template.getLayoutConfig()==null?"1":"1";
+            } catch(ResponseStatusException ignored) {
+                templateVersion="1";
+            }
+        }
+        return new ApplicationSnapshotView(
+                cv.getId(), cv.getCandidateId(), cv.getVersion(), cv.getSourceType(),
+                cv.getTemplateId(), templateVersion, cv.getTitle(),
+                CvContentPrivacy.filter(readTree(cv.getStructuredContent())),
+                view.skills(),
+                cv.getTotalExperienceMonths(), cv.getProjectCount(),
+                cv.getCreatedAt(), cv.getUpdatedAt(), bytes(cv,true));
+    }
     @Transactional
     public CvView updateSkills(Long userId,Long id,SkillUpdate input) {
         CvOwner owner=lock(userId); Cv cv=owned(userId,id); expected(cv,input.expectedVersion());
         replaceSkills(cv,input.skills());
-        ObjectNode content=(ObjectNode) readTree(cv.getStructuredContent()); content.set("skills",json.valueToTree(input.skills()));
+        ObjectNode content=(ObjectNode) readTree(cv.getStructuredContent());
         cv.setStructuredContent(content.toString()); cv.setVersion(cv.getVersion()+1);
         cvs.flush(); snapshot(cv); return view(cv,owner.getPrimaryCvId());
     }
@@ -89,6 +125,7 @@ public class CvService {
     public CvView create(Long userId,CvInput input) {
         CvOwner owner=lock(userId); templates.requireAllowed(input.templateId(),userId);
         Cv cv=new Cv(); cv.setCandidateId(userId); fill(cv,input);
+        validatePortraitReference(null,null,readTree(cv.getStructuredContent()));
         cvs.saveAndFlush(cv); replaceSkills(cv,input.skills());
         if(owner.getPrimaryCvId()==null) owner.setPrimaryCvId(cv.getId());
         snapshot(cv); return view(cv,owner.getPrimaryCvId());
@@ -96,17 +133,207 @@ public class CvService {
     @Transactional
     public CvView update(Long userId,Long id,CvInput input) {
         CvOwner owner=lock(userId); Cv cv=owned(userId,id); expected(cv,input.expectedVersion());
+        String currentPortrait = portraitUrl(readTree(cv.getStructuredContent()));
         templates.requireAllowed(input.templateId(),userId); fill(cv,input);
+        validatePortraitReference(cv.getId(),currentPortrait,readTree(cv.getStructuredContent()));
         cv.setSourceType("BUILDER"); cv.setPdf(null); cv.setVersion(cv.getVersion()+1);
         replaceSkills(cv,input.skills()); cvs.flush(); snapshot(cv); return view(cv,owner.getPrimaryCvId());
+    }
+
+    @Transactional
+    public CvView uploadPortrait(Long userId,Long id,Integer expectedVersion,MultipartFile file) {
+        CvOwner owner=lock(userId); Cv cv=owned(userId,id); expected(cv,expectedVersion);
+        requireBuilderCv(cv);
+        StoredImage image=processPortrait(file);
+        String key=putPortrait(userId,image);
+        ObjectNode content=(ObjectNode)readTree(cv.getStructuredContent());
+        String current=portraitKey(cv.getId(),portraitUrl(content));
+        if(key.equals(current)) return view(cv,owner.getPrimaryCvId());
+        personal(content).put("avatarUrl",portraitUrl(cv.getId(),key));
+        cv.setStructuredContent(content.toString()); cv.setVersion(cv.getVersion()+1);
+        cvs.flush(); snapshot(cv);
+        return view(cv,owner.getPrimaryCvId());
+    }
+
+    @Transactional
+    public CvView deletePortrait(Long userId,Long id,Integer expectedVersion) {
+        CvOwner owner=lock(userId); Cv cv=owned(userId,id); expected(cv,expectedVersion);
+        requireBuilderCv(cv);
+        ObjectNode content=(ObjectNode)readTree(cv.getStructuredContent());
+        ObjectNode personal=personal(content);
+        if(portraitKey(cv.getId(),personal.path("avatarUrl").asText())==null)
+            return view(cv,owner.getPrimaryCvId());
+        personal.remove("avatarUrl");
+        cv.setStructuredContent(content.toString()); cv.setVersion(cv.getVersion()+1);
+        cvs.flush(); snapshot(cv);
+        return view(cv,owner.getPrimaryCvId());
+    }
+
+    public StoredImage portrait(Long userId,Long id,String key) {
+        Cv cv=owned(userId,id);
+        String url=portraitUrl(id,key);
+        boolean referenced=url.equals(portraitUrl(readTree(cv.getStructuredContent())))
+                || revisions.existsByCvIdAndSnapshotContaining(id,url);
+        if(!referenced) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Không tìm thấy ảnh CV");
+        try {
+            return imageStore.get("cv-portraits",userId,key)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Không tìm thấy ảnh CV"));
+        } catch(IOException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"Không thể đọc ảnh CV");
+        }
+    }
+    @Transactional
+    public CvView duplicate(Long userId,Long id,String title) {
+        CvOwner owner=lock(userId);
+        Cv source=owned(userId,id);
+        templates.requireAllowed(source.getTemplateId(),userId);
+        Cv cv=new Cv();
+        cv.setCandidateId(userId);
+        cv.setTemplateId(source.getTemplateId());
+        cv.setTitle(title.trim());
+        cv.setSourceType(source.getSourceType());
+        cv.setStructuredContent(source.getStructuredContent());
+        cv.setPdf(source.getPdf());
+        cv.setVersion(1);
+        cv.setTotalExperienceMonths(source.getTotalExperienceMonths());
+        cv.setProjectCount(source.getProjectCount());
+        Cv saved=cvs.saveAndFlush(cv);
+        ObjectNode duplicateContent=(ObjectNode)readTree(source.getStructuredContent());
+        String sourceKey=portraitKey(source.getId(),portraitUrl(duplicateContent));
+        if(sourceKey!=null) {
+            personal(duplicateContent).put("avatarUrl",portraitUrl(saved.getId(),sourceKey));
+            saved.setStructuredContent(duplicateContent.toString());
+            cvs.flush();
+        }
+        List<CvSkill> sourceSkills=skills.findByCvIdOrderById(source.getId());
+        List<CvSkill> copies=sourceSkills.stream().map(s -> {
+            CvSkill copy=new CvSkill();
+            copy.setCvId(saved.getId());
+            copy.setSkillId(s.getSkillId());
+            copy.setSkillName(s.getSkillName());
+            copy.setProficiency(s.getProficiency());
+            copy.setYears(s.getYears());
+            return copy;
+        }).toList();
+        if(!copies.isEmpty()) skills.saveAllAndFlush(copies);
+        snapshot(saved);
+        return view(saved,owner.getPrimaryCvId());
     }
     private void fill(Cv cv,CvInput input) {
         if(!input.structuredContent().isObject() || input.structuredContent().toString().length()>100_000)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"structuredContent phải là object JSON tối đa 100.000 ký tự");
         validateDepth(input.structuredContent(),0,new int[]{0});
-        ObjectNode content=input.structuredContent().deepCopy(); content.set("skills",json.valueToTree(input.skills()));
+        validatePresentation(input.structuredContent());
+        validateUnsafeUserContent(input.structuredContent());
+        ObjectNode content=CvContentPrivacy.canonicalize(input.structuredContent());
         cv.setTitle(input.title().trim()); cv.setTemplateId(input.templateId()); cv.setStructuredContent(content.toString());
         cv.setTotalExperienceMonths(input.totalExperienceMonths()); cv.setProjectCount(input.projectCount());
+    }
+    private void validatePresentation(JsonNode content) {
+        for(String key : List.of("presentation","themeConfig","design")) {
+            if(!content.has(key)) continue;
+            JsonNode config=content.get(key);
+            if(!config.isObject()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,key+" phải là object");
+            if(config.toString().length()>20_000)
+                throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,key+" vượt giới hạn");
+            validatePresentationKeys(config);
+        }
+        if(content.has("schemaVersion")) {
+            JsonNode schema=content.get("schemaVersion");
+            if(!schema.isIntegralNumber() || schema.intValue()<1 || schema.intValue()>2)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"schemaVersion không hợp lệ");
+        }
+        if(content.has("sections")) {
+            JsonNode sections=content.get("sections");
+            if(!sections.isArray() || sections.size()>50)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"sections phải là danh sách tối đa 50");
+            Set<String> ids=new HashSet<>();
+            for(JsonNode section:sections) {
+                if(!section.isObject()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Section không hợp lệ");
+                String id=section.path("id").asText("").trim();
+                String type=section.path("type").asText("").trim();
+                if(id.isBlank() || id.length()>100 || type.isBlank() || type.length()>100)
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Section id/type không hợp lệ");
+                if(!ids.add(id)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Section id bị lặp");
+                if(section.has("title") && section.path("title").asText().length()>150)
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Tiêu đề section tối đa 150 ký tự");
+                if(section.has("order") && (!section.path("order").isIntegralNumber()
+                        || section.path("order").intValue()<0 || section.path("order").intValue()>1000))
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Thứ tự section không hợp lệ");
+                if(section.has("visible") && !section.path("visible").isBoolean())
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"visible của section phải là boolean");
+                if(section.has("enabled") && !section.path("enabled").isBoolean())
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"enabled của section phải là boolean");
+            }
+        }
+    }
+    private void validatePresentationKeys(JsonNode config) {
+        Set<String> allowed=Set.of("templateVersion","primaryColor","fontFamily","fontSize","lineHeight",
+                "sectionSpacing","pageMargins","sectionOrder","hiddenSections","layoutOptions","pageSize",
+                "color","spacing");
+        for(var field:config.properties()) {
+            if(!allowed.contains(field.getKey()))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Cấu hình không được hỗ trợ: "+field.getKey());
+        }
+        if(config.has("primaryColor") || config.has("color")) {
+            String color=(config.has("primaryColor")?config.get("primaryColor"):config.get("color")).asText("");
+            if(!color.matches("^#[0-9A-Fa-f]{6}$"))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Màu chủ đạo phải là mã hex 6 ký tự");
+        }
+        if(config.has("fontFamily")) {
+            String font=config.path("fontFamily").asText("");
+            if(!Set.of("Inter","Noto Sans","Noto Serif","Roboto","Arial","Times New Roman").contains(font))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Font chữ không được hỗ trợ");
+        }
+        if(config.has("fontSize")) {
+            JsonNode fontNode=config.get("fontSize");
+            if(!fontNode.isIntegralNumber())
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Cỡ chữ không hợp lệ");
+            int font=fontNode.intValue();
+            if(font<10 || font>24) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Cỡ chữ phải từ 10 đến 24");
+        }
+        if(config.has("lineHeight")) {
+            double height=config.path("lineHeight").asDouble(-1);
+            if(height<1 || height>2.5) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Độ giãn dòng không hợp lệ");
+        }
+        if(config.has("sectionSpacing") || config.has("spacing")) {
+            JsonNode spacing=config.has("sectionSpacing")?config.get("sectionSpacing"):config.get("spacing");
+            int value=spacing.isIntegralNumber()?spacing.intValue():-1;
+            if(value<0 || value>64) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Khoảng cách section không hợp lệ");
+        }
+        if(config.has("pageSize") && !"A4".equals(config.path("pageSize").asText("")))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Chỉ hỗ trợ khổ A4");
+        if(config.has("sectionOrder")) {
+            JsonNode order=config.get("sectionOrder");
+            if(!order.isArray() || order.size()>50)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"sectionOrder không hợp lệ");
+        }
+        if(config.has("hiddenSections")) {
+            JsonNode hidden=config.get("hiddenSections");
+            if(!hidden.isArray() || hidden.size()>50)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"hiddenSections không hợp lệ");
+        }
+        if(config.has("pageMargins")) {
+            JsonNode margins=config.get("pageMargins");
+            if(!margins.isObject()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"pageMargins không hợp lệ");
+            for(String side:List.of("top","right","bottom","left")) {
+                if(margins.has(side)) {
+                    JsonNode value=margins.get(side);
+                    if(!value.isIntegralNumber() || value.intValue()<0 || value.intValue()>40)
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Căn lề không hợp lệ");
+                }
+            }
+        }
+    }
+    private void validateUnsafeUserContent(JsonNode content) {
+        for(JsonNode node:content) {
+            if(node.isTextual()) {
+                String text=node.asText("");
+                String lower=text.toLowerCase(Locale.ROOT);
+                if(lower.contains("<") || lower.contains("javascript:") || lower.contains("data:text/html"))
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Nội dung không được chứa HTML hoặc script");
+            } else if(node.isContainerNode()) validateUnsafeUserContent(node);
+        }
     }
     private void validateDepth(JsonNode node,int depth,int[] count) {
         if(depth>10 || ++count[0]>2000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Nội dung CV quá phức tạp");
@@ -158,7 +385,10 @@ public class CvService {
         if(row.getPdf()!=null) return row.getPdf();
         CvTemplate template=templates.requireAllowed(old.templateId(),userId);
         String accent=template==null?"#329DD2":readTree(template.getLayoutConfig()).path("accent").asText("#329DD2");
-        return pdf.render(old.title(),old.structuredContent(),old.skills().stream().map(SkillView::skillName).toList(),accent);
+        JsonNode safe=CvContentPrivacy.filter(old.structuredContent());
+        return renderPdf(old.title(),safe,
+                old.skills().stream().map(SkillView::skillName).toList(),accent,
+                portraitForPdf(userId,id,old.structuredContent()));
     }
     public Map<Long,Long> primaryCvIds(List<Long> userIds) {
         if (userIds == null || userIds.isEmpty() || userIds.size() > 50
@@ -192,12 +422,16 @@ public class CvService {
         }).toList());
         cvs.flush(); snapshot(cv); return view(cv,owner.getPrimaryCvId());
     }
-    public byte[] file(Long userId,Long id) { return bytes(owned(userId,id)); }
-    private byte[] bytes(Cv cv) {
+    public byte[] file(Long userId,Long id) { return bytes(owned(userId,id),true); }
+    private byte[] bytes(Cv cv,boolean includePortrait) {
         if(cv.getPdf()!=null) return cv.getPdf();
         CvTemplate template=templates.requireAllowed(cv.getTemplateId(),cv.getCandidateId());
         String accent=template==null?"#329DD2":readTree(template.getLayoutConfig()).path("accent").asText("#329DD2");
-        return pdf.render(cv.getTitle(),readTree(cv.getStructuredContent()),skills.findByCvIdOrderById(cv.getId()).stream().map(CvSkill::getSkillName).toList(),accent);
+        JsonNode raw=readTree(cv.getStructuredContent());
+        JsonNode safe=CvContentPrivacy.filter(raw);
+        byte[] portrait=includePortrait?portraitForPdf(cv.getCandidateId(),cv.getId(),raw):null;
+        return renderPdf(cv.getTitle(),safe,
+                skills.findByCvIdOrderById(cv.getId()).stream().map(CvSkill::getSkillName).toList(),accent,portrait);
     }
     public Summary summary(Long id) {
         Cv cv=cvs.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Không tìm thấy CV"));
@@ -219,7 +453,10 @@ public class CvService {
         return view(cv,primary(cv.getCandidateId()));
     }
     public byte[] aiFile(Long id) {
-        return bytes(authorizedAiCv(id));
+        return bytes(authorizedAiCv(id),false);
+    }
+    public byte[] applicationPdf(Long candidateId,Long id) {
+        return bytes(owned(candidateId,id),true);
     }
     private void snapshot(Cv cv) {
         CvRevision row=new CvRevision(); row.setCvId(cv.getId()); row.setVersion(cv.getVersion()); row.setTitle(cv.getTitle());
@@ -231,6 +468,78 @@ public class CvService {
         var list=skills.findByCvIdOrderById(cv.getId()).stream().map(s -> new SkillView(s.getSkillId(),s.getSkillName(),s.getProficiency(),s.getYears())).toList();
         return new CvView(cv.getId(),cv.getCandidateId(),cv.getTemplateId(),cv.getTitle(),cv.getSourceType(),Objects.equals(primary,cv.getId()),cv.getVersion(),
             readTree(cv.getStructuredContent()),list,cv.getTotalExperienceMonths(),cv.getProjectCount(),"/api/cvs/"+cv.getId()+"/pdf",cv.getCreatedAt(),cv.getUpdatedAt());
+    }
+    private void requireBuilderCv(Cv cv) {
+        if(!"BUILDER".equals(cv.getSourceType()) || cv.getPdf()!=null)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Ảnh chân dung chỉ hỗ trợ CV tạo bằng trình dựng");
+    }
+    private StoredImage processPortrait(MultipartFile file) {
+        if(file==null || file.isEmpty())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Cần chọn ảnh");
+        if(file.getSize()>ImageProcessor.MAX_BYTES)
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Ảnh không được vượt quá 2 MB");
+        try {
+            return imageProcessor.process(file.getBytes());
+        } catch(ImageProcessingException e) {
+            HttpStatus status=e.isTooLarge()?HttpStatus.PAYLOAD_TOO_LARGE:HttpStatus.BAD_REQUEST;
+            throw new ResponseStatusException(status,"Ảnh phải là JPEG hoặc PNG hợp lệ và không vượt giới hạn");
+        } catch(IOException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Không thể đọc ảnh tải lên");
+        }
+    }
+    private String putPortrait(Long userId,StoredImage image) {
+        try {
+            return imageStore.put("cv-portraits",userId,image);
+        } catch(IOException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"Không thể lưu ảnh CV");
+        }
+    }
+    private byte[] portraitForPdf(Long userId,Long cvId,JsonNode rawContent) {
+        JsonNode safe=CvContentPrivacy.filter(rawContent);
+        if(safe==null || !safe.has("personal")) return null;
+        JsonNode design=safe.has("design")?safe.get("design"):
+                safe.has("presentation")?safe.get("presentation"):safe.get("themeConfig");
+        JsonNode layout=design==null?null:design.get("layoutOptions");
+        if(layout!=null && layout.has("showAvatar") && !layout.path("showAvatar").asBoolean()) return null;
+        String key=portraitKey(cvId,portraitUrl(safe));
+        if(key==null) return null;
+        try {
+            return imageStore.get("cv-portraits",userId,key)
+                    .map(StoredImage::bytes)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"Ảnh CV được tham chiếu không còn trong kho lưu trữ"));
+        } catch(IOException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"Không thể đọc ảnh CV");
+        }
+    }
+    private void validatePortraitReference(Long cvId,String currentPortrait,JsonNode content) {
+        String value=portraitUrl(content);
+        if(value.startsWith("/api/cvs/")
+                && (cvId==null || portraitKey(cvId,value)==null || !value.equals(currentPortrait))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Ảnh CV phải được tải lên qua API chân dung");
+        }
+    }
+    private String portraitUrl(JsonNode content) {
+        return content==null?"":content.path("personal").path("avatarUrl").asText("");
+    }
+    private ObjectNode personal(ObjectNode content) {
+        JsonNode value=content.get("personal");
+        if(value instanceof ObjectNode object) return object;
+        ObjectNode object=json.createObjectNode();
+        content.set("personal",object);
+        return object;
+    }
+    private String portraitUrl(Long cvId,String key) {
+        return "/api/cvs/"+cvId+"/portrait/"+key;
+    }
+    private String portraitKey(Long cvId,String url) {
+        String prefix="/api/cvs/"+cvId+"/portrait/";
+        if(url==null || !url.startsWith(prefix)) return null;
+        String key=url.substring(prefix.length());
+        return key.matches("[a-f0-9]{64}\\.(?:jpg|png)")?key:null;
+    }
+    private byte[] renderPdf(String title,JsonNode content,List<String> names,String accent,byte[] portrait) {
+        return portrait==null?pdf.render(title,content,names,accent):
+                pdf.renderWithPortrait(title,content,names,accent,portrait);
     }
     private JsonNode readTree(String content) { return read(content,JsonNode.class); }
     private <T> T read(String content,Class<T> type) {

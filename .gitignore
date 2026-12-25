@@ -14,6 +14,7 @@ frontend/.env*
 .env
 .env.*
 !.env.example
+!.env.demo.example
 
 # Uploaded files
 uploads/
@@ -22,3 +23,19 @@ storage/
 # Operating system
 .DS_Store
 Thumbs.db
+
+# QA review screenshots and review archives
+/docs/qa-screenshots/
+**/*-review.zip
+
+# Local-only handoff material (never commit credentials or test tokens)
+/.local/
+
+# Python caches, logs, test coverage & temporary outputs
+**/__pycache__/
+*.pyc
+*.log
+*.tmp
+coverage/
+playwright-report/
+test-results/

@@ -29,7 +29,7 @@ public class AdminUserService {
     public PageResponse<AdminUserResponse> search(String keyword, Role role, UserStatus status, int page, int size) {
         String kw = (keyword == null || keyword.isBlank()) ? null : "%" + keyword.trim().toLowerCase() + "%";
         Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100),
-                Sort.by(Sort.Direction.DESC, "createdAt"));
+                Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         Page<User> result = userRepo.search(role, status, kw, pageable);
         return PageResponse.of(result.map(AdminUserResponse::from));
     }

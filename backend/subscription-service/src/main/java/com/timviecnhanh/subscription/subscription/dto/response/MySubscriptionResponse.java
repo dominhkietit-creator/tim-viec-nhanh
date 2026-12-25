@@ -22,6 +22,7 @@ public record MySubscriptionResponse(
         Integer monthlyAiInterviews,
         Integer aiCreditsRemaining,
         Integer maxCandidateDiscoveryViews,
+        Integer maxActiveJobs,
         Instant startDate,
         Instant endDate
 ) {

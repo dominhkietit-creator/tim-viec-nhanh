@@ -22,6 +22,20 @@ public interface PaymentTransactionRepository extends JpaRepository<PaymentTrans
     @EntityGraph(attributePaths = "plan")
     Optional<PaymentTransaction> findByOrderCodeAndUserId(String orderCode, Long userId);
 
+    @EntityGraph(attributePaths = "plan")
+    @Query("""
+            SELECT pt FROM PaymentTransaction pt
+            WHERE pt.userId = :userId
+              AND pt.plan.id = :planId
+              AND pt.status = :status
+            ORDER BY pt.createdAt DESC, pt.id DESC
+            """)
+    Page<PaymentTransaction> findPendingForUserAndPlan(
+            @Param("userId") Long userId,
+            @Param("planId") Long planId,
+            @Param("status") PaymentStatus status,
+            Pageable pageable);
+
     /**
      * Truy vấn giao dịch kèm khóa bi quan (SELECT ... FOR UPDATE) phục vụ đối soát Webhook (Tài liệu 6.3.3).
      * Đảm bảo Idempotency tuyệt đối khi cổng thanh toán gửi đồng thời nhiều callback trùng lặp.

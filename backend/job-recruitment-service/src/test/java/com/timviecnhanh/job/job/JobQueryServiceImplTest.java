@@ -18,6 +18,7 @@ import com.timviecnhanh.job.job.mapper.JobMapper;
 import com.timviecnhanh.job.job.repository.JobRepository;
 import com.timviecnhanh.job.job.repository.JobSkillRepository;
 import com.timviecnhanh.job.job.service.impl.JobQueryServiceImpl;
+import com.timviecnhanh.job.job.risk.rules.CredentialRequestRiskRule;
 import com.timviecnhanh.job.skill.entity.Skill;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,9 +32,6 @@ import org.springframework.data.jpa.domain.Specification;
 
 import java.time.Instant;
 import java.util.List;
-import com.timviecnhanh.job.job.risk.JobRiskEvaluator;
-import com.timviecnhanh.job.job.risk.rules.CredentialRequestRiskRule;
-import com.timviecnhanh.job.report.repository.JobReportRepository;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,13 +51,11 @@ class JobQueryServiceImplTest {
     @Mock private JobRepository jobRepository;
     @Mock private JobSkillRepository jobSkillRepository;
 
-    @Mock private JobReportRepository reports;
     private JobQueryServiceImpl queryService;
 
     @BeforeEach
     void setUp() {
-        queryService = new JobQueryServiceImpl(jobRepository, jobSkillRepository, new JobMapper(),
-                new JobRiskEvaluator(List.of(new CredentialRequestRiskRule()), reports, jobRepository));
+        queryService = new JobQueryServiceImpl(jobRepository, jobSkillRepository, new JobMapper());
     }
 
     @Test
@@ -99,6 +95,34 @@ class JobQueryServiceImplTest {
     }
 
     @Test
+    void getPublishedJobBySlugShouldHideExpiredPublishedJobs() {
+        Job expired = Job.builder().id(803L).company(Company.builder().id(101L).name("ABC").build())
+                .slug("expired-803").status(JobStatus.PUBLISHED)
+                .expiresAt(Instant.now().minusSeconds(1)).build();
+        when(jobRepository.findBySlug("expired-803")).thenReturn(Optional.of(expired));
+
+        assertThatThrownBy(() -> queryService.getPublishedJobBySlug("expired-803"))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.JOB_NOT_FOUND);
+    }
+
+    @Test
+    void invalidSearchRangesAndSortAreRejected() {
+        assertThatThrownBy(() -> queryService.searchPublishedJobs(
+                JobSearchCriteria.builder().salaryMin(30_000_000).salaryMax(10_000_000).build()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.VALIDATION_ERROR);
+
+        assertThatThrownBy(() -> queryService.searchPublishedJobs(
+                JobSearchCriteria.builder().sortBy("unknown-column").build()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.VALIDATION_ERROR);
+    }
+
+    @Test
     @DisplayName("getPublishedSnapshotsForAi tách chính xác requiredSkillIds và preferredSkillIds kèm version")
     void publishedSnapshotsShouldSeparateRequiredAndPreferredSkills() {
         Company company = Company.builder().id(101L).name("ABC").build();
@@ -123,16 +147,17 @@ class JobQueryServiceImplTest {
         assertThat(snapshots.get(0).preferredSkillIds()).containsExactly(9L);
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"Gửi mã OTP", "CUNG CAP MAT KHAU", "Không yêu cầu gửi OTP. Hãy gửi CVV"})
-    void oldListingGetsCurrentWarningOnDetail(String text) {
+    @Test
+    void publicDetailReturnsThePersistedRiskSnapshotLikeThePublicList() {
         Job job = Job.builder().id(800L).company(Company.builder().id(101L).name("ABC").build())
-                .status(JobStatus.PUBLISHED).riskLevel(RiskLevel.LOW).requirements(text).build();
+                .status(JobStatus.PUBLISHED).riskLevel(RiskLevel.LOW)
+                .riskSignals(List.of("Đã lưu từ lần đánh giá gần nhất.")).build();
         when(jobRepository.findBySlug("old")).thenReturn(Optional.of(job));
+
         var detail = queryService.getPublishedJobBySlug("old");
-        assertThat(detail.riskLevel()).isEqualTo(RiskLevel.HIGH_CAUTION);
-        assertThat(detail.riskSignals()).hasSize(1);
-        assertThat(job.getRiskLevel()).isEqualTo(RiskLevel.LOW);
+
+        assertThat(detail.riskLevel()).isEqualTo(RiskLevel.LOW);
+        assertThat(detail.riskSignals()).containsExactly("Đã lưu từ lần đánh giá gần nhất.");
     }
 
     @Test

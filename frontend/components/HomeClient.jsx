@@ -1,817 +1,647 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import { useRouter } from "next/navigation";
 import {
-  INDUSTRY_OPTIONS,
-  JOBS,
-  LOCATION_OPTIONS,
-  SALARY_OPTIONS,
-  SORT_OPTIONS,
-  matchesJobQuery,
-} from "@/lib/mockData";
-import { useSavedJobs } from "@/lib/useSavedJobs";
-import ApplyModal from "./ApplyModal";
+  ArrowRight,
+  Building2,
+  Bookmark,
+  Briefcase,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Flame,
+  GraduationCap,
+  Laptop,
+  MapPin,
+  Mic,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Target,
+  UserCheck,
+  Wallet,
+  X,
+} from "lucide-react";
+import { apiRequest } from "@/lib/apiClient";
 import {
-  SearchIcon,
-  MapPinIcon,
-  BriefcaseIcon,
-  BriefcaseFilledIcon,
-  SparklesIcon,
-  FlameIcon,
-  GradCapIcon,
-  LaptopIcon,
-  ChartBarIcon,
-  FunnelIcon,
-  HeartIcon,
-  StarIcon,
-  CrownIcon,
-  RefreshIcon,
-  HeadphonesIcon,
-  ArrowRightIcon,
-  ChevronDownIcon,
-  FileTextIcon,
-  ChatIcon,
-  ShieldCheckIcon,
-  BoltIcon,
-  BulbIcon,
-  TargetIcon,
-  DollarIcon,
-  CompanyLogo,
-} from "./Icons";
+  clearRecentSearches,
+  readRecentSearches,
+  removeRecentSearch,
+  saveRecentSearch,
+} from "@/lib/candidate-search";
+import { formatSalary, LEVELS, WORK_TYPES } from "@/lib/format";
+import { useStore } from "@/lib/store";
+import CareerHeroVisual, { CareerHeroBackdrop } from "./CareerHeroVisual";
+import JobBookmark from "./JobBookmark";
+import { JobRiskBadge } from "./JobSafetyPanel";
 
-const WORK_TYPES = ["Toàn thời gian", "Bán thời gian", "Thực tập", "Hybrid", "Remote"];
+function companyInitials(name = "") {
+  return (
+    name
+      .match(/[\p{L}\p{N}]+/gu)
+      ?.slice(0, 2)
+      .map((w) => w[0])
+      .join("")
+      .toLocaleUpperCase("vi") || "TV"
+  );
+}
+
+const QUICK_TAGS = [
+  { label: "Mới nhất", href: "/jobs", icon: Flame, tone: "red" },
+  { label: "Thực tập", href: "/jobs?q=Th%E1%BB%B1c%20t%E1%BA%ADp", icon: GraduationCap, tone: "blue" },
+  { label: "Remote", href: "/jobs?workType=REMOTE", icon: Laptop, tone: "blue" },
+  { label: "React / FE", href: "/jobs?q=Frontend", icon: Laptop, tone: "blue" },
+  { label: "Java / BE", href: "/jobs?q=Backend", icon: Laptop, tone: "blue" },
+  { label: "Data & AI", href: "/jobs?q=Data", icon: Sparkles, tone: "violet" },
+];
 
 export default function HomeClient() {
+  const router = useRouter();
+  const session = useStore((s) => s.session);
+  const savedJobIds = useStore((s) => s.savedJobIds);
+  const applications = useStore((s) => s.applications);
   const [keyword, setKeyword] = useState("");
-  const [heroLocation, setHeroLocation] = useState("Tất cả địa điểm");
-  const [industry, setIndustry] = useState("Tất cả ngành nghề");
-  const [salaryFilter, setSalaryFilter] = useState("Tất cả mức lương");
-  const [selectedWorkTypes, setSelectedWorkTypes] = useState([]);
-  const [quickTag, setQuickTag] = useState("all");
-  const [sortBy, setSortBy] = useState("latest");
-  const { savedIds, toggleSave } = useSavedJobs();
-  const [applyingJob, setApplyingJob] = useState(null);
-  const openGlobalChat = () => {
-    window.dispatchEvent(new CustomEvent("tim-viec-nhanh:open-chat"));
-  };
+  const [location, setLocation] = useState("");
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [activeSuggestIdx, setActiveSuggestIdx] = useState(-1);
+  const [recentSearches, setRecentSearches] = useState(() => readRecentSearches());
+  const searchBoxRef = useRef(null);
 
-  const toggleWorkType = (type) => {
-    setSelectedWorkTypes((prev) =>
-      prev.includes(type) ? prev.filter((t) => t !== type) : [...prev, type]
-    );
-  };
+  const [jobs, setJobs] = useState([]);
+  const [totalJobs, setTotalJobs] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [heroMotionPaused, setHeroMotionPaused] = useState(false);
 
-  const resetFilters = () => {
-    setKeyword("");
-    setHeroLocation("Tất cả địa điểm");
-    setIndustry("Tất cả ngành nghề");
-    setSalaryFilter("Tất cả mức lương");
-    setSelectedWorkTypes([]);
-    setQuickTag("all");
-    setSortBy("latest");
-  };
+  useEffect(() => {
+    const abort = new AbortController();
+    apiRequest("/api/jobs?page=0&size=12&sortBy=latest", { signal: abort.signal })
+      .then((res) => {
+        if (abort.signal.aborted) return;
+        const list = Array.isArray(res?.content) ? res.content : Array.isArray(res) ? res : [];
+        setJobs(list);
+        setTotalJobs(Number(res?.totalElements ?? list.length));
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) setJobs([]);
+      })
+      .finally(() => {
+        if (!abort.signal.aborted) setLoading(false);
+      });
+    return () => abort.abort();
+  }, []);
 
-  const filteredJobs = useMemo(() => {
-    const q = keyword.trim().toLowerCase();
-    const list = JOBS.filter((job) => {
-      if (quickTag === "hot" && job.badgeType !== "hot") return false;
-      if (quickTag === "intern" && job.workType !== "Thực tập" && job.category !== "Thực tập sinh") {
-        return false;
+  useEffect(() => {
+    if (!suggestOpen) return undefined;
+    const onOutside = (e) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target)) {
+        setSuggestOpen(false);
       }
-      if (quickTag === "it" && job.category !== "CNTT") return false;
-      if (quickTag === "marketing" && job.category !== "Marketing") return false;
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") setSuggestOpen(false);
+    };
+    document.addEventListener("mousedown", onOutside);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onOutside);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [suggestOpen]);
 
-      if (industry !== "Tất cả ngành nghề" && job.category !== industry) return false;
-      if (heroLocation !== "Tất cả địa điểm" && job.location !== heroLocation) return false;
-      if (salaryFilter !== "Tất cả mức lương" && job.salaryRange !== salaryFilter) return false;
-      if (selectedWorkTypes.length > 0 && !selectedWorkTypes.includes(job.workType)) return false;
+  const suggestions = useMemo(() => {
+    const q = keyword.trim().toLowerCase();
+    const titles = Array.from(new Set(jobs.map((j) => j.title).filter(Boolean)));
+    if (!q) return titles.slice(0, 5);
+    return titles.filter((t) => t.toLowerCase().includes(q)).slice(0, 5);
+  }, [jobs, keyword]);
 
-      if (q && !matchesJobQuery(job, q)) return false;
-      return true;
-    });
+  const hiringCompanies = useMemo(() => {
+    const map = new Map();
+    for (const j of jobs) {
+      if (!j.companyName) continue;
+      const key = j.companyId || j.companyName;
+      if (!map.has(key)) {
+        map.set(key, {
+          id: j.companyId,
+          name: j.companyName,
+          location: j.location,
+          count: 0,
+        });
+      }
+      map.get(key).count += 1;
+    }
+    return Array.from(map.values()).slice(0, 6);
+  }, [jobs]);
 
-    if (sortBy === "salary-desc" || sortBy === "salary") {
-      return [...list].sort((a, b) => b.salaryMin - a.salaryMin);
+  const handleSearch = (e) => {
+    e.preventDefault();
+    setSuggestOpen(false);
+    setActiveSuggestIdx(-1);
+    const sp = new URLSearchParams();
+    if (keyword.trim()) {
+      sp.set("q", keyword.trim());
+      setRecentSearches(saveRecentSearch(keyword.trim()));
     }
-    if (sortBy === "salary-asc") {
-      return [...list].sort((a, b) => a.salaryMin - b.salaryMin);
-    }
-    if (sortBy === "urgent") {
-      return [...list].sort((a, b) => Number(b.urgent) - Number(a.urgent));
-    }
-    if (sortBy === "verified") {
-      return [...list].sort((a, b) => Number(b.verified) - Number(a.verified));
-    }
-    if (sortBy === "match") {
-      return [...list].sort((a, b) => b.matchScore - a.matchScore);
-    }
-    return list;
-  }, [keyword, heroLocation, industry, salaryFilter, selectedWorkTypes, quickTag, sortBy]);
+    if (location.trim()) sp.set("loc", location.trim());
+    const qs = sp.toString();
+    router.push(qs ? `/jobs?${qs}` : "/jobs");
+  };
 
-  const isFiltering =
-    keyword.trim() !== "" ||
-    heroLocation !== "Tất cả địa điểm" ||
-    industry !== "Tất cả ngành nghề" ||
-    salaryFilter !== "Tất cả mức lương" ||
-    selectedWorkTypes.length > 0 ||
-    quickTag !== "all";
+  const pickSuggestion = (term) => {
+    setKeyword(term);
+    setSuggestOpen(false);
+    setActiveSuggestIdx(-1);
+    setRecentSearches(saveRecentSearch(term));
+    const sp = new URLSearchParams({ q: term });
+    if (location.trim()) sp.set("loc", location.trim());
+    router.push(`/jobs?${sp.toString()}`);
+  };
 
-  const displayedTotal = isFiltering ? filteredJobs.length : 156;
+  const handleSearchKeyDown = (e) => {
+    if (!suggestOpen || suggestions.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveSuggestIdx((i) => (i + 1) % suggestions.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveSuggestIdx((i) => (i <= 0 ? suggestions.length - 1 : i - 1));
+    } else if (e.key === "Enter" && activeSuggestIdx >= 0 && suggestions[activeSuggestIdx]) {
+      e.preventDefault();
+      pickSuggestion(suggestions[activeSuggestIdx]);
+    }
+  };
 
   return (
     <main className="flex-1 bg-canvas">
-      {/* ==================== HERO BANNER MATCHING MOCKUP ==================== */}
-      <section className="relative overflow-hidden border-b border-brand-blue-border/70 bg-gradient-to-r from-[#EBF6FC] via-[#E4F3FB] to-[#D4ECF9]">
-        {/* Generated Mascot & Campus Artwork Background */}
-        <div className="pointer-events-none absolute inset-0 mx-auto max-w-[1440px]">
-          <Image
-            src="/images/hero-banner-bg.jpg"
-            alt="Trợ lý AI sinh viên Tìm Việc Nhanh"
-            fill
-            priority
-            sizes="100vw"
-            className="object-cover object-[72%_center] opacity-95 lg:object-[64%_center]"
-          />
-          {/* Left soft readability gradient */}
-          <div className="absolute inset-0 bg-gradient-to-r from-[#EFF8FD] via-[#EFF8FD]/90 via-42% to-transparent" />
-        </div>
+      {/* ==================== INTERACTIVE CAREER HERO WITH SEAMLESS AI MASCOT ==================== */}
+      <section className="relative z-10 overflow-x-clip bg-gradient-to-b from-[#F2F9FF] via-[#ECF6FD] via-60% to-[#F8FAFC]">
+        <CareerHeroBackdrop paused={heroMotionPaused} />
 
-        <div className="relative mx-auto max-w-[1320px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
-          <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
-            {/* LEFT HERO COPY + SEARCH PILL (7 cols) */}
-            <div className="lg:col-span-6 xl:col-span-6">
-              {/* Big Title: TÌM VIỆC NHANH + red sparklines */}
-              <div className="flex items-start gap-2">
-                <h1 className="text-4xl font-black uppercase tracking-tight sm:text-5xl lg:text-[52px] lg:leading-[1.06]">
-                  <span className="text-[#0F2540]">TÌM VIỆC </span>
-                  <span className="text-brand-red">NHANH</span>
-                </h1>
-                {/* 3 Red Burst Lines matching mockup */}
-                <svg
-                  viewBox="0 0 32 38"
-                  className="-mt-1 h-9 w-8 shrink-0 text-brand-red"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <path d="M4 10L16 3" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" />
-                  <path d="M7 19L24 16" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" />
-                  <path d="M5 29L18 33" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" />
-                </svg>
+        <div className="relative mx-auto max-w-[1320px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-10">
+          <div className="grid grid-cols-1 items-center gap-7 lg:grid-cols-12 lg:gap-10">
+            {/* LEFT (~58%): Headline + Search Bar + Quick Search */}
+            <div className="tvn-fade-up lg:col-span-7">
+              <div className="inline-flex items-center gap-2 rounded-full border border-sky-200/90 bg-white/95 px-3.5 py-1 text-xs font-bold text-[#0369A1] shadow-2xs">
+                <span className="size-1.5 rounded-full bg-[#0284C7]" aria-hidden="true" />
+                <span>
+                  {totalJobs != null
+                    ? `${totalJobs.toLocaleString("vi-VN")} vị trí đang mở trên hệ thống`
+                    : "Nền tảng tuyển dụng & hồ sơ nghề nghiệp tích hợp AI"}
+                </span>
               </div>
 
-              <p className="mt-2.5 text-lg font-extrabold text-[#12263F] sm:text-xl">
-                Trợ lý nghề nghiệp AI toàn diện cho sinh viên
-              </p>
-              <p className="mt-1.5 max-w-xl text-sm leading-6 font-medium text-[#3C5571]">
-                Phân tích CV, đối sánh việc làm có giải thích, luyện phỏng vấn theo JD
-                và kết nối doanh nghiệp hai chiều an toàn.
+              <h1
+                className="mt-3 font-black tracking-tight text-[#0F172A]"
+                style={{ fontSize: "clamp(1.85rem, 3.6vw, 3.1rem)", lineHeight: 1.12 }}
+              >
+                <span className="block">Tìm đúng việc.</span>{" "}
+                <span className="block text-[#0284C7]">Mở lối tương lai.</span>
+              </h1>
+
+              <p className="mt-3 max-w-xl text-sm font-medium leading-6 text-slate-600 sm:text-[15px]">
+                Khám phá cơ hội nghề nghiệp, xây dựng CV chuyên nghiệp và tự tin ứng tuyển cùng trợ lý AI.
               </p>
 
-              {/* Pill Search Bar matching mockup */}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  document
-                    .getElementById("job-results")
-                    ?.scrollIntoView({ behavior: "smooth", block: "start" });
-                }}
-                className="mt-5 flex flex-col gap-2 rounded-3xl border border-white/90 bg-surface p-1.5 shadow-lg shadow-brand-blue/15 sm:flex-row sm:items-center sm:rounded-full"
-              >
-                <div className="flex flex-1 items-center gap-2.5 px-3.5 py-2">
-                  <SearchIcon className="h-4 w-4 shrink-0 text-ink-muted" />
-                  <input
-                    type="text"
-                    value={keyword}
-                    onChange={(e) => setKeyword(e.target.value)}
-                    placeholder="Tìm kiếm việc làm, kỹ năng, ngành nghề..."
-                    className="w-full bg-transparent text-sm font-medium text-ink placeholder:text-ink-muted outline-none"
-                  />
-                </div>
-
-                <div className="hidden h-6 w-px bg-line sm:block" />
-
-                <div className="flex items-center gap-2 px-3.5 py-2 sm:w-44">
-                  <MapPinIcon className="h-4 w-4 shrink-0 text-ink-secondary" />
-                  <select
-                    value={heroLocation}
-                    onChange={(e) => setHeroLocation(e.target.value)}
-                    aria-label="Chọn địa điểm"
-                    className="w-full bg-transparent text-sm font-semibold text-ink outline-none cursor-pointer"
-                  >
-                    <option value="Tất cả địa điểm">Chọn địa điểm</option>
-                    {LOCATION_OPTIONS.filter((l) => l !== "Tất cả địa điểm").map((loc) => (
-                      <option key={loc} value={loc}>
-                        {loc}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <button
-                  type="submit"
-                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-brand-red px-6 py-2.5 text-sm font-bold text-white shadow-md shadow-brand-red/30 transition-all hover:bg-brand-red-hover active:scale-[0.98] cursor-pointer"
+              {/* Prominent Search Bar with Recent Searches & Live Suggestions */}
+              <div ref={searchBoxRef} className="relative mt-5">
+                <form
+                  onSubmit={handleSearch}
+                  className="flex flex-col gap-1.5 rounded-2xl border border-slate-200/95 bg-white p-1.5 shadow-lg shadow-slate-900/5 transition-[border-color,box-shadow] duration-200 focus-within:border-[#0284C7] focus-within:ring-4 focus-within:ring-[#0284C7]/15 sm:flex-row sm:items-center sm:rounded-full"
                 >
-                  <SearchIcon className="h-4 w-4" />
-                  Tìm kiếm
-                </button>
-              </form>
-
-              {/* Quick Filter Chips matching mockup */}
-              <div className="mt-3.5 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setQuickTag(quickTag === "hot" ? "all" : "hot")}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold shadow-2xs transition-all cursor-pointer ${
-                    quickTag === "hot"
-                      ? "bg-brand-red text-white"
-                      : "border border-white bg-surface/95 text-[#1B314B] hover:border-brand-red-border hover:text-brand-red"
-                  }`}
-                >
-                  <FlameIcon className={`h-3.5 w-3.5 ${quickTag === "hot" ? "text-white" : "text-brand-red"}`} />
-                  Việc làm hot
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setQuickTag(quickTag === "intern" ? "all" : "intern")}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold shadow-2xs transition-all cursor-pointer ${
-                    quickTag === "intern"
-                      ? "bg-brand-blue text-white"
-                      : "border border-white bg-surface/95 text-[#1B314B] hover:border-brand-blue-border hover:text-brand-blue-dark"
-                  }`}
-                >
-                  <GradCapIcon className={`h-3.5 w-3.5 ${quickTag === "intern" ? "text-white" : "text-brand-blue"}`} />
-                  Thực tập sinh
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setQuickTag(quickTag === "it" ? "all" : "it")}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold shadow-2xs transition-all cursor-pointer ${
-                    quickTag === "it"
-                      ? "bg-brand-blue text-white"
-                      : "border border-white bg-surface/95 text-[#1B314B] hover:border-brand-blue-border hover:text-brand-blue-dark"
-                  }`}
-                >
-                  <LaptopIcon className={`h-3.5 w-3.5 ${quickTag === "it" ? "text-white" : "text-brand-blue"}`} />
-                  CNTT
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setQuickTag(quickTag === "marketing" ? "all" : "marketing")}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold shadow-2xs transition-all cursor-pointer ${
-                    quickTag === "marketing"
-                      ? "bg-brand-blue text-white"
-                      : "border border-white bg-surface/95 text-[#1B314B] hover:border-brand-blue-border hover:text-brand-blue-dark"
-                  }`}
-                >
-                  <ChartBarIcon className={`h-3.5 w-3.5 ${quickTag === "marketing" ? "text-white" : "text-brand-blue"}`} />
-                  Marketing
-                </button>
-
-                <Link
-                  href="/jobs"
-                  className="inline-flex items-center gap-1 rounded-full border border-white bg-surface/95 px-3.5 py-1.5 text-xs font-bold text-[#1B314B] shadow-2xs transition-colors hover:border-brand-blue-border hover:text-brand-blue-dark"
-                >
-                  + Xem thêm
-                </Link>
-              </div>
-            </div>
-
-            {/* CENTER MASCOT SPEECH BUBBLE SPACE (3 cols on lg) */}
-            <div className="hidden lg:flex lg:col-span-3 flex-col items-start justify-start self-start pt-1">
-              <div className="relative max-w-[235px] rounded-2xl border border-white bg-surface/95 px-4 py-3 text-center shadow-lg shadow-brand-blue/15">
-                <p className="text-xs font-bold leading-5 text-[#16304E]">
-                  Để mình phân tích CV và gợi ý công việc phù hợp nhất cho bạn nhé!
-                </p>
-                {/* Speech bubble tail */}
-                <span className="absolute -bottom-2 right-8 h-4 w-4 rotate-45 border-b border-r border-white bg-surface/95" />
-              </div>
-            </div>
-
-            {/* FAR-RIGHT FLOATING "TRỢ LÝ AI" CARD (3 cols on lg) */}
-            <div className="lg:col-span-3">
-              <div className="rounded-3xl border border-white bg-surface/92 p-4 shadow-xl shadow-brand-blue/15 backdrop-blur-md">
-                <div className="flex items-center justify-between border-b border-line/70 pb-3">
-                  <div className="flex items-center gap-2">
-                    <SparklesIcon className="h-5 w-5 text-brand-blue" />
-                    <h2 className="text-base font-extrabold text-[#12263F]">Trợ lý AI</h2>
-                  </div>
-                  <span className="rounded-full bg-brand-red px-2.5 py-0.5 text-[11px] font-extrabold text-white">
-                    Mới
-                  </span>
-                </div>
-
-                <div className="mt-3 space-y-2.5">
-                  <Link
-                    href="/ai-studio?tab=cv"
-                    className="group flex items-start gap-3 rounded-2xl p-2 transition-colors hover:bg-brand-blue-soft/70"
-                  >
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-blue-soft text-brand-blue group-hover:bg-brand-blue group-hover:text-white transition-colors">
-                      <FileTextIcon className="h-4 w-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-extrabold text-[#12263F]">
-                        Phân tích CV thông minh
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-ink-secondary">
-                        Nhận xét điểm mạnh, gợi ý cải thiện
-                      </p>
-                    </div>
-                  </Link>
-
-                  <Link
-                    href="/ai-studio?tab=match"
-                    className="group flex items-start gap-3 rounded-2xl p-2 transition-colors hover:bg-brand-blue-soft/70"
-                  >
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-blue-soft text-brand-blue group-hover:bg-brand-blue group-hover:text-white transition-colors">
-                      <BriefcaseIcon className="h-4 w-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-extrabold text-[#12263F]">
-                        Đối sánh việc làm
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-ink-secondary">
-                        Tìm việc phù hợp kèm giải thích
-                      </p>
-                    </div>
-                  </Link>
-
-                  <Link
-                    href="/ai-studio?tab=interview"
-                    className="group flex items-start gap-3 rounded-2xl p-2 transition-colors hover:bg-brand-blue-soft/70"
-                  >
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-blue-soft text-brand-blue group-hover:bg-brand-blue group-hover:text-white transition-colors">
-                      <ChatIcon className="h-4 w-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-extrabold text-[#12263F]">
-                        Luyện phỏng vấn
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-ink-secondary">
-                        Câu hỏi mẫu theo JD
-                      </p>
-                    </div>
-                  </Link>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={openGlobalChat}
-                  className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-full bg-brand-blue py-2.5 text-sm font-bold text-white shadow-md shadow-brand-blue/30 transition-all hover:bg-brand-blue-hover active:scale-[0.98] cursor-pointer"
-                >
-                  <ChatIcon className="h-4 w-4" />
-                  Chat ngay
-                  <ArrowRightIcon className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ==================== MAIN 3-COLUMN WORKSPACE ==================== */}
-      <section
-        id="job-results"
-        className="mx-auto max-w-[1320px] px-4 py-7 sm:px-6 lg:px-8"
-      >
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[245px_minmax(0,1fr)_295px]">
-          {/* COLUMN 1: LEFT FILTER SIDEBAR */}
-          <aside className="rounded-3xl border border-line bg-surface p-5 shadow-xs">
-            <div className="flex items-center gap-2 border-b border-line pb-3.5">
-              <FunnelIcon className="h-5 w-5 text-brand-blue" />
-              <h2 className="text-base font-extrabold text-[#12263F]">
-                Bộ lọc tìm kiếm
-              </h2>
-            </div>
-
-            <div className="mt-4 space-y-4">
-              {/* Industry */}
-              <div>
-                <label className="flex items-center gap-1.5 text-xs font-bold text-[#1B314B]">
-                  <BriefcaseIcon className="h-3.5 w-3.5 text-ink-secondary" />
-                  Ngành nghề
-                </label>
-                <div className="relative mt-1.5">
-                  <select
-                    value={industry}
-                    onChange={(e) => setIndustry(e.target.value)}
-                    className="w-full appearance-none rounded-xl border border-line bg-canvas px-3.5 py-2.5 pr-8 text-xs font-semibold text-ink outline-none focus:border-brand-blue focus:bg-surface cursor-pointer"
-                  >
-                    <option value="Tất cả ngành nghề">Tất cả ngành nghề</option>
-                    {INDUSTRY_OPTIONS.filter((c) => c !== "Tất cả ngành").map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDownIcon className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-                </div>
-              </div>
-
-              {/* Location */}
-              <div>
-                <label className="flex items-center gap-1.5 text-xs font-bold text-[#1B314B]">
-                  <MapPinIcon className="h-3.5 w-3.5 text-brand-red" />
-                  Địa điểm
-                </label>
-                <div className="relative mt-1.5">
-                  <select
-                    value={heroLocation}
-                    onChange={(e) => setHeroLocation(e.target.value)}
-                    className="w-full appearance-none rounded-xl border border-line bg-canvas px-3.5 py-2.5 pr-8 text-xs font-semibold text-ink outline-none focus:border-brand-blue focus:bg-surface cursor-pointer"
-                  >
-                    {LOCATION_OPTIONS.map((loc) => (
-                      <option key={loc} value={loc}>
-                        {loc}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDownIcon className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-                </div>
-              </div>
-
-              {/* Salary */}
-              <div>
-                <label className="flex items-center gap-1.5 text-xs font-bold text-[#1B314B]">
-                  <DollarIcon className="h-3.5 w-3.5 text-brand-blue" />
-                  Mức lương
-                </label>
-                <div className="relative mt-1.5">
-                  <select
-                    value={salaryFilter}
-                    onChange={(e) => setSalaryFilter(e.target.value)}
-                    className="w-full appearance-none rounded-xl border border-line bg-canvas px-3.5 py-2.5 pr-8 text-xs font-semibold text-ink outline-none focus:border-brand-blue focus:bg-surface cursor-pointer"
-                  >
-                    <option value="Tất cả mức lương">Tất cả mức lương</option>
-                    {SALARY_OPTIONS.filter((s) => s.value !== "all").map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDownIcon className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-                </div>
-              </div>
-
-              {/* Work Type Checkboxes */}
-              <div>
-                <p className="flex items-center gap-1.5 text-xs font-bold text-[#1B314B]">
-                  <BriefcaseIcon className="h-3.5 w-3.5 text-ink-secondary" />
-                  Hình thức làm việc
-                </p>
-                <div className="mt-2.5 space-y-2">
-                  {WORK_TYPES.map((type) => (
-                    <label
-                      key={type}
-                      className="flex cursor-pointer items-center gap-2.5 text-xs font-semibold text-ink-secondary hover:text-ink"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedWorkTypes.includes(type)}
-                        onChange={() => toggleWorkType(type)}
-                        className="h-4 w-4 rounded border-line accent-brand-blue cursor-pointer"
-                      />
-                      <span>{type}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              {/* Reset Button */}
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-brand-blue py-2.5 text-xs font-bold text-white shadow-sm shadow-brand-blue/25 transition-colors hover:bg-brand-blue-hover cursor-pointer"
-              >
-                <RefreshIcon className="h-3.5 w-3.5" />
-                Đặt lại
-              </button>
-            </div>
-          </aside>
-
-          {/* COLUMN 2: CENTER SEARCH RESULTS LIST */}
-          <div className="min-w-0">
-            {/* Header Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
-              <div className="flex items-center gap-2.5">
-                <BriefcaseFilledIcon className="h-5 w-5 text-brand-red" />
-                <h2 className="text-lg font-extrabold text-[#12263F]">
-                  Kết quả tìm kiếm{" "}
-                  <span className="font-extrabold">
-                    (<span className="text-brand-red">{displayedTotal}</span> việc làm)
-                  </span>
-                </h2>
-              </div>
-
-              <div className="relative">
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
-                  aria-label="Sắp xếp kết quả"
-                  className="appearance-none rounded-full border border-line bg-surface py-1.5 pl-4 pr-9 text-xs font-semibold text-[#1B314B] shadow-2xs outline-none focus:border-brand-blue cursor-pointer"
-                >
-                  {SORT_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      Sắp xếp: {opt.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDownIcon className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
-              </div>
-            </div>
-
-            {/* Job Cards List matching Mockup Horizontal Cards */}
-            {filteredJobs.length === 0 ? (
-              <div className="rounded-3xl border border-line bg-surface p-10 text-center">
-                <p className="text-base font-extrabold text-ink">
-                  Không có việc làm phù hợp bộ lọc hiện tại
-                </p>
-                <p className="mt-1 text-xs text-ink-secondary">
-                  Hãy bấm Đặt lại để xem toàn bộ việc làm gợi ý từ AI nhé!
-                </p>
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="mt-4 rounded-full bg-brand-blue px-5 py-2 text-xs font-bold text-white hover:bg-brand-blue-hover cursor-pointer"
-                >
-                  Đặt lại bộ lọc
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-3.5">
-                {filteredJobs.map((job) => {
-                  const isSaved = savedIds.includes(job.id);
-                  return (
-                    <article
-                      key={job.id}
-                      className="card-surface card-surface-hover rounded-2xl p-4 sm:p-5"
-                    >
-                      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                        {/* Left Logo + Info */}
-                        <div className="flex items-start gap-4 min-w-0">
-                          <CompanyLogo brand={job.companyBrand} code={job.companyCode} />
-
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Link
-                                href={`/jobs?q=${encodeURIComponent(job.title)}`}
-                                className="text-base font-extrabold text-[#12263F] hover:text-brand-blue transition-colors"
-                              >
-                                {job.title}
-                              </Link>
-                              <span className="rounded-full bg-brand-blue-soft px-2 py-0.5 font-mono text-[10px] font-bold text-brand-blue-dark">
-                                AI {job.matchScore}%
-                              </span>
-                            </div>
-
-                            <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-ink-secondary">
-                              <span>{job.company}</span>
-                              {job.riskLevel === "LOW" ? (
-                                <span className="inline-flex items-center gap-0.5 rounded-full bg-[#E8F8F0] px-2 py-0.5 text-[10px] font-bold text-[#168A5C]">
-                                  <ShieldCheckIcon className="h-3 w-3" />
-                                  An toàn
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 border border-amber-200">
-                                  Cần kiểm chứng
-                                </span>
-                              )}
-                            </p>
-
-                            {/* Inline meta row */}
-                            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-medium text-[#3C5571]">
-                              <span className="inline-flex items-center gap-1">
-                                <MapPinIcon className="h-3.5 w-3.5 text-ink-muted" />
-                                {job.location}
-                              </span>
-                              <span className="inline-flex items-center gap-1 font-bold text-[#12263F]">
-                                <DollarIcon className="h-3.5 w-3.5 text-brand-blue" />
-                                {job.salary}
-                              </span>
-                              <span className="inline-flex items-center gap-1">
-                                <BriefcaseIcon className="h-3.5 w-3.5 text-ink-muted" />
-                                {job.workType}
-                              </span>
-                            </div>
-
-                            {/* Skill chips */}
-                            <div className="mt-2.5 flex flex-wrap gap-1.5">
-                              {job.skills.map((skill) => (
-                                <span
-                                  key={skill}
-                                  className="rounded-full bg-brand-blue-soft px-2.5 py-0.5 text-[11px] font-semibold text-brand-blue-dark"
-                                >
-                                  {skill}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Right Column: Badge + Apply Red Pill + Heart */}
-                        <div className="flex flex-row items-center justify-between gap-3 border-t border-line/70 pt-3 sm:flex-col sm:items-end sm:justify-between sm:self-stretch sm:border-t-0 sm:pt-0">
-                          {/* Top Badge matching mockup */}
-                          <div className="flex items-center gap-1.5">
-                            {job.badgeType === "hot" && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-brand-red-soft px-3 py-1 text-xs font-extrabold text-brand-red border border-brand-red-border/60">
-                                <FlameIcon className="h-3.5 w-3.5" />
-                                {job.badgeLabel}
-                              </span>
-                            )}
-                            {job.badgeType === "new" && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F8F0] px-3 py-1 text-xs font-extrabold text-[#168A5C] border border-[#BEEAD4]">
-                                <StarIcon className="h-3.5 w-3.5" />
-                                {job.badgeLabel}
-                              </span>
-                            )}
-                            {job.badgeType === "top" && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-brand-blue-soft px-3 py-1 text-xs font-extrabold text-brand-blue-dark border border-brand-blue-border">
-                                <CrownIcon className="h-3.5 w-3.5 text-[#F59E0B]" />
-                                {job.badgeLabel}
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Bottom CTA + Save Heart */}
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setApplyingJob(job)}
-                              className="inline-flex items-center gap-1.5 rounded-full bg-brand-red px-4 py-2 text-xs font-bold text-white shadow-sm shadow-brand-red/25 transition-all hover:bg-brand-red-hover active:scale-[0.98] cursor-pointer"
-                            >
-                              Ứng tuyển ngay
-                              <ArrowRightIcon className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => toggleSave(job.id)}
-                              aria-label={isSaved ? "Bỏ lưu việc làm" : "Lưu việc làm"}
-                              className={`flex h-8 w-8 items-center justify-center rounded-full border transition-colors cursor-pointer ${
-                                isSaved
-                                  ? "border-brand-red-border bg-brand-red-soft text-brand-red"
-                                  : "border-line bg-canvas text-ink-muted hover:border-brand-red-border hover:text-brand-red"
-                              }`}
-                            >
-                              <HeartIcon filled={isSaved} className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* COLUMN 3: RIGHT SIDEBAR (Việc làm nổi bật + Hỗ trợ 24/7) */}
-          <aside className="space-y-5">
-            {/* Featured Jobs Promo Card */}
-            <div className="rounded-3xl border border-line bg-surface p-4 shadow-xs">
-              <div className="flex items-center justify-between pb-3">
-                <div className="flex items-center gap-1.5">
-                  <StarIcon className="h-4 w-4 text-[#F59E0B]" />
-                  <h2 className="text-sm font-extrabold text-[#12263F]">
-                    Việc làm nổi bật
-                  </h2>
-                </div>
-                <Link
-                  href="/jobs"
-                  className="inline-flex items-center gap-1 text-xs font-bold text-brand-blue hover:underline"
-                >
-                  Xem tất cả
-                  <ArrowRightIcon className="h-3 w-3" />
-                </Link>
-              </div>
-
-              {/* Split Banner with Office Building Photo */}
-              <div className="relative overflow-hidden rounded-2xl border border-brand-blue-border/70 bg-gradient-to-br from-[#DDF1FB] via-[#EDF7FD] to-[#F8FAFC]">
-                <div className="grid grid-cols-12 items-stretch">
-                  <div className="relative col-span-5 min-h-[155px]">
-                    <Image
-                      src="/images/office-building.jpg"
-                      alt="Văn phòng công nghệ đối tác Tìm Việc Nhanh"
-                      fill
-                      sizes="160px"
-                      className="object-cover"
+                  <div className="flex flex-1 items-center gap-2.5 px-3.5 py-2">
+                    <Search className="size-4 shrink-0 text-[#0284C7]" aria-hidden="true" />
+                    <input
+                      type="search"
+                      value={keyword}
+                      onFocus={() => setSuggestOpen(true)}
+                      onKeyDown={handleSearchKeyDown}
+                      onChange={(e) => {
+                        setKeyword(e.target.value);
+                        setActiveSuggestIdx(-1);
+                        setSuggestOpen(true);
+                      }}
+                      placeholder="Vị trí ứng tuyển, kỹ năng hoặc công ty..."
+                      aria-label="Tìm kiếm việc làm"
+                      className="w-full bg-transparent text-sm font-medium text-ink placeholder:text-ink-muted outline-none"
                     />
                   </div>
-                  <div className="col-span-7 flex flex-col justify-between p-3.5">
-                    <div>
-                      <p className="text-[13px] font-extrabold leading-snug text-[#12263F]">
-                        Cơ hội nghề nghiệp cùng{" "}
-                        <span>Tìm Việc</span>{" "}
-                        <span className="text-brand-red">Nhanh</span>
-                      </p>
-                      <p className="mt-1 text-[11px] font-medium leading-4 text-ink-secondary">
-                        Gia nhập đội ngũ công nghệ hàng đầu!
-                      </p>
-                    </div>
-                    <Link
-                      href="/jobs"
-                      className="mt-3 inline-flex w-fit items-center gap-1 rounded-full border border-line bg-surface px-3 py-1.5 text-[11px] font-extrabold text-[#12263F] shadow-2xs transition-colors hover:border-brand-blue hover:text-brand-blue-dark"
-                    >
-                      Khám phá ngay
-                      <ArrowRightIcon className="h-3 w-3" />
-                    </Link>
+
+                  <div className="hidden h-6 w-px bg-slate-200 sm:block" />
+
+                  <div className="flex items-center gap-2 border-t border-slate-100 px-3.5 py-2 sm:w-44 sm:border-t-0">
+                    <MapPin className="size-4 shrink-0 text-slate-400" aria-hidden="true" />
+                    <input
+                      type="text"
+                      value={location}
+                      onChange={(e) => setLocation(e.target.value)}
+                      placeholder="Địa điểm"
+                      aria-label="Địa điểm"
+                      className="w-full bg-transparent text-sm font-semibold text-ink placeholder:text-ink-muted outline-none"
+                    />
                   </div>
+
+                  <button
+                    type="submit"
+                    className="group inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0284C7] px-6 py-2.5 text-sm font-bold text-white shadow-sm shadow-[#0284C7]/25 transition-[background-color,transform,box-shadow] duration-150 hover:bg-[#0369A1] hover:shadow-md active:scale-[0.98] sm:rounded-full cursor-pointer"
+                  >
+                    <Search className="size-4 transition-transform duration-150 group-hover:scale-110" aria-hidden="true" />
+                    <span>Tìm việc</span>
+                  </button>
+                </form>
+
+                {suggestOpen && (recentSearches.length > 0 || suggestions.length > 0) && (
+                  <div
+                    role="listbox"
+                    aria-label="Gợi ý vị trí và tìm kiếm gần đây"
+                    className="tvn-dropdown-in absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-white py-1.5 shadow-xl shadow-slate-900/10"
+                  >
+                    {recentSearches.length > 0 && !keyword.trim() && (
+                      <div className="border-b border-slate-100 pb-1.5 mb-1">
+                        <div className="flex items-center justify-between px-4 py-1">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            Tìm kiếm gần đây
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setRecentSearches(clearRecentSearches())}
+                            className="text-[11px] font-semibold text-slate-500 hover:text-[#EB2F33] cursor-pointer"
+                          >
+                            Xóa lịch sử
+                          </button>
+                        </div>
+                        {recentSearches.map((term) => (
+                          <div key={term} className="flex items-center justify-between px-4 py-1.5 hover:bg-slate-50">
+                            <button
+                              type="button"
+                              onClick={() => pickSuggestion(term)}
+                              className="flex min-w-0 flex-1 items-center gap-2.5 text-left text-sm font-medium text-slate-700 cursor-pointer"
+                            >
+                              <Clock className="size-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                              <span className="truncate">{term}</span>
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Xóa ${term} khỏi lịch sử`}
+                              onClick={() => setRecentSearches(removeRecentSearch(term))}
+                              className="ml-2 rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 cursor-pointer"
+                            >
+                              <X className="size-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {suggestions.length > 0 && (
+                      <>
+                        <p className="px-4 py-1 text-[11px] font-bold uppercase tracking-wider text-[#1A73A8]">
+                          Vị trí đang tuyển trong hệ thống
+                        </p>
+                        {suggestions.map((title, idx) => (
+                          <button
+                            key={title}
+                            type="button"
+                            role="option"
+                            aria-selected={idx === activeSuggestIdx || keyword === title}
+                            onClick={() => pickSuggestion(title)}
+                            className={`flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm font-medium transition-colors duration-150 cursor-pointer ${
+                              idx === activeSuggestIdx
+                                ? "bg-sky-50 text-[#12263F]"
+                                : "text-slate-700 hover:bg-sky-50 hover:text-[#12263F]"
+                            }`}
+                          >
+                            <Search className="size-3.5 shrink-0 text-[#329DD2]" aria-hidden="true" />
+                            <span className="truncate">{title}</span>
+                          </button>
+                        ))}
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {session?.role === "CANDIDATE" && (
+                <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-sky-200/80 bg-white/90 px-3.5 py-2.5 text-xs shadow-2xs">
+                  <span className="font-semibold text-[#12263F]">Không gian của bạn:</span>
+                  <Link href="/saved" className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 font-semibold text-[#1A73A8] hover:bg-sky-100">
+                    <Bookmark className="size-3.5" aria-hidden="true" />
+                    Đã lưu ({Array.isArray(savedJobIds) ? savedJobIds.length : 0})
+                  </Link>
+                  <Link href="/my-jobs" className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-200">
+                    <Briefcase className="size-3.5" aria-hidden="true" />
+                    Ứng tuyển ({Array.isArray(applications) ? applications.length : 0})
+                  </Link>
+                  <Link href="/profile" className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-200">
+                    <UserCheck className="size-3.5" aria-hidden="true" />
+                    Hồ sơ cá nhân
+                  </Link>
+                  <Link href="/cv-templates/builder" className="inline-flex items-center gap-1 rounded-full bg-[#329DD2]/10 px-2.5 py-1 font-semibold text-[#1A73A8] hover:bg-[#329DD2]/20">
+                    <FileText className="size-3.5" aria-hidden="true" />
+                    Tiếp tục tạo CV
+                  </Link>
                 </div>
+              )}
+
+              {/* Quick Search — clean wrapping chips, zero ugly mobile scrollbar */}
+              <div className="mt-4 flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <span className="mr-1 text-xs font-semibold text-slate-500">Khám phá nhanh:</span>
+                {QUICK_TAGS.map((item) => (
+                  <Link
+                    key={item.label}
+                    href={item.href}
+                    className="inline-flex items-center rounded-full border border-slate-200/90 bg-white/95 px-3 py-1 text-xs font-semibold text-slate-700 transition-[background-color,color,border-color] duration-150 hover:border-[#0284C7] hover:bg-sky-50 hover:text-[#0369A1]"
+                  >
+                    {item.label}
+                  </Link>
+                ))}
               </div>
             </div>
 
-            {/* 24/7 AI Support Card matching mockup */}
-            <div className="relative overflow-hidden rounded-3xl border border-brand-blue-border bg-gradient-to-br from-[#EBF6FC] via-[#F2F9FE] to-[#D9EFFB] p-5 shadow-xs">
-              <div className="relative z-10 max-w-[66%]">
-                <div className="flex items-center gap-2">
-                  <HeadphonesIcon className="h-5 w-5 text-brand-blue" />
-                  <h2 className="text-base font-extrabold text-[#12263F]">Hỗ trợ 24/7</h2>
-                </div>
-                <p className="mt-2 text-xs font-medium leading-5 text-[#344E6B]">
-                  Bạn cần hỗ trợ? Chat ngay với trợ lý AI của Tìm Việc Nhanh!
-                </p>
-                <button
-                  type="button"
-                  onClick={openGlobalChat}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-brand-blue px-4 py-2 text-xs font-bold text-white shadow-md shadow-brand-blue/25 transition-all hover:bg-brand-blue-hover cursor-pointer"
-                >
-                  Bắt đầu chat
-                  <ArrowRightIcon className="h-3.5 w-3.5" />
-                </button>
-              </div>
-
-              {/* Peeking Support Bot Illustration */}
-              <div className="pointer-events-none absolute -bottom-1 -right-2 h-32 w-32">
-                <Image
-                  src="/images/support-bot.jpg"
-                  alt="Trợ lý AI hỗ trợ 24/7"
-                  fill
-                  sizes="128px"
-                  className="object-contain object-bottom mix-blend-multiply"
-                />
-              </div>
-            </div>
-          </aside>
-        </div>
-
-        {/* ==================== BOTTOM 4-PILLAR TRUST BAR ==================== */}
-        <div className="mt-8 rounded-3xl border border-line bg-surface px-5 py-4 shadow-xs">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-line">
-            <div className="flex items-center gap-3 lg:pr-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#E8F8F3] text-[#169C72]">
-                <ShieldCheckIcon className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-xs font-extrabold text-[#12263F]">An toàn & Bảo mật</p>
-                <p className="mt-0.5 text-[11px] text-ink-secondary">
-                  Thông tin của bạn luôn được bảo vệ
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 lg:px-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-red-soft text-brand-red">
-                <BoltIcon className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-xs font-extrabold text-[#12263F]">Kết nối nhanh chóng</p>
-                <p className="mt-0.5 text-[11px] text-ink-secondary">
-                  Giữa ứng viên và nhà tuyển dụng
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 lg:px-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-blue-soft text-brand-blue">
-                <BulbIcon className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-xs font-extrabold text-[#12263F]">Cá nhân hóa thông minh</p>
-                <p className="mt-0.5 text-[11px] text-ink-secondary">
-                  Gợi ý việc làm phù hợp với bạn
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 lg:pl-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-blue-soft text-brand-blue-dark">
-                <TargetIcon className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-xs font-extrabold text-[#12263F]">Đồng hành cùng bạn</p>
-                <p className="mt-0.5 text-[11px] text-ink-secondary">
-                  Trên hành trình phát triển sự nghiệp
-                </p>
-              </div>
+            {/* RIGHT (~42%, Desktop): Floating Core-Value Overlay over Seamless Mascot */}
+            <div className="hidden lg:col-span-5 lg:block">
+              <CareerHeroVisual onPauseChange={setHeroMotionPaused} />
             </div>
           </div>
         </div>
       </section>
 
-      <ApplyModal job={applyingJob} onClose={() => setApplyingJob(null)} />
+      {/* ==================== LATEST REAL DB JOBS ==================== */}
+      <section className="mx-auto max-w-[1320px] px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-brand-blue-dark">
+              <span className="h-2 w-2 rounded-full bg-brand-red" />
+              Cơ hội việc làm thực tế
+            </span>
+            <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#12263F]">
+              Việc làm mới nhất
+            </h2>
+          </div>
+          <Link
+            href="/jobs"
+            className="group inline-flex items-center gap-1.5 rounded-full border border-brand-blue-border bg-brand-blue-soft/60 px-4 py-2 text-xs font-bold text-brand-blue-dark transition-[background-color,color,transform] duration-150 hover:bg-brand-blue hover:text-white active:scale-[0.98]"
+          >
+            Xem tất cả {totalJobs != null ? `(${totalJobs} vị trí)` : ""}
+            <ArrowRight className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
+          </Link>
+        </div>
+
+        {loading ? (
+          <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div key={idx} className="h-44 animate-pulse rounded-2xl border border-line bg-white" />
+            ))}
+          </div>
+        ) : (
+          <div className="tvn-stagger mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {jobs.slice(0, 6).map((job) => (
+              <article
+                key={job.id}
+                className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-line bg-white p-5 shadow-xs transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-1 hover:border-brand-blue hover:shadow-md hover:shadow-brand-blue/10 motion-reduce:hover:translate-y-0"
+              >
+                <div className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
+                <div>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-blue-soft text-xs font-extrabold text-brand-blue-dark ring-1 ring-brand-blue-border">
+                        {companyInitials(job.companyName)}
+                      </div>
+                      <div className="min-w-0">
+                        <Link
+                          href={`/jobs/${job.slug}`}
+                          className="line-clamp-2 text-sm font-extrabold text-[#12263F] transition-colors group-hover:text-brand-blue-dark"
+                        >
+                          {job.title}
+                        </Link>
+                        <p className="mt-0.5 truncate text-xs font-semibold text-ink-secondary">{job.companyName}</p>
+                      </div>
+                    </div>
+                    <JobBookmark job={job} />
+                  </div>
+
+                  <div className="mt-3.5 flex flex-wrap gap-1.5 text-[11px] font-semibold text-ink-secondary">
+                    {job.location && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5">
+                        <MapPin className="size-3 text-brand-blue" aria-hidden="true" />
+                        {job.location}
+                      </span>
+                    )}
+                    {job.workType && (
+                      <span className="rounded-md bg-brand-blue-soft/70 px-2 py-0.5 text-brand-blue-dark">
+                        {WORK_TYPES[job.workType] || job.workType}
+                      </span>
+                    )}
+                    {job.level && !(job.workType === "INTERNSHIP" && job.level === "INTERN") && (
+                      <span className="rounded-md bg-slate-100 px-2 py-0.5">
+                        {LEVELS[job.level] || job.level}
+                      </span>
+                    )}
+                    <JobRiskBadge level={job.riskLevel} signals={job.riskSignals} compact />
+                  </div>
+                </div>
+
+                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3.5">
+                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-sky-50/90 px-2.5 py-1 text-xs font-extrabold tabular-nums text-[#0284C7]">
+                    <Wallet className="size-3.5" aria-hidden="true" />
+                    {formatSalary(job)}
+                  </span>
+                  <Link
+                    href={`/jobs/${job.slug}`}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#0369A1] transition-colors group-hover:text-[#0284C7]"
+                  >
+                    Xem chi tiết
+                    <ArrowRight className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* ==================== REAL HIRING COMPANIES ==================== */}
+      {hiringCompanies.length > 0 && (
+        <section className="border-y border-line bg-white">
+          <div className="mx-auto max-w-[1320px] px-4 py-12 sm:px-6 lg:px-8">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-extrabold tracking-tight text-[#12263F] sm:text-2xl">
+                  Doanh nghiệp đang tuyển dụng
+                </h2>
+                <p className="mt-1 text-sm text-ink-secondary">
+                  Khám phá doanh nghiệp đang tuyển dụng và theo dõi trạng thái xác minh minh bạch trên hệ thống.
+                </p>
+              </div>
+              <Link
+                href="/companies"
+                className="group inline-flex items-center gap-1 text-sm font-bold text-brand-blue-dark hover:text-brand-blue"
+              >
+                Xem tất cả doanh nghiệp
+                <ArrowRight className="size-4 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
+              </Link>
+            </div>
+            <div className={`tvn-stagger mt-6 grid grid-cols-1 gap-3.5 sm:grid-cols-2 ${hiringCompanies.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+              {hiringCompanies.map((c) => (
+                <Link
+                  key={c.id || c.name}
+                  href={c.id ? `/companies?company=${c.id}` : "/companies"}
+                  className="group flex items-center gap-3.5 rounded-2xl border border-line bg-canvas/60 p-4 transition-[border-color,background-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-brand-blue hover:bg-white hover:shadow-sm motion-reduce:hover:translate-y-0"
+                >
+                  <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-blue-soft text-xs font-extrabold text-brand-blue-dark ring-1 ring-brand-blue-border">
+                    {companyInitials(c.name)}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-[#12263F] transition-colors group-hover:text-brand-blue-dark">
+                      {c.name}
+                    </p>
+                    <p className="mt-0.5 text-xs font-medium text-ink-secondary">
+                      {c.count} vị trí gần nhất{c.location ? ` · ${c.location}` : ""}
+                    </p>
+                  </div>
+                  <Building2 className="size-4 shrink-0 text-slate-300 transition-colors group-hover:text-brand-blue" aria-hidden="true" />
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* ==================== AI STUDIO & CV BUILDER PRODUCT SHOWCASE ==================== */}
+      <section className="mx-auto max-w-[1320px] px-4 py-12 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {/* AI Studio Card — Lavender Surface + Product UI Visual Mockup */}
+          <div className="flex flex-col justify-between overflow-hidden rounded-2xl border border-violet-200/90 bg-gradient-to-br from-[#F5F3FF] via-white to-[#EDE9FE]/70 p-6 shadow-xs transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-7 motion-reduce:hover:translate-y-0">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-800">
+                <Sparkles className="size-3.5" aria-hidden="true" />
+                AI Studio cho ứng viên
+              </span>
+              <h2 className="mt-4 text-xl font-extrabold tracking-tight text-[#12263F] sm:text-2xl">
+                Luyện phỏng vấn & tối ưu hồ sơ tự tin hơn
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
+                Nhận gợi ý cải thiện CV sát yêu cầu tuyển dụng và luyện trả lời phỏng vấn trực tiếp bằng văn bản hoặc giọng nói.
+              </p>
+
+              {/* Illustrative Product UI Preview (Voice Waveform + Coaching Hints) */}
+              <div className="mt-5 rounded-xl border border-violet-200/80 bg-white/95 p-4 shadow-xs" aria-hidden="true">
+                <div className="flex items-center justify-between border-b border-violet-100 pb-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="flex size-7 items-center justify-center rounded-lg bg-violet-600 text-white">
+                      <Mic className="size-3.5" />
+                    </span>
+                    <span className="text-xs font-bold text-slate-800">Phỏng vấn mô phỏng theo JD</span>
+                  </div>
+                  <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-700">
+                    Văn bản & Giọng nói
+                  </span>
+                </div>
+                <div className="mt-3 flex items-center gap-1.5 px-1">
+                  {[14, 24, 18, 30, 22, 28, 16, 26, 20, 12, 24, 18, 28, 14].map((h, i) => (
+                    <span
+                      key={i}
+                      style={{ height: `${h}px` }}
+                      className="w-1.5 flex-1 rounded-full bg-gradient-to-t from-violet-500 to-indigo-400 opacity-85"
+                    />
+                  ))}
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2 text-[11px] font-semibold text-slate-600">
+                  <span className="inline-flex items-center gap-1 rounded-md bg-violet-50 px-2 py-1 text-violet-800">
+                    <Target className="size-3" /> Gợi ý kỹ năng còn thiếu
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1">
+                    <CheckCircle2 className="size-3 text-emerald-600" /> Nhận xét cấu trúc câu trả lời
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="mt-6 pt-1">
+              <Link
+                href="/ai-studio"
+                className="group inline-flex items-center gap-2 rounded-full bg-violet-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm shadow-violet-600/25 transition-[background-color,transform] duration-150 hover:bg-violet-700 active:scale-[0.97]"
+              >
+                Khám phá AI Studio
+                <ArrowRight className="size-4 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+
+          {/* CV Builder Card — Ocean Surface + Miniature ATS CV Document Preview */}
+          <div className="flex flex-col justify-between overflow-hidden rounded-2xl border border-brand-blue-border bg-gradient-to-br from-[#EFF8FD] via-white to-[#E0F2FE]/60 p-6 shadow-xs transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-7 motion-reduce:hover:translate-y-0">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-blue-soft px-3 py-1 text-xs font-bold text-brand-blue-dark">
+                <FileText className="size-3.5 text-brand-blue" aria-hidden="true" />
+                Mẫu CV chuẩn ATS
+              </span>
+              <h2 className="mt-4 text-xl font-extrabold tracking-tight text-[#12263F] sm:text-2xl">
+                Tạo CV chuyên nghiệp, sẵn sàng nộp ngay
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
+                Trình bày kinh nghiệm, dự án và kỹ năng mạch lạc theo chuẩn nhà tuyển dụng, xuất PDF sắc nét chỉ với vài bước.
+              </p>
+
+              {/* Layered A4 Document Preview (Visual Depth) */}
+              <div className="relative mt-5 pt-2" aria-hidden="true">
+                <div className="mx-3 h-3 rounded-t-xl border border-b-0 border-sky-200/70 bg-sky-100/50" />
+                <div className="overflow-hidden rounded-xl border border-sky-200/90 bg-white shadow-md shadow-slate-900/5">
+                  <div className="grid grid-cols-12">
+                    {/* Miniature Navy Sidebar */}
+                    <div className="col-span-4 bg-[#12263F] p-3 text-white">
+                      <div className="size-7 rounded-lg bg-[#329DD2]/90" />
+                      <div className="mt-2.5 h-2 w-14 rounded-full bg-white/85" />
+                      <div className="mt-1 h-1.5 w-10 rounded-full bg-sky-300/70" />
+                      <div className="mt-3 space-y-1">
+                        <div className="h-1.5 w-full rounded-full bg-white/25" />
+                        <div className="h-1.5 w-4/5 rounded-full bg-white/25" />
+                        <div className="h-1.5 w-3/4 rounded-full bg-white/25" />
+                      </div>
+                    </div>
+                    {/* Miniature Content Column */}
+                    <div className="col-span-8 p-3.5">
+                      <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                        <div>
+                          <p className="text-xs font-extrabold text-[#12263F]">Mẫu CV Lập trình viên</p>
+                          <p className="text-[10px] text-slate-500">Bố cục 2 cột chuẩn ATS · Xuất PDF</p>
+                        </div>
+                        <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                          Sẵn sàng
+                        </span>
+                      </div>
+                      <div className="mt-2.5 space-y-1.5">
+                        <div className="h-1.5 w-20 rounded-full bg-[#329DD2]/80" />
+                        <div className="h-1.5 w-full rounded-full bg-slate-200" />
+                        <div className="h-1.5 w-11/12 rounded-full bg-slate-200" />
+                        <div className="h-1.5 w-4/5 rounded-full bg-slate-100" />
+                      </div>
+                      <div className="mt-2.5 flex flex-wrap gap-1">
+                        <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[9px] font-bold text-[#1A73A8]">React</span>
+                        <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[9px] font-bold text-[#1A73A8]">Java</span>
+                        <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[9px] font-bold text-[#1A73A8]">SQL</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="mt-6 flex flex-wrap gap-2.5 pt-1">
+              <Link
+                href="/cv-templates/builder?template=modern-developer"
+                className="group inline-flex items-center gap-2 rounded-full bg-brand-blue px-5 py-2.5 text-sm font-bold text-white shadow-sm shadow-brand-blue/25 transition-[background-color,transform] duration-150 hover:bg-brand-blue-hover active:scale-[0.97]"
+              >
+                Tạo CV ngay
+                <ArrowRight className="size-4 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/cv-templates"
+                className="inline-flex items-center gap-1.5 rounded-full border border-brand-blue-border bg-white px-4 py-2.5 text-sm font-bold text-brand-blue-dark transition-colors duration-150 hover:bg-brand-blue-soft"
+              >
+                Xem thư viện mẫu
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
   );
 }

@@ -17,6 +17,8 @@ public interface JobQueryService {
      */
     PageResponse<JobResponse> searchPublishedJobs(JobSearchCriteria criteria);
 
+    PageResponse<JobResponse> searchPublishedJobsByCompany(Long companyId, int page, int size);
+
     /**
      * Xem chi tiết một tin tuyển dụng công khai theo đường dẫn SEO {@code slug}.
      */

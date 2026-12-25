@@ -1,0 +1,25 @@
+family|split|role|req1|req2|pref1|alias1|nearFalse|minMonths
+java-backend|development|Backend Java Developer|Java|Spring Boot|PostgreSQL|SpringBoot|JavaScript|24
+dotnet-backend|development|.NET Backend Engineer|C#|ASP.NET|SQL Server|C Sharp|C++|24
+frontend-react|development|Frontend React Developer|JavaScript|React.js|TypeScript|JS|Java|12
+fullstack-js|development|Fullstack Node/React|Node.js|React.js|Next.js|NodeJS|React Native|24
+mobile-flutter|development|Mobile App Developer|Flutter|Dart|REST API|RESTful API|React Native|12
+devops-cloud|development|DevOps Engineer|Docker|Kubernetes|CI/CD|K8s|C++|24
+qa-automation|development|QA Automation Engineer|Selenium|Java|CI/CD|CICD|JavaScript|12
+data-analyst|development|Data Analyst|SQL|Microsoft Excel|Power BI|MS Excel|MySQL|12
+data-engineer|development|Data Engineer|Python|PostgreSQL|Docker|Postgres|Machine Learning|24
+business-analyst|development|Business Analyst|SQL|BPMN|Microsoft Excel|Excel|MySQL|12
+ui-ux-design|development|UI/UX Designer|Figma|Wireframing|HTML5|Figma|HTML|12
+digital-marketing|development|Digital Marketing Specialist|SEO|Google Ads|Content Marketing|SEO|Sales|12
+b2b-sales|diagnostic|Chuyên viên Kinh doanh B2B|B2B Sales|CRM|Microsoft Excel|Excel|Marketing|12
+accounting-general|diagnostic|Kế toán tổng hợp|Kế toán tổng hợp|Microsoft Excel|MISA|MS Excel|Sales|24
+office-admin|diagnostic|Hành chính văn phòng|Microsoft Excel|Quản lý văn thư|Soạn thảo văn bản|Excel|SQL|6
+customer-support|diagnostic|Chăm sóc khách hàng|Chăm sóc khách hàng|CRM|Microsoft Excel|CSKH|B2B Sales|6
+fresher-backend|final-holdout|Fresher Java Developer|Java|SQL|Spring Boot|Java|JavaScript|0
+intern-frontend|final-holdout|Thực tập sinh Frontend|HTML5|JavaScript|TypeScript|JS|HTML|0
+career-transition-da|final-holdout|Chuyển ngành Data Analyst|SQL|Python|Microsoft Excel|MS Excel|MySQL|12
+cloud-platform-go|final-holdout|Platform Engineer Go|Go|Kubernetes|Docker|Golang|Java|24
+nextjs-web-eng|final-holdout|Next.js Web Engineer|TypeScript|Next.js|React.js|TS|React Native|18
+dotnet-cloud-arch|final-holdout|.NET Cloud Architect|.NET|C#|CI/CD|dotnet|C|36
+hr-talent-ops|final-holdout|Chuyên viên Nhân sự|Tuyển dụng|Microsoft Excel|Chăm sóc khách hàng|CSKH|B2B Sales|12
+ecommerce-ops|final-holdout|Vận hành Thương mại Điện tử|Quản lý sàn TMĐT|Microsoft Excel|Chăm sóc khách hàng|Excel|SQL|12

@@ -4,6 +4,7 @@ import com.timviecnhanh.job.client.dto.CandidateContactDTO;
 import com.timviecnhanh.job.client.dto.CvSummaryDTO;
 import com.timviecnhanh.job.client.dto.DiscoverableCandidateDTO;
 import com.timviecnhanh.job.client.dto.SubscriptionQuotaDTO;
+import com.timviecnhanh.job.client.dto.CvSnapshotDTO;
 
 import java.util.List;
 import java.util.Map;
@@ -33,11 +34,17 @@ public interface ExternalServiceGateway {
     List<DiscoverableCandidateDTO> searchDiscoverableCandidates(
             String position, String location, String workType, String skill, int page, int size);
 
+    com.timviecnhanh.job.client.dto.CandidateDiscoveryPageDTO searchDiscoverableCandidates(
+            String keyword,String position,String location,String workType,String education,
+            Boolean openToWork,String skillId,String sort,int page,int size);
+
     /**
      * Truy xuất thông tin liên hệ thực (PII) của ứng viên từ {@code auth-user-service}.
      * Chỉ được gọi sau khi đã xác minh ứng viên chấp nhận lời mời ({@code ACCEPTED}).
      */
     CandidateContactDTO getCandidateContact(Long candidateUserId);
+
+    Map<Long,String> getCandidateNames(List<Long> candidateUserIds);
 
     /**
      * Lấy thông tin tóm tắt CV từ {@code cv-service}.
@@ -47,4 +54,14 @@ public interface ExternalServiceGateway {
     Map<Long,Long> primaryCvIds(List<Long> userIds);
 
     boolean ownsCv(Long userId, Long cvId);
+
+    CvSnapshotDTO getCvSnapshot(Long cvId, Long candidateUserId, Integer expectedVersion);
+
+    default byte[] downloadCvFile(Long cvId) {
+        return null;
+    }
+
+    default byte[] downloadApplicationPdf(Long cvId, Long candidateUserId) {
+        return null;
+    }
 }

@@ -30,15 +30,43 @@ public class SavedJobService {
 
     @Transactional(readOnly = true)
     public PageResponse<SavedJob> list(long userId, int page, int size) {
+        return list(userId, page, size, null, "newest");
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<SavedJob> list(long userId, int page, int size,
+                                       String keyword, String sort) {
         var pageable = PageRequest.of(PageResponse.sanitizePage(page), PageResponse.sanitizeSize(size));
         var now = Timestamp.from(Instant.now());
-        long total = jdbc.queryForObject("SELECT COUNT(*) " + SAVED_PUBLIC_JOBS, Long.class, userId, now);
+        String normalized = keyword == null || keyword.isBlank()
+                ? null : keyword.trim().toLowerCase(java.util.Locale.ROOT);
+        if (normalized != null && normalized.length() > 200) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                    "Từ khóa đã lưu tối đa 200 ký tự");
+        }
+        String filter = SAVED_PUBLIC_JOBS;
+        Object[] countArgs;
+        Object[] rowArgs;
+        if (normalized == null) {
+            filter = filter;
+            countArgs = new Object[]{userId, now};
+            rowArgs = new Object[]{userId, now};
+        } else {
+            String pattern = "%" + normalized + "%";
+            filter = filter + " AND (LOWER(j.title) LIKE ? OR LOWER(c.name) LIKE ?)";
+            countArgs = new Object[]{userId, now, pattern, pattern};
+            rowArgs = new Object[]{userId, now, pattern, pattern};
+        }
+        long total = jdbc.queryForObject("SELECT COUNT(*) " + filter, Long.class, countArgs);
+        String order = "oldest".equalsIgnoreCase(sort)
+                ? "ORDER BY s.saved_at ASC, s.job_id ASC"
+                : "ORDER BY s.saved_at DESC, s.job_id DESC";
         var rows = jdbc.query("""
                 SELECT j.id, j.slug, j.title, c.name, j.location, s.saved_at
-                """ + SAVED_PUBLIC_JOBS + " ORDER BY s.saved_at DESC, s.job_id DESC LIMIT ? OFFSET ?",
+                """ + filter + " " + order + " LIMIT ? OFFSET ?",
                 (rs, rowNum) -> new SavedJob(rs.getLong("id"), rs.getString("slug"), rs.getString("title"),
                     rs.getString("name"), rs.getString("location"), rs.getTimestamp("saved_at").toInstant()),
-                userId, now, pageable.getPageSize(), pageable.getOffset());
+                append(rowArgs, pageable.getPageSize(), pageable.getOffset()));
         return PageResponse.from(new PageImpl<>(rows, pageable, total));
     }
 
@@ -46,6 +74,13 @@ public class SavedJobService {
     public boolean isSaved(long userId, long jobId) {
         return jdbc.queryForObject("SELECT COUNT(*) " + SAVED_PUBLIC_JOBS + " AND s.job_id = ?",
                 Long.class, userId, Timestamp.from(Instant.now()), jobId) > 0;
+    }
+
+    private Object[] append(Object[] base, Object... tail) {
+        Object[] result = new Object[base.length + tail.length];
+        System.arraycopy(base, 0, result, 0, base.length);
+        System.arraycopy(tail, 0, result, base.length, tail.length);
+        return result;
     }
 
     @Transactional

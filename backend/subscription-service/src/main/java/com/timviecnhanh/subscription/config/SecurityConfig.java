@@ -41,9 +41,19 @@ public class SecurityConfig {
     @Value("${app.security.internal-token}")
     private String internalToken;
 
+    @Value("${JWT_SECRET:}")
+    private String jwtSecret;
+
+    @Value("${app.security.trust-gateway-headers:false}")
+    private boolean trustGatewayHeaders;
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        GatewayHeaderAuthFilter gatewayHeaderAuthFilter = new GatewayHeaderAuthFilter();
+        if (!trustGatewayHeaders && (jwtSecret == null || jwtSecret.isBlank())) {
+            throw new IllegalStateException("JWT_SECRET là bắt buộc trong môi trường production");
+        }
+        GatewayHeaderAuthFilter gatewayHeaderAuthFilter =
+                new GatewayHeaderAuthFilter(jwtSecret, trustGatewayHeaders);
         InternalTokenAuthFilter internalTokenAuthFilter = new InternalTokenAuthFilter(internalToken, objectMapper);
 
         return http

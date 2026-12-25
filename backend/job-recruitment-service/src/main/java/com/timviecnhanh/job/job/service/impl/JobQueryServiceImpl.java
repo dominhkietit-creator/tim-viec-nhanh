@@ -10,7 +10,6 @@ import com.timviecnhanh.job.job.entity.Job;
 import com.timviecnhanh.job.job.entity.JobSkill;
 import com.timviecnhanh.job.job.enums.JobStatus;
 import com.timviecnhanh.job.job.mapper.JobMapper;
-import com.timviecnhanh.job.job.risk.JobRiskEvaluator;
 import com.timviecnhanh.job.job.repository.JobRepository;
 import com.timviecnhanh.job.job.repository.JobSkillRepository;
 import com.timviecnhanh.job.job.service.JobQueryService;
@@ -26,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -46,11 +46,11 @@ public class JobQueryServiceImpl implements JobQueryService {
     private final JobRepository jobRepository;
     private final JobSkillRepository jobSkillRepository;
     private final JobMapper jobMapper;
-    private final JobRiskEvaluator riskEvaluator;
 
     @Override
     @Transactional(readOnly = true)
     public PageResponse<JobResponse> searchPublishedJobs(JobSearchCriteria criteria) {
+        validateSearchCriteria(criteria);
         Instant now = Instant.now();
         String trimmedKeyword = criteria.keyword() == null ? null : criteria.keyword().trim();
 
@@ -93,6 +93,10 @@ public class JobQueryServiceImpl implements JobQueryService {
                 String locPattern = "%" + criteria.location().trim().toLowerCase(Locale.ROOT) + "%";
                 predicates.add(cb.like(cb.lower(root.get("location")), locPattern));
             }
+            if (criteria.industry() != null && !criteria.industry().isBlank()) {
+                String industryPattern = "%" + criteria.industry().trim().toLowerCase(Locale.ROOT) + "%";
+                predicates.add(cb.like(cb.lower(root.get("industry")), industryPattern));
+            }
             if (criteria.riskLevel() != null) {
                 predicates.add(cb.equal(root.get("riskLevel"), criteria.riskLevel()));
             }
@@ -100,6 +104,24 @@ public class JobQueryServiceImpl implements JobQueryService {
                 predicates.add(cb.or(
                         cb.greaterThanOrEqualTo(root.get("salaryMax"), criteria.salaryMin()),
                         cb.isTrue(root.get("salaryNegotiable"))));
+            }
+            if (criteria.salaryMax() != null) {
+                predicates.add(cb.or(
+                        cb.lessThanOrEqualTo(root.get("salaryMin"), criteria.salaryMax()),
+                        cb.isTrue(root.get("salaryNegotiable"))));
+            }
+            if (criteria.experienceMinMonths() != null) {
+                predicates.add(cb.greaterThanOrEqualTo(
+                        root.get("minExperienceMonths"), criteria.experienceMinMonths()));
+            }
+            if (criteria.experienceMaxMonths() != null) {
+                predicates.add(cb.lessThanOrEqualTo(
+                        root.get("minExperienceMonths"), criteria.experienceMaxMonths()));
+            }
+            if (criteria.postedWithinDays() != null) {
+                Instant since = now.minus(criteria.postedWithinDays(), ChronoUnit.DAYS);
+                predicates.add(cb.greaterThanOrEqualTo(
+                        cb.coalesce(root.get("publishedAt"), root.get("createdAt")), since));
             }
             if (criteria.skillId() != null && query != null) {
                 Subquery<Long> skillSubquery = query.subquery(Long.class);
@@ -118,6 +140,22 @@ public class JobQueryServiceImpl implements JobQueryService {
                 resolveSafeSort(criteria.sortBy()));
 
         Page<Job> jobPage = jobRepository.findAll(spec, pageable);
+        return mapJobPage(jobPage);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<JobResponse> searchPublishedJobsByCompany(Long companyId, int page, int size) {
+        Page<Job> jobPage = jobRepository.findActivePublishedByCompanyId(
+                companyId,
+                Instant.now(),
+                PageRequest.of(
+                        PageResponse.sanitizePage(page),
+                        PageResponse.sanitizeSize(size)));
+        return mapJobPage(jobPage);
+    }
+
+    private PageResponse<JobResponse> mapJobPage(Page<Job> jobPage) {
         List<Long> jobIds = jobPage.getContent().stream().map(Job::getId).toList();
         Map<Long, List<JobSkill>> skillsByJob = jobIds.isEmpty()
                 ? Collections.emptyMap()
@@ -132,14 +170,12 @@ public class JobQueryServiceImpl implements JobQueryService {
     @Transactional(readOnly = true)
     public JobResponse getPublishedJobBySlug(String slug) {
         Job job = jobRepository.findBySlug(slug == null ? "" : slug.trim())
-                .filter(j -> j.getStatus() == JobStatus.PUBLISHED)
+                .filter(j -> j.isAcceptingApplications(Instant.now()))
                 .orElseThrow(() -> new BusinessException(
                         ErrorCode.JOB_NOT_FOUND,
                         "Không tìm thấy tin tuyển dụng công khai với đường dẫn: " + slug));
 
-        var assessment = riskEvaluator.assessCurrent(job);
-        return jobMapper.toResponse(job, jobSkillRepository.findAllByJobId(job.getId())).toBuilder()
-                .riskLevel(assessment.riskLevel()).riskSignals(assessment.riskSignals()).build();
+        return jobMapper.toResponse(job, jobSkillRepository.findAllByJobId(job.getId()));
     }
 
     @Override
@@ -190,12 +226,51 @@ public class JobQueryServiceImpl implements JobQueryService {
      */
     private Sort resolveSafeSort(String sortBy) {
         if (sortBy == null || sortBy.isBlank()) {
-            return Sort.by(Sort.Direction.DESC, "createdAt");
+            return Sort.by(Sort.Direction.DESC, "createdAt")
+                    .and(Sort.by(Sort.Direction.DESC, "id"));
         }
         return switch (sortBy.trim()) {
-            case "salaryDesc" -> Sort.by(Sort.Direction.DESC, "salaryMax").and(Sort.by(Sort.Direction.DESC, "createdAt"));
-            case "expiringSoon" -> Sort.by(Sort.Direction.ASC, "expiresAt");
-            default -> Sort.by(Sort.Direction.DESC, "createdAt");
+            case "latest" -> Sort.by(Sort.Direction.DESC, "createdAt")
+                    .and(Sort.by(Sort.Direction.DESC, "id"));
+            case "salaryDesc" -> Sort.by(Sort.Order.desc("salaryMax").nullsLast())
+                    .and(Sort.by(Sort.Direction.DESC, "createdAt"))
+                    .and(Sort.by(Sort.Direction.DESC, "id"));
+            case "salaryAsc" -> Sort.by(Sort.Order.asc("salaryMin").nullsLast())
+                    .and(Sort.by(Sort.Direction.DESC, "createdAt"))
+                    .and(Sort.by(Sort.Direction.DESC, "id"));
+            case "expiringSoon" -> Sort.by(Sort.Order.asc("expiresAt").nullsLast())
+                    .and(Sort.by(Sort.Direction.DESC, "id"));
+            default -> throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                    "sortBy chỉ nhận latest, salaryAsc, salaryDesc hoặc expiringSoon");
         };
+    }
+
+    private void validateSearchCriteria(JobSearchCriteria criteria) {
+        if (criteria == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Thiếu tiêu chí tìm kiếm");
+        }
+        if ((criteria.salaryMin() != null && criteria.salaryMin() < 0)
+                || (criteria.salaryMax() != null && criteria.salaryMax() < 0)
+                || (criteria.salaryMin() != null && criteria.salaryMax() != null
+                && criteria.salaryMin() > criteria.salaryMax())) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Khoảng lương không hợp lệ");
+        }
+        if ((criteria.experienceMinMonths() != null && criteria.experienceMinMonths() < 0)
+                || (criteria.experienceMaxMonths() != null && criteria.experienceMaxMonths() < 0)
+                || (criteria.experienceMinMonths() != null && criteria.experienceMaxMonths() != null
+                && criteria.experienceMinMonths() > criteria.experienceMaxMonths())) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Khoảng kinh nghiệm không hợp lệ");
+        }
+        if (criteria.postedWithinDays() != null
+                && (criteria.postedWithinDays() < 1 || criteria.postedWithinDays() > 365)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                    "postedWithinDays phải nằm trong khoảng 1–365 ngày");
+        }
+        if ((criteria.keyword() != null && criteria.keyword().length() > 200)
+                || (criteria.location() != null && criteria.location().length() > 100)
+                || (criteria.industry() != null && criteria.industry().length() > 120)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                    "Từ khóa, địa điểm hoặc ngành nghề vượt quá độ dài cho phép");
+        }
     }
 }

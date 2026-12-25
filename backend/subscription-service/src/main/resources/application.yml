@@ -55,7 +55,7 @@ management:
 app:
   security:
     # Token bí mật dùng xác thực giao tiếp nội bộ giữa các microservice (/internal/**)
-    internal-token: ${INTERNAL_API_TOKEN:dev-internal-secret-change-me}
+    internal-token: ${INTERNAL_API_TOKEN:}
   payment:
     sandbox-secret: ${PAYMENT_SANDBOX_SECRET:dev-sandbox-hmac-secret-change-me}
     return-base-url: ${PAYMENT_RETURN_BASE_URL:http://localhost:3000/pricing/result}

@@ -6,5 +6,6 @@ import java.util.*;
 public interface RevisionRepository extends JpaRepository<CvRevision, Long> {
 Page<CvRevision> findByCvIdOrderByVersionDesc(Long cvId, Pageable pageable);
 Optional<CvRevision> findByCvIdAndVersion(Long cvId, int version);
+boolean existsByCvIdAndSnapshotContaining(Long cvId, String reference);
 void deleteByCvId(Long cvId);
 }

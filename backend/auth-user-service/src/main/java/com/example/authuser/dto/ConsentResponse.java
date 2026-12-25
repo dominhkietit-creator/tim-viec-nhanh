@@ -4,5 +4,6 @@ import java.time.LocalDateTime;
 
 public record ConsentResponse(boolean consentCvAnalysis,
                               boolean consentRecruiterDiscovery,
-                              LocalDateTime consentUpdatedAt) {
+                              LocalDateTime consentUpdatedAt,
+                              long version) {
 }

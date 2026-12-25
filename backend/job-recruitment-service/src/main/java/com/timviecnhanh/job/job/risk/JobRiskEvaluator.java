@@ -9,7 +9,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Bộ máy tổng hợp chỉ báo rủi ro minh bạch cho tin tuyển dụng (FR-05 / Mục 05 THAY_DOI_SO_VOI_TAI_LIEU).
@@ -34,20 +36,40 @@ public class JobRiskEvaluator {
      * Đánh giá mức độ rủi ro từ ngữ cảnh cho trước (thuần logic, dễ kiểm thử đơn vị).
      */
     public JobRiskAssessment evaluate(JobRiskContext context) {
-        int totalScore = 0;
+        Map<String, Integer> scoreByGroup = new LinkedHashMap<>();
         List<String> signals = new ArrayList<>();
+        List<RiskFinding> details = new ArrayList<>();
 
         for (JobRiskRule rule : rules) {
             var findingOpt = rule.evaluate(context);
             if (findingOpt.isPresent()) {
                 RiskFinding finding = findingOpt.get();
-                totalScore += finding.score();
+                scoreByGroup.merge(scoringGroup(finding), finding.score(), Math::max);
                 signals.add(finding.signalMessage());
+                details.add(finding);
             }
         }
 
+        details.sort(java.util.Comparator
+                .comparingInt((RiskFinding f) -> severityRank(f.severity())).reversed()
+                .thenComparing(RiskFinding::signalCode));
+
+        int totalScore = scoreByGroup.values().stream().mapToInt(Integer::intValue).sum();
         RiskLevel level = classify(totalScore);
-        return new JobRiskAssessment(level, signals, totalScore);
+        return new JobRiskAssessment(level, signals, totalScore, List.copyOf(details));
+    }
+
+    private int severityRank(String severity) {
+        if ("HIGH".equalsIgnoreCase(severity)) return 3;
+        if ("MEDIUM".equalsIgnoreCase(severity)) return 2;
+        return 1;
+    }
+
+    private String scoringGroup(RiskFinding finding) {
+        return switch (finding.signalCode()) {
+            case "FINANCIAL_REQUEST", "SUSPICIOUS_TASK_SCHEME" -> "FINANCIAL_SCHEME";
+            default -> finding.signalCode();
+        };
     }
 
     /**

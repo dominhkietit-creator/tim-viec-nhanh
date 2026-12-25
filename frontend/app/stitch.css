@@ -1,14 +1,14 @@
 :is(.st-root, .st-header, .st-footer) {
-  --st-primary: #005c55;
-  --st-tint: #ccfbf1;
+  --st-primary: #147d9b;
+  --st-tint: #eef8fd;
   --st-ink: #0f172a;
   --st-muted: #475569;
-  --st-line: #cbd5e1;
-  --st-white: #fff;
+  --st-line: #e2e8f0;
+  --st-white: #ffffff;
   --st-page: #f8fafc;
-  --st-heading: "Plus Jakarta Sans", sans-serif;
+  --st-heading: var(--font-jakarta), system-ui, -apple-system, sans-serif;
   color: var(--st-ink);
-  font: 400 14px/22px "Be Vietnam Pro", sans-serif;
+  font: 400 14px/22px var(--font-jakarta), system-ui, -apple-system, sans-serif;
 }
 .st-root { flex: 1; background: var(--st-page); }
 .st-wrap { width: 100%; max-width: 1280px; margin-inline: auto; padding-inline: 32px; }

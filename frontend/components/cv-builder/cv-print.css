@@ -1,0 +1,225 @@
+/* CV Builder V2 — A4 Paper & Vector Text Print Stylesheet (Zero Blank Trailing Page) */
+
+.cv-a4-sheet {
+  width: 794px;
+  min-height: 1123px;
+  background: #ffffff;
+  color: #1e293b;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  position: relative;
+}
+
+.cv-a4-sheet .cv-section-block {
+  break-inside: auto;
+  page-break-inside: auto;
+}
+
+.cv-a4-sheet h2,
+.cv-a4-sheet h3 {
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+.cv-a4-sheet .cv-entry-item {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+/* Visual A4 page-break guide line at every 1123px in screen preview only */
+.cv-print-sidebar-bg {
+  display: none;
+}
+
+.cv-page-guide {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed rgba(50, 157, 210, 0.55);
+  pointer-events: none;
+  display: flex;
+  justify-content: flex-end;
+  padding-right: 12px;
+}
+
+.cv-page-guide span {
+  transform: translateY(-50%);
+  background: #eef7fc;
+  color: #1a73a8;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #bae6fd;
+}
+
+/* Sleek zero-dependency range slider for Photo Studio (5px track, neutral remainder, focus-visible) */
+.cv-photo-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    #329dd2 0%,
+    #329dd2 var(--slider-pct, 0%),
+    #e2e8f0 var(--slider-pct, 0%),
+    #e2e8f0 100%
+  );
+  outline: none;
+  cursor: pointer;
+}
+
+.cv-photo-slider:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cv-photo-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2px solid #329dd2;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.cv-photo-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+
+.cv-photo-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2px solid #329dd2;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
+}
+
+.cv-photo-slider:focus-visible {
+  outline: 2px solid #329dd2;
+  outline-offset: 4px;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm 0;
+  }
+
+  @page :first {
+    margin: 0 0 12mm 0;
+  }
+
+  /* Scope ALL CV print-isolation rules strictly to pages that actually render .cv-print-root.
+     Without this guard, navigating from CV Builder to /, /jobs, or /profile would keep cv-print.css
+     loaded and collapse non-CV pages into blank white sheets during Print Preview. */
+  html:has(.cv-print-root),
+  body:has(.cv-print-root) {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Strict print allowlist (ONLY active when .cv-print-root exists): collapse every element
+     outside the .cv-print-root ancestor chain (ToastHost, AiQuickChat, React Portals, Modals,
+     Tooltips, Toolbars, Editor chrome) with display:none so they occupy ZERO vertical height. */
+  body:has(.cv-print-root) > *:not(:has(.cv-print-root)):not(.cv-print-root),
+  body:has(.cv-print-root) *:has(.cv-print-root) > *:not(:has(.cv-print-root)):not(.cv-print-root),
+  body:has(.cv-print-root) header:not(.cv-a4-sheet header),
+  body:has(.cv-print-root) nav,
+  body:has(.cv-print-root) footer,
+  body:has(.cv-print-root) [role="dialog"],
+  body:has(.cv-print-root) [role="alertdialog"],
+  body:has(.cv-print-root) [role="tooltip"],
+  body:has(.cv-print-root) [role="status"],
+  body:has(.cv-print-root) [aria-live],
+  .cv-no-print,
+  .cv-page-guide {
+    display: none !important;
+  }
+
+  /* Strip any editor selection rings, hover outlines, or focus rings inside the printed CV */
+  .cv-a4-sheet,
+  .cv-a4-sheet * {
+    outline: none !important;
+    --tw-ring-shadow: 0 0 #0000 !important;
+    --tw-ring-offset-shadow: 0 0 #0000 !important;
+  }
+
+  /* Ensure every ancestor of .cv-print-root collapses cleanly without extra padding/min-height */
+  body *:has(.cv-print-root) {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+
+  .cv-print-root {
+    display: block !important;
+    position: static !important;
+    width: 210mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    transform: none !important;
+  }
+
+  .cv-a4-sheet {
+    width: 210mm !important;
+    min-height: 282mm !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  .cv-a4-sheet .cv-section-block {
+    box-shadow: none !important;
+    outline: none !important;
+  }
+
+  /* Full-page sidebar backdrop repeats cleanly across all printed pages (never cuts off mid-page) */
+  .cv-print-sidebar-bg {
+    display: block !important;
+    position: fixed !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    width: 33.3333% !important;
+    z-index: 0 !important;
+    pointer-events: none !important;
+  }
+
+  .cv-a4-sheet > .grid,
+  .cv-a4-sheet > aside,
+  .cv-a4-sheet > div:not(.cv-print-sidebar-bg) {
+    position: relative !important;
+    z-index: 1 !important;
+  }
+
+  .cv-a4-sheet > header {
+    position: relative !important;
+    z-index: 2 !important;
+  }
+
+  .cv-a4-sheet aside.cv-sidebar-col {
+    background-color: transparent !important;
+    border-color: transparent !important;
+  }
+}

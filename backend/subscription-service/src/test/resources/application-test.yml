@@ -25,6 +25,7 @@ eureka:
 app:
   security:
     internal-token: test-internal-token-123
+    trust-gateway-headers: true
   payment:
     sandbox-secret: test-sandbox-secret-123
     return-base-url: http://localhost:3000/pricing/result

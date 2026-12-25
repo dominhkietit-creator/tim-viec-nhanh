@@ -22,6 +22,7 @@ public record PlanResponse(
         Integer monthlyAiInterviews,
         Integer bonusAiCredits,
         Integer maxCandidateDiscoveryViews,
+        Integer maxActiveJobs,
         Boolean isActive,
         Instant createdAt
 ) {

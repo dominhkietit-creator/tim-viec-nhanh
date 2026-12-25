@@ -12,7 +12,8 @@ class FeeRequestKeywordRiskRuleTest {
 
     @ParameterizedTest
     @ValueSource(strings={"Không thu phí", "Không yêu cầu ứng viên đặt cọc",
-            "KHONG CAN DONG PHI", "Miễn phí hồ sơ", "Không phải nộp tiền"})
+            "KHONG CAN DONG PHI", "Miễn phí hồ sơ", "Không phải nộp tiền",
+            "Không yêu cầu chuyển khoản tiền giữ chỗ", "Nhân viên ngân hàng xử lý chuyển khoản nội bộ"})
     void explicitDenialsDoNotRaiseFeeSignal(String text) {
         var job = Job.builder().description(text).build();
         assertThat(rule.evaluate(new JobRiskContext(job,null,0))).isEmpty();
@@ -20,7 +21,7 @@ class FeeRequestKeywordRiskRuleTest {
 
     @ParameterizedTest
     @ValueSource(strings={"DAT   COC 500k", "Chuyển\ntiền trước", "Không thu phí nhưng phải nộp tiền",
-            "Không đặt cọc. Yêu cầu đóng phí", "Phí hồ sơ 100k"})
+            "Không đặt cọc. Yêu cầu đóng phí", "Phí hồ sơ 100k", "Phải chuyển khoản tiền giữ chỗ trước phỏng vấn"})
     void detectsRequestsEvenAfterAnUnrelatedDenial(String text) {
         var job = Job.builder().title(text).build();
         var signal = rule.evaluate(new JobRiskContext(job,null,0)).orElseThrow();

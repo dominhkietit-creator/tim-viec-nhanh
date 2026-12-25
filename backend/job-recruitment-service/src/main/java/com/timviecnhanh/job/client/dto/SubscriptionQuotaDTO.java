@@ -21,11 +21,13 @@ public class SubscriptionQuotaDTO {
     private String planCode;
     private String planName;
     private boolean activePaidPlan;
+    private Boolean subscriptionExpired;
     private Integer maxMatchResults;
     private Boolean autoRematchEnabled;
     private Boolean allowPremiumCvTemplates;
     private Integer monthlyAiInterviews;
     private Integer aiCreditsRemaining;
     private Integer maxCandidateDiscoveryViews;
+    private Integer maxActiveJobs;
     private Instant endDate;
 }

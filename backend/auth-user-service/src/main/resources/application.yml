@@ -11,20 +11,30 @@ spring:
   jpa:
     show-sql: true
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     properties:
       hibernate:
         format_sql: true
     open-in-view: false
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 0
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 3MB
 
 jwt:
-  # >= 32 ky tu. api-gateway phai dung CHUNG secret nay de verify token
-  secret: ${JWT_SECRET:change-me-please-use-a-long-random-secret-key-123456}
+  # Phải được truyền từ biến môi trường; không có giá trị mặc định production.
+  secret: ${JWT_SECRET}
   access-expiration-ms: 900000
   refresh-expiration-ms: 604800000
   verify-expiration-ms: 86400000      # token xác thực email: 24 giờ
 
 app:
+  storage:
+    images-path: ${IMAGE_STORAGE_PATH:/var/lib/tvn/assets}
   frontend-url: http://localhost:3000   # dùng để tạo liên kết trong email
   mail:
     from: ${MAIL_FROM:no-reply@tvn.vn}

@@ -18,7 +18,8 @@ public class MissingTaxCodeRiskRule implements JobRiskRule {
         if (context.company() == null || context.company().getTaxCode() == null || context.company().getTaxCode().isBlank()) {
             return Optional.of(new RiskFinding(
                     1,
-                    "Hồ sơ doanh nghiệp chưa cung cấp mã số thuế để đối chiếu."));
+                    "Hồ sơ doanh nghiệp chưa cung cấp mã số thuế để đối chiếu.",
+                    "MISSING_TAX_CODE","CONTACT_AND_COMPANY_CONTEXT"));
         }
         return Optional.empty();
     }

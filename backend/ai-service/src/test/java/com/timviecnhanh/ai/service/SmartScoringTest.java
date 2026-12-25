@@ -47,22 +47,23 @@ class SmartScoringTest {
         assertThat(result.criteria()).extracting(Criterion::score).containsExactly(75d,50d,0d,0d,50d);
     }
 
-    @Test void profileMustBelongToCurrentUserAndHaveConsent() {
+    @Test void profileContextRequiresInternalAuthenticationAndConsent() {
         var builder=RestClient.builder();
         var server=MockRestServiceServer.bindTo(builder).build();
-        for(String body:List.of(
-                "{\"userId\":42,\"consentCvAnalysis\":true,\"desiredPosition\":\"Java\"}",
-                "{\"userId\":43,\"consentCvAnalysis\":true}",
-                "{\"userId\":42,\"consentCvAnalysis\":false}")) {
-            server.expect(requestTo("http://auth/api/candidates/me")).andExpect(header("X-User-Id","42"))
-                    .andExpect(header("X-User-Role","CANDIDATE")).andRespond(withSuccess(body,MediaType.APPLICATION_JSON));
-        }
+        server.expect(requestTo("http://auth/internal/candidates/42/ai-context"))
+                .andExpect(header("X-Internal-Token","token"))
+                .andExpect(headerDoesNotExist("X-User-Id"))
+                .andExpect(headerDoesNotExist("X-User-Role"))
+                .andRespond(withSuccess(
+                        "{\"success\":true,\"data\":{\"educationLevel\":\"COLLEGE\",\"desiredPosition\":\"Java\"}}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo("http://auth/internal/candidates/42/ai-context"))
+                .andExpect(header("X-Internal-Token","token"))
+                .andRespond(withStatus(org.springframework.http.HttpStatus.FORBIDDEN));
         var external=new ExternalServices(new ObjectMapper(),"cv","job","sub","http://auth","token",builder.build());
         assertThat(external.preferences(42L).desiredPosition()).isEqualTo("Java");
-        for(int status : List.of(503,403)) {
-            assertThatThrownBy(() -> external.preferences(42L)).isInstanceOfSatisfying(ResponseStatusException.class,
-                    ex -> assertThat(ex.getStatusCode().value()).isEqualTo(status));
-        }
+        assertThatThrownBy(() -> external.preferences(42L)).isInstanceOfSatisfying(ResponseStatusException.class,
+                ex -> assertThat(ex.getStatusCode().value()).isEqualTo(403));
         server.verify();
     }
 }

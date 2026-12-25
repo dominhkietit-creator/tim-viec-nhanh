@@ -24,17 +24,24 @@ public class RecruiterDiscoveryController {
 
     @GetMapping
     public ApiResponse<CandidateDiscoveryResponse> discoverCandidates(
+            @RequestParam(required=false) String keyword,
             @RequestParam(required = false) String position,
             @RequestParam(required = false) String location,
             @RequestParam(required = false) String workType,
             @RequestParam(required = false) String skill,
+            @RequestParam(required = false) Long skillId,
+            @RequestParam(required = false) String education,
+            @RequestParam(required = false) Boolean openToWork,
+            @RequestParam(defaultValue = "updatedAt") String sort,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             HttpServletRequest request) {
         CurrentUser user = SecurityUtils.requireCurrentUser();
         String clientIp = extractClientIp(request);
         return ApiResponse.ok(discoveryService.discoverCandidates(
-                user.userId(), position, location, workType, skill, page, size, clientIp));
+                user.userId(), keyword, position, location, workType, education,
+                openToWork, skillId == null ? skill : String.valueOf(skillId),
+                sort, page, size, clientIp));
     }
 
     @GetMapping("/candidates/{candidateId}/cv/{cvId}")

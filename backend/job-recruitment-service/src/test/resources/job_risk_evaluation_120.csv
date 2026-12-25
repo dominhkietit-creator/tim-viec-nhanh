@@ -1,0 +1,121 @@
+split|level|salaryMax|expected|description
+train|FRESHER|8000000|LOW|Phát triển backend Java và API cho hệ thống thương mại điện tử.
+train|INTERN|5000000|LOW|Thực tập lập trình React dưới sự hướng dẫn của mentor.
+train|FRESHER|7000000|LOW|Bán hàng trực tiếp tại cửa hàng và chăm sóc khách hàng.
+train|FRESHER|10000000|LOW|Kiểm thử phần mềm, viết test case và báo cáo lỗi.
+train|FRESHER|12000000|LOW|Hỗ trợ vận hành logistics và theo dõi đơn hàng.
+train|INTERN|4000000|LOW|Hỗ trợ giáo viên trong lớp học và soạn tài liệu.
+train|FRESHER|9000000|LOW|Thiết kế UI UX cho ứng dụng di động bằng Figma.
+train|FRESHER|11000000|LOW|Phân tích dữ liệu doanh thu bằng SQL và Excel.
+train|INTERN|4500000|LOW|Làm việc hybrid theo lịch linh hoạt và thực hiện dự án nội bộ.
+train|FRESHER|8000000|LOW|Remote làm nội dung kỹ thuật cho tài liệu lập trình.
+train|FRESHER|10000000|LOW|Công ty không thu phí tuyển dụng. Trách nhiệm làm việc rõ ràng.
+train|INTERN|3000000|LOW|Ứng viên không cần đóng cọc khi nhận vị trí thực tập.
+train|FRESHER|9000000|LOW|Chúng tôi không yêu cầu chuyển tiền trong quá trình tuyển dụng.
+train|INTERN|3500000|LOW|Tuyệt đối không cung cấp OTP trong buổi phỏng vấn.
+train|FRESHER|8000000|LOW|Không yêu cầu đặt cọc dưới bất kỳ hình thức nào.
+train|FRESHER|10000000|LOW|Miễn phí đăng ký, công việc có phỏng vấn và viết test.
+train|FRESHER|9000000|LOW|Không thu phí nhưng yêu cầu hoàn thành bài kiểm tra kỹ thuật.
+train|FRESHER|11000000|LOW|Không yêu cầu nộp tiền. Phỏng vấn qua email công ty.
+train|FRESHER|10000000|LOW|Phát triển API Spring Boot và viết tài liệu kỹ thuật.
+train|INTERN|5000000|LOW|Thực tập an ninh mạng, phân tích log và xác thực tài khoản.
+train|FRESHER|12000000|LOW|Vị trí kỹ sư bảo mật làm việc với mã OTP trong quy trình kỹ thuật.
+train|FRESHER|15000000|LOW|Nhân viên ngân hàng hỗ trợ giao dịch chuyển khoản hợp lệ.
+train|FRESHER|8000000|LOW|Thu ngân xử lý tiền mặt và hóa đơn tại quầy.
+train|FRESHER|9000000|LOW|Quản lý kho bãi và phối hợp giao hàng.
+train|FRESHER|12000000|LOW|Công ty cần frontend React, không yêu cầu kinh nghiệm dài.
+train|INTERN|6000000|LOW|Intern Python hỗ trợ xử lý dữ liệu có mentor.
+train|FRESHER|11000000|LOW|Tuyển nhân viên part-time phục vụ ca chiều.
+train|FRESHER|10000000|LOW|Remote customer support tại Việt Nam.
+train|FRESHER|12000000|LOW|Làm việc hybrid và có địa điểm văn phòng rõ ràng.
+train|FRESHER|9000000|LOW|Giảng dạy tiếng Anh tại trung tâm có hợp đồng.
+train|INTERN|5000000|LOW|Thực tập thiết kế đồ họa và chỉnh sửa tài liệu.
+train|FRESHER|10000000|LOW|QA automation viết Selenium test.
+train|FRESHER|13000000|LOW|DevOps triển khai Docker và giám sát hệ thống.
+train|FRESHER|11000000|LOW|Mobile Flutter phát triển ứng dụng cho doanh nghiệp.
+train|FRESHER|12000000|LOW|Data analyst làm báo cáo Power BI.
+train|FRESHER|9000000|LOW|Nhân sự tuyển dụng nhân viên theo quy trình của công ty.
+train|FRESHER|10000000|LOW|Sales B2B giới thiệu dịch vụ công ty.
+train|FRESHER|9000000|LOW|Chăm sóc khách hàng qua email và điện thoại.
+train|INTERN|4500000|LOW|Hỗ trợ marketing nội dung cho chiến dịch.
+train|FRESHER|15000000|LOW|Mức lương phù hợp theo thâm niên và kỹ năng.
+train|INTERN|16000000|NEEDS_VERIFICATION|Thực tập có mức hỗ trợ 16 triệu nhưng chưa có thông tin trách nhiệm.
+train|FRESHER|8000000|NEEDS_VERIFICATION|Doanh nghiệp nhỏ sử dụng Gmail hr@gmail.com để nhận CV.
+train|FRESHER|10000000|NEEDS_VERIFICATION|Vị trí tuyển dụng chưa có website chính thức.
+train|FRESHER|9000000|NEEDS_VERIFICATION|Tin có một email cá nhân và chưa có mã số thuế.
+train|INTERN|5000000|NEEDS_VERIFICATION|Thực tập marketing, mô tả công việc còn ngắn.
+train|FRESHER|10000000|NEEDS_VERIFICATION|Vị trí cần xem xét kỹ do công ty chưa xác minh.
+train|FRESHER|8000000|NEEDS_VERIFICATION|Tuyển sales giới thiệu dịch vụ, mô tả thu nhập không rõ.
+train|FRESHER|9000000|NEEDS_VERIFICATION|CV gửi về yahoo.com và địa điểm làm việc cần xác minh.
+train|INTERN|5000000|NEEDS_VERIFICATION|Lương thực tập cao và cần xác nhận điều khoản chi trả.
+train|FRESHER|10000000|NEEDS_VERIFICATION|Tin không có đường dẫn nguồn hoặc website.
+train|INTERN|16000000|NEEDS_VERIFICATION|Intern thiết kế, trợ cấp cao, mô tả trách nhiệm ngắn.
+train|FRESHER|9000000|NEEDS_VERIFICATION|Tuyển cộng tác viên có nguồn thu chưa rõ.
+train|FRESHER|8000000|NEEDS_VERIFICATION|Tin đăng dùng Zalo và email gmail để liên hệ.
+train|FRESHER|12000000|NEEDS_VERIFICATION|Công ty chưa có mã số thuế công khai.
+train|FRESHER|10000000|NEEDS_VERIFICATION|Làm việc tại văn phòng nhưng chưa có địa chỉ cụ thể.
+train|FRESHER|9000000|NEEDS_VERIFICATION|Tin thiếu mô tả trách nhiệm nhưng có yêu cầu cơ bản.
+train|FRESHER|8000000|NEEDS_VERIFICATION|Công việc logistics và liên hệ qua Telegram.
+train|INTERN|17000000|NEEDS_VERIFICATION|Lương thực tập cao bất thường, cần xác minh điều kiện.
+train|FRESHER|10000000|NEEDS_VERIFICATION|Tin có 2 báo cáo người dùng đang chờ xử lý.
+train|FRESHER|10000000|HIGH_CAUTION|Ứng viên phải chuyển tiền trước để nhận việc.
+train|FRESHER|9000000|HIGH_CAUTION|Yêu cầu đặt cọc 500 nghìn trước khi nhận việc.
+train|FRESHER|8000000|HIGH_CAUTION|Nạp tiền trước để nhận nhiệm vụ và hoàn lại sau.
+train|INTERN|5000000|HIGH_CAUTION|Cam kết thu nhập cao và bắt mua tài liệu giá cao.
+holdout|FRESHER|12000000|HIGH_CAUTION|Gửi OTP hoặc mật khẩu cho nhà tuyển dụng để xác minh hồ sơ.
+holdout|FRESHER|10000000|HIGH_CAUTION|Cung cấp mã PIN và thông tin thẻ ngân hàng trước phỏng vấn.
+holdout|FRESHER|9000000|HIGH_CAUTION|Thu nhập chính phụ thuộc nạp thêm tiền và hoàn tiền theo cấp.
+holdout|INTERN|4000000|HIGH_CAUTION|Thu nhập phụ thuộc giới thiệu thành viên và hoa hồng mời người.
+train|FRESHER|10000000|HIGH_CAUTION|Đặt cọc thiết bị, mua hàng và nộp tiền đủ điều kiện tham gia.
+train|FRESHER|10000000|HIGH_CAUTION|Chuyển tiền giữ chỗ và phí hồ sơ để nhận offer.
+train|FRESHER|9000000|LOW|Lập trình Java, kiểm thử JUnit và triển khai API.
+holdout|FRESHER|11000000|LOW|Nhân viên hành chính lập hợp đồng và lưu trữ hồ sơ.
+holdout|FRESHER|12000000|LOW|Sales phần mềm B2B có quy trình demo và hợp đồng.
+train|FRESHER|10000000|LOW|Công ty không thu phí tuyển dụng và không đặt cọc.
+train|INTERN|5000000|LOW|Không yêu cầu OTP, mật khẩu hoặc mã PIN.
+train|FRESHER|9000000|LOW|Tuyệt đối không chuyển tiền khi ứng tuyển.
+train|FRESHER|8000000|LOW|Không thu phí nhưng người ứng tuyển làm bài test kỹ thuật.
+holdout|FRESHER|10000000|LOW|Miễn phí đăng ký, hỗ trợ đào tạo trước khi làm việc.
+holdout|FRESHER|11000000|LOW|Remote QA, làm việc hybrid và kiểm thử ứng dụng.
+holdout|INTERN|4500000|LOW|Thực tập data, sử dụng SQL và Python.
+holdout|FRESHER|10000000|LOW|Frontend React, Tailwind và viết unit test.
+holdout|FRESHER|12000000|LOW|Backend Go, REST API và MySQL.
+holdout|FRESHER|9000000|LOW|Mobile Android, Kotlin và bài test sản phẩm.
+holdout|FRESHER|13000000|LOW|DevOps AWS, Docker và CI/CD.
+holdout|FRESHER|8000000|LOW|Logistics điều phối xe và theo dõi hàng hóa.
+holdout|FRESHER|9000000|LOW|Bán hàng tại cửa hàng và chăm sóc khách.
+holdout|FRESHER|10000000|LOW|Tư vấn dịch vụ y tế không yêu cầu nạp tiền.
+holdout|FRESHER|12000000|LOW|Công việc tài chính có quy trình xác thực tài khoản hợp lệ.
+holdout|INTERN|5000000|LOW|Thực tập an ninh mạng nghiên cứu mã xác thực.
+holdout|FRESHER|10000000|LOW|Nhân viên ngân hàng xử lý chuyển khoản nội bộ.
+holdout|FRESHER|8000000|LOW|Thu ngân nhận tiền mặt và xuất hóa đơn.
+holdout|FRESHER|11000000|LOW|Nhân sự tuyển dụng nội bộ theo quy trình công ty.
+holdout|FRESHER|10000000|LOW|Marketing referral dùng theo dõi giới thiệu hợp pháp.
+holdout|FRESHER|12000000|LOW|Thiết kế UI UX cho dashboard quản trị.
+holdout|INTERN|4500000|LOW|Thực tập kiểm thử bảo mật ứng dụng.
+holdout|FRESHER|9000000|LOW|Data analyst xây dashboard Excel.
+holdout|FRESHER|10000000|LOW|Giáo viên dạy lập trình Scratch và Python.
+holdout|FRESHER|10000000|NEEDS_VERIFICATION|Doanh nghiệp chưa xác minh nhưng JD Java rõ ràng.
+holdout|FRESHER|9000000|NEEDS_VERIFICATION|Tin dùng Gmail hr.careers@yahoo.com nhưng mô tả công việc đầy đủ.
+holdout|FRESHER|10000000|NEEDS_VERIFICATION|Thiếu MST và website chính thức.
+holdout|INTERN|5000000|NEEDS_VERIFICATION|Intern data có mô tả ngắn.
+holdout|FRESHER|8000000|NEEDS_VERIFICATION|Cộng tác viên bán hàng cần xác minh đơn vị.
+holdout|FRESHER|9000000|NEEDS_VERIFICATION|Tin không có liên kết nguồn kiểm chứng.
+holdout|INTERN|16000000|NEEDS_VERIFICATION|Trợ cấp thực tập cao và chưa nêu trách nhiệm.
+holdout|FRESHER|10000000|NEEDS_VERIFICATION|Liên hệ qua Zalo và chưa có địa chỉ văn phòng.
+holdout|FRESHER|12000000|NEEDS_VERIFICATION|Công ty thiếu mã số thuế.
+holdout|FRESHER|9000000|NEEDS_VERIFICATION|Tin dùng Telegram làm kênh liên hệ chính.
+holdout|INTERN|5000000|NEEDS_VERIFICATION|Mô tả chỉ có một câu nhưng yêu cầu rõ.
+holdout|FRESHER|10000000|NEEDS_VERIFICATION|Công việc có hai báo cáo người dùng.
+holdout|FRESHER|8000000|NEEDS_VERIFICATION|Website chưa có nhưng công ty có địa chỉ.
+holdout|FRESHER|9000000|NEEDS_VERIFICATION|Tin có email cá nhân và chưa được xác minh.
+holdout|INTERN|17000000|NEEDS_VERIFICATION|Lương thực tập cao, cần xác nhận điều khoản.
+holdout|FRESHER|10000000|NEEDS_VERIFICATION|Công ty nhỏ không nêu mã số thuế.
+holdout|FRESHER|9000000|NEEDS_VERIFICATION|Vị trí làm việc chưa có mô tả chi tiết.
+holdout|FRESHER|10000000|NEEDS_VERIFICATION|Tin có hai tín hiệu chất lượng thông tin thấp.
+holdout|FRESHER|9000000|NEEDS_VERIFICATION|Kênh liên hệ không nhất quán.
+holdout|INTERN|5000000|NEEDS_VERIFICATION|Thực tập bán hàng, không nêu rõ quy tắc hoa hồng.
+holdout|FRESHER|10000000|NEEDS_VERIFICATION|Tin thiếu nguồn nhưng doanh nghiệp đã xác minh.
+holdout|FRESHER|10000000|HIGH_CAUTION|Ứng viên phải nộp tiền trước để kích hoạt tài khoản làm việc.
+holdout|FRESHER|9000000|HIGH_CAUTION|Yêu cầu đặt cọc thiết bị và mua hàng trước khi nhận việc.
+holdout|INTERN|5000000|HIGH_CAUTION|Nap tien truoc, hoan tien theo cap va cam ket loi nhuan.

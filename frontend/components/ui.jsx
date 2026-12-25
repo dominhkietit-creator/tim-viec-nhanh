@@ -311,7 +311,11 @@ export function ToastHost() {
   const IC = { success: CheckCircle2, danger: XCircle, info: Info, warning: AlertTriangle };
   const CL = { success: "text-emerald-500", danger: "text-danger-500", info: "text-primary-500", warning: "text-amber-500" };
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[60] flex flex-col items-center gap-2 px-4" aria-live="polite">
+    <div
+      data-print-hide="true"
+      className="cv-no-print print:hidden pointer-events-none fixed inset-x-0 bottom-4 z-[60] flex flex-col items-center gap-2 px-4"
+      aria-live="polite"
+    >
       {toasts.map((t) => {
         const Icon = IC[t.tone] || Info;
         return (

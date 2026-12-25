@@ -25,7 +25,8 @@ public class MissingVerificationLinkRiskRule implements JobRiskRule {
         if (!hasWebsite && !hasSourceUrl) {
             return Optional.of(new RiskFinding(
                     1,
-                    "Tin tuyển dụng chưa có website chính thức hoặc đường dẫn nguồn để kiểm chứng."));
+                    "Tin tuyển dụng chưa có website chính thức hoặc đường dẫn nguồn để kiểm chứng.",
+                    "MISSING_VERIFICATION_LINK","CONTACT_AND_COMPANY_CONTEXT"));
         }
         return Optional.empty();
     }
